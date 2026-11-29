@@ -2,6 +2,7 @@
 export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import FilterCard from '../../../components/FilterCard.astro';
 import { resolveSupabaseEnv, getDrivers } from '../../../lib/db/client';
 import {
   getAllProfiles,
@@ -202,9 +203,8 @@ const driverText = (p: (typeof profiles)[number]) =>
     </p>
   )}
 
-  <div class="reveal mt-8 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4" style="transition-delay: 60ms">
-    <div class="flex flex-wrap items-end gap-3">
-      <label class="flex flex-col gap-1.5">
+  <FilterCard id="admin-users-filters" class="reveal mt-8 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4" style="transition-delay: 60ms">
+      <label slot="keep-start" class="flex flex-col gap-1.5">
         <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Search</span>
         <input
           type="search"
@@ -218,6 +218,7 @@ const driverText = (p: (typeof profiles)[number]) =>
         <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Role</span>
         <select
           id="admin-users-role"
+          data-filter-default=""
           class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
           data-testid="users-role-filter"
         >
@@ -227,8 +228,7 @@ const driverText = (p: (typeof profiles)[number]) =>
           <option value="driver" class="bg-brand-ink text-white">Driver</option>
         </select>
       </label>
-    </div>
-  </div>
+  </FilterCard>
 
   <div class="reveal mt-4 rounded-xl border border-white/10" style="transition-delay: 80ms" data-sticky-thead>
     <table class="data-table w-full border-collapse" data-sortable>
@@ -354,6 +354,10 @@ const driverText = (p: (typeof profiles)[number]) =>
     </form>
   </dialog>
 )}
+
+<script>
+  import '../../../scripts/filterPopup';
+</script>
 
 <script>
   function initDeleteUser() {

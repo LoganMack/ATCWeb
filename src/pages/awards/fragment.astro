@@ -293,7 +293,7 @@ if (loadError) markUncacheable(Astro);
           {section.rows.length === 0 ? (
             <p class="text-sm text-white/40">No results.</p>
           ) : (
-            <div data-sticky-thead>
+            <div class="max-w-full overflow-x-auto sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
               <table class="data-table w-full min-w-[480px] border-collapse text-sm">
                 <thead>
                   <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">

@@ -289,7 +289,8 @@ describe('section pickers (BR6.5, BR6.6)', () => {
       '/src/pages/advanced-stats.astro': 'advanced',
     };
     for (const [page, key] of Object.entries(pages)) {
-      expect(SRC[page], page).toContain(`<StatsTabs active="${key}" />`);
+      // advanced-stats places it straight into FilterCard's keep-start slot.
+      expect(SRC[page], page).toMatch(new RegExp(`<StatsTabs (?:slot="keep-start" )?active="${key}" />`));
       expect(SRC[page], page).not.toContain('HistoryTabs');
     }
   });
@@ -297,7 +298,8 @@ describe('section pickers (BR6.5, BR6.6)', () => {
   it('gives Advanced Stats a Compare filter card with View, Class and Season (FR4.1)', () => {
     expect(ADVANCED).toContain('<Layout title="Advanced Stats"');
     expect(ADVANCED).not.toMatch(/coming soon/i);
-    expect(ADVANCED).toContain('data-testid="compare-filters"');
+    // FilterCard renders the testid prop as data-testid on the card.
+    expect(ADVANCED).toContain('testid="compare-filters"');
     expect(ADVANCED).toMatch(/<span[^>]*>View<\/span>/);
     expect(ADVANCED).toContain('<ClassFilterSelect options={classOptions} compareNav />');
     expect(ADVANCED).toMatch(/<span[^>]*>Season<\/span>/);
@@ -337,14 +339,14 @@ describe('section pickers (BR6.5, BR6.6)', () => {
     expect(ADVANCED).toContain('data-testid="calculator-championship-select"');
     // The Scenario Editor button sits where Reset edits was, enabled once the bars are drawn.
     expect(ADVANCED).toMatch(
-      /<button\s+type="button"\s+class="btn btn-neutral ml-auto"\s+aria-haspopup="dialog"\s+data-scenario-editor-open[^>]*disabled\s*>\s*Scenario Editor\s*<\/button>/,
+      /<button\s+slot="keep-end"\s+type="button"\s+class="btn btn-neutral ml-auto"\s+aria-haspopup="dialog"\s+data-scenario-editor-open[^>]*disabled\s*>\s*Scenario Editor\s*<\/button>/,
     );
     expect(ADVANCED).not.toContain('data-calculator-reset');
     expect(ADVANCED).not.toContain('data-calculator-view-select');
     expect(ADVANCED).toContain('data-testid="rating-class-select"');
     // The search box is the site's own, right after the View select (irating-chart BR1.15).
     expect(ADVANCED).toMatch(
-      /<\/select>\s*\)\}\s*<\/label>\s*\{view === 'irating' && \(\s*<input\s+type="search"\s+aria-label="Search drivers"[^>]*class="search-input [^"]*"[^>]*data-rating-search/,
+      /<\/select>\s*\)\}\s*<\/label>\s*\{view === 'irating' && \(\s*<input\s+slot="keep-end"\s+type="search"\s+aria-label="Search drivers"[^>]*class="search-input [^"]*"[^>]*data-rating-search/,
     );
     expect(ADVANCED).toContain('data-fragment-url={pointsFragmentUrl}');
     expect(ADVANCED).toContain('data-fragment-url={ratingsFragmentUrl}');

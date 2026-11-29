@@ -8,6 +8,7 @@ import QualifyingResultsTable from '../../../components/QualifyingResultsTable.a
 import PracticeResultsTable from '../../../components/PracticeResultsTable.astro';
 import RaceLinksBlock from '../../../components/RaceLinksBlock.astro';
 import IncidentButton from '../../../components/IncidentButton.astro';
+import FilterCard from '../../../components/FilterCard.astro';
 import ReportIncidentDialog from '../../../components/ReportIncidentDialog.astro';
 import InterviewDialog from '../../../components/InterviewDialog.astro';
 import { resolveSupabaseEnv, withAccessToken } from '../../../lib/db/client';
@@ -473,6 +474,7 @@ const overallRaceNumbers = [...roundResults.overall.keys()].sort((a, b) => a - b
 const activeRaceNumber =
   requestedRaceNumber !== null && overallRaceNumbers.includes(requestedRaceNumber) ? requestedRaceNumber : overallRaceNumbers[0] ?? 1;
 const sessionKey = category === 'race' ? `race-${activeRaceNumber}` : category;
+const defaultSessionKey = `race-${overallRaceNumbers[0] ?? 1}`;
 const activeClass = classes.find((c) => c.name.toLowerCase() === classParam) ?? null;
 const classKey = activeClass ? activeClass.name.toLowerCase() : 'all';
 
@@ -780,10 +782,14 @@ if (loadError) markUncacheable(Astro);
             the left (each option's value is the full destination URL;
             onchange just navigates there, same as a plain link would), the
             incident button(s) first, then the Event Media and Kudos icon buttons, on the right. */}
-        <div class="mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4">
-        <div class="flex flex-wrap items-end gap-3">
+        <FilterCard
+          id="round-results-filters"
+          class="mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
+          activeCount={(sessionKey === defaultSessionKey ? 0 : 1) + (activeClass ? 1 : 0)}
+        >
+          {/* On phones the Round picker shows in the filters popup only. */}
           {roundPickerGroups.length > 0 && (
-            <label class="hidden w-full flex-col gap-1.5 sm:flex sm:w-60">
+            <label class="flex w-full flex-col gap-1.5 sm:w-60">
               <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Round</span>
               <select aria-label="Round" class={selectClass} data-navigate-on-change>
                 {roundPickerGroups.map((g) => (
@@ -798,7 +804,7 @@ if (loadError) markUncacheable(Astro);
           )}
           <label class="flex flex-col gap-1.5 sm:w-[6.6rem]">
             <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Session</span>
-            <select aria-label="Session" class={selectClass} data-navigate-on-change>
+            <select aria-label="Session" class={selectClass} data-navigate-on-change data-filter-default={resultsHref(defaultSessionKey, classKey)}>
               {sessionChoices.map((o) => (
                 <option value={resultsHref(o.key, classKey)} selected={o.key === sessionKey} class="bg-brand-ink text-white">{o.label}</option>
               ))}
@@ -806,14 +812,14 @@ if (loadError) markUncacheable(Astro);
           </label>
           <label class="flex flex-col gap-1.5 sm:w-[6.6rem]">
             <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Class</span>
-            <select aria-label="Class" class={selectClass} data-navigate-on-change>
+            <select aria-label="Class" class={selectClass} data-navigate-on-change data-filter-default={resultsHref(sessionKey, 'all')}>
               <option value={resultsHref(sessionKey, 'all')} selected={!activeClass} class="bg-brand-ink text-white">All</option>
               {classes.map((c) => (
                 <option value={resultsHref(sessionKey, c.name.toLowerCase())} selected={activeClass?.id === c.id} class="bg-brand-ink text-white">{c.name}</option>
               ))}
             </select>
           </label>
-          <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <div slot="keep-end" class="flex flex-wrap items-center gap-2 sm:ml-auto">
             {showReportButton && (
               <IncidentButton state="report" incidentsHref={incidentsHref} closesAtIso={reportingWindow?.closesUtc.toISOString() ?? null} />
             )}
@@ -854,8 +860,7 @@ if (loadError) markUncacheable(Astro);
               </span>
             </span>
           </div>
-        </div>
-        </div>
+        </FilterCard>
 
         {raceCard && <RaceSummaryCard card={raceCard} />}
 

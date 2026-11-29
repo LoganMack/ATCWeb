@@ -352,7 +352,8 @@ const tools = adminToolsFor(allTools, admin.profile);
   </div>
 </section>
 
-<section class="mt-12">
+{/* Site Analytics and Email are desk work: hidden on phones (BR4.4). */}
+<section class="mt-12 hidden sm:block" data-testid="admin-analytics-section">
   <h2 class="font-display text-2xl uppercase tracking-widest text-white/50">Site Analytics</h2>
 
   {/* Loaded on demand (get_page_view_stats() is too slow for every visit): admin/index.astro fetches
@@ -370,7 +371,7 @@ const tools = adminToolsFor(allTools, admin.profile);
   </div>
 </section>
 
-<section class="mt-12" data-email-counts>
+<section class="mt-12 hidden sm:block" data-email-counts>
   <h2 class="font-display text-2xl uppercase tracking-widest text-white/50">Email</h2>
 
   {emailCounts?.sendingOff && (

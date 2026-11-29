@@ -42,7 +42,8 @@ describe('the filter card', () => {
     // Nothing but the closing View label sits between the View select and the search box.
     const between = SHELL.slice(SHELL.lastIndexOf('aria-label="View"'), search);
     expect(between).toMatch(/<\/label>\s*\{view === 'irating' && \(\s*<input\s/);
-    const row = SHELL.lastIndexOf('<div class="flex flex-wrap items-end gap-3">', search);
+    // FilterCard renders the wrapping row; the search box stays beside the Filters button on phones.
+    const row = SHELL.lastIndexOf('<FilterCard', search);
     expect(row).toBeGreaterThan(-1);
     expect(SHELL.slice(row, search)).not.toMatch(/<\/div>/);
   });
@@ -52,7 +53,9 @@ describe('the filter card', () => {
     const input = SHELL.slice(SHELL.lastIndexOf('<input', search), SHELL.indexOf('/>', search));
     expect(input).toContain('type="search"');
     expect(input).toContain('aria-label="Search drivers"');
-    expect(input).toContain(`class="${SEARCH_CLASS}"`);
+    // sm:order-2 keeps it between View and Class from 640px up, now that it sits in the keep-end slot.
+    expect(input).toContain(`class="${SEARCH_CLASS} sm:order-2"`);
+    expect(input).toContain('slot="keep-end"');
     expect(input).not.toMatch(/(?:^|[\s"])(?:\w+:)?w-/);
   });
 });

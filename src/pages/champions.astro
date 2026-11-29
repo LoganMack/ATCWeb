@@ -5,6 +5,7 @@ import { markUncacheable } from '../lib/security';
 
 import Layout from '../layouts/Layout.astro';
 import HistoryTabs from '../components/HistoryTabs.astro';
+import FilterCard from '../components/FilterCard.astro';
 import PageBanner from '../components/PageBanner.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { getDriverClasses } from '../lib/db/lookups';
@@ -45,8 +46,8 @@ const visibleClasses = classes.filter((c) => seasons.some((s) => classIsEnabledF
 // rather than a client-side toggle — computing a season's standings isn't
 // free, so it only happens for the class actually being viewed.
 const requestedClassName = Astro.url.searchParams.get('class');
-const activeClass =
-  visibleClasses.find((c) => c.name === requestedClassName) ?? visibleClasses.find((c) => c.name === 'Alpha') ?? visibleClasses[0];
+const defaultClass = visibleClasses.find((c) => c.name === 'Alpha') ?? visibleClasses[0];
+const activeClass = visibleClasses.find((c) => c.name === requestedClassName) ?? defaultClass;
 
 // Team champion filters: "Alpha Team" is the class-blind overall team competition (relabelled, Logan), "Delta
 // Team" that class's own. Plain links (?team=), exclusive with `class`. Gated on delta_team_enabled (the team
@@ -75,13 +76,16 @@ if (loadError) markUncacheable(Astro);
     {loadError && <LoadError />}
 
     {!loadError && (
-      <div class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4">
-       <div class="flex flex-wrap items-end gap-3">
-        <HistoryTabs active="champions" />
+      <FilterCard
+        id="champions-filters"
+        class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
+        activeCount={!activeTeamView && activeClass?.id === defaultClass?.id ? 0 : 1}
+      >
+        <HistoryTabs slot="keep-start" active="champions" />
         {/* Each option's value is its destination URL; onchange just navigates there. */}
         <label class="flex flex-col gap-1.5 sm:w-44">
         <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Class</span>
-        <select aria-label="Class or team" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5" data-navigate-on-change>
+        <select aria-label="Class or team" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5" data-navigate-on-change data-filter-default={defaultClass ? `/champions?class=${encodeURIComponent(defaultClass.name)}` : undefined}>
           {visibleClasses.map((c) => (
             <option value={`/champions?class=${encodeURIComponent(c.name)}`} selected={!activeTeamView && c.id === activeClass?.id} class="bg-brand-ink text-white">{c.name}</option>
           ))}
@@ -91,8 +95,7 @@ if (loadError) markUncacheable(Astro);
           )}
         </select>
         </label>
-       </div>
-      </div>
+      </FilterCard>
     )}
 
     {!loadError && (
@@ -110,6 +113,10 @@ if (loadError) markUncacheable(Astro);
 
 <script>
   import '../scripts/lightbox';
+</script>
+
+<script>
+  import '../scripts/filterPopup';
 </script>
 
 <script>

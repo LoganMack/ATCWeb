@@ -173,7 +173,7 @@ describe('the Teams filter in the shell', () => {
     expect(at).toBeGreaterThan(-1);
     expect(SHELL.indexOf('data-lineup-team-dropdown')).toBeGreaterThan(at);
     expect(SHELL).toMatch(
-      /\{view === 'lineups' && \(\s*<div class="flex flex-col gap-1\.5 sm:w-44" data-lineup-team-dropdown/,
+      /\{view === 'lineups' && \(\s*<div slot="keep-end" class="flex flex-col gap-1\.5 sm:w-44" data-lineup-team-dropdown/,
     );
     expect(SHELL.match(/data-lineup-team-dropdown/g)).toHaveLength(1);
   });

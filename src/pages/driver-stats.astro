@@ -6,6 +6,7 @@ import { markUncacheable } from '../lib/security';
 import Layout from '../layouts/Layout.astro';
 import StatsTabs from '../components/StatsTabs.astro';
 import ClassFilterSelect from '../components/ClassFilterSelect.astro';
+import FilterCard from '../components/FilterCard.astro';
 import { classFilterOptions, resolveClassFilter } from '../lib/results/classFilter';
 import PageBanner from '../components/PageBanner.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
@@ -54,18 +55,22 @@ if (loadError) markUncacheable(Astro);
     {loadError && <LoadError />}
 
     {!loadError && (
-      <div class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4">
-       <div class="flex flex-wrap items-end gap-3">
-        <StatsTabs active="drivers" />
-        <input
-          type="search"
-          id="driver-stats-search"
-          placeholder="Search drivers…"
-          class="search-input h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
-        />
+      <FilterCard
+        id="driver-stats-filters"
+        class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
+        activeCount={classOptions[0]?.selected === false ? 1 : 0}
+      >
+        <Fragment slot="keep-start">
+          <StatsTabs active="drivers" />
+          <input
+            type="search"
+            id="driver-stats-search"
+            placeholder="Search drivers…"
+            class="search-input h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
+          />
+        </Fragment>
         <ClassFilterSelect options={classOptions} />
-       </div>
-      </div>
+      </FilterCard>
     )}
 
     {!loadError && (
@@ -78,6 +83,10 @@ if (loadError) markUncacheable(Astro);
       </div>
     )}
   </section>
+
+  <script>
+    import '../scripts/filterPopup';
+  </script>
 
   <script>
     import { bindFragment } from '../scripts/fragmentLoader';

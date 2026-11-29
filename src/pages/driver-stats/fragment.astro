@@ -101,13 +101,13 @@ if (loadError) markUncacheable(Astro);
               tabindex="0"
               role="button"
               aria-expanded="false"
-              class="cursor-pointer border-b border-white/5 text-sm transition hover:bg-white/[0.04]"
+              class="cursor-pointer border-b border-white/5 text-xs transition hover:bg-white/[0.04] sm:text-sm"
             >
               <td class="py-2.5 pl-4 pr-2 font-semibold" data-col="name" data-sort-value={name}>
                 <div class="flex items-center gap-2">
                   <span
                     data-chevron
-                    class="inline-block shrink-0 text-[9px] text-white/30 transition-transform duration-150"
+                    class="order-first inline-block shrink-0 text-[9px] text-white/30 transition-transform duration-150"
                     aria-hidden="true"
                   >
                     &#9654;
@@ -115,7 +115,10 @@ if (loadError) markUncacheable(Astro);
                   <span>
                     <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{name}</DriverLink> {entry.driver.car_number !== null && <span class="text-white/40">#{entry.driver.car_number}</span>}
                   </span>
-                  <DriverFlag nationality1={entry.driver.nationality_1} nationality2={entry.driver.nationality_2} />
+                  {/* Flag slot: before the name on phones so flags line up, back after it from 640px up. */}
+                  <span class="-order-1 inline-flex w-6 shrink-0 sm:order-none sm:w-auto" data-flag-slot>
+                    <DriverFlag nationality1={entry.driver.nationality_1} nationality2={entry.driver.nationality_2} />
+                  </span>
                 </div>
               </td>
               <td class="py-2.5 pr-3 text-center font-semibold" data-col="championships">{entry.championships}</td>
@@ -132,9 +135,10 @@ if (loadError) markUncacheable(Astro);
               <td class="hidden py-2.5 pr-3 text-center text-white/60 xl:table-cell" data-col="starts">{entry.starts}</td>
               <td class="py-2.5 pr-4 text-center text-white/60" data-col="appearances">{entry.appearances}</td>
             </tr>
-            <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-xs">
+            <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-[11px] sm:text-xs">
               <td colspan={12} class="px-4 py-4 sm:pl-11">
-                <div data-sticky-thead>
+                {/* Scrolls inside the row on phones (w-0 min-w-full adds no width to the cell). */}
+                <div class="w-0 min-w-full overflow-x-auto sm:w-auto sm:min-w-0 sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
                   <table class="data-table w-full min-w-[860px] border-collapse">
                     <thead>
                       <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">

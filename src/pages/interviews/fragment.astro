@@ -2,6 +2,7 @@
 export const prerender = false;
 import LoadError from '../../components/LoadError.astro';
 import HistoryTabs from '../../components/HistoryTabs.astro';
+import FilterCard from '../../components/FilterCard.astro';
 import DriverLink from '../../components/DriverLink.astro';
 import { markUncacheable } from '../../lib/security';
 import { resolveSupabaseEnv } from '../../lib/db/client';
@@ -24,13 +25,15 @@ const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 let loadError: string | null = null;
 let seasons: Season[] = [];
 let selected: Season | undefined;
+let defaultSeason: Season | undefined;
 let rounds = new Map<number, RoundContext>();
 let interviews: MemberInterview[] = [];
 if (session) {
   try {
     seasons = await getSeasons(supabaseEnv);
     const requested = Astro.url.searchParams.get('season');
-    selected = seasons.find((s) => s.id === requested) ?? seasons.find((s) => s.is_current) ?? seasons[0];
+    defaultSeason = seasons.find((s) => s.is_current) ?? seasons[0];
+    selected = seasons.find((s) => s.id === requested) ?? defaultSeason;
     if (selected) {
       rounds = await getRoundContexts(supabaseEnv, selected.id);
       interviews = (await getMemberInterviews(supabaseEnv, session.accessToken, [...rounds.keys()])).filter((i) =>
@@ -60,25 +63,28 @@ if (loadError) markUncacheable(Astro);
 
 {session && !loadError && (
   <div>
-    <div class="reveal is-visible relative z-30 mt-12 rounded-xl border border-white/10 bg-brand-ink p-4">
-      <div class="flex flex-wrap items-end gap-3">
-        <HistoryTabs active="interviews" />
-        <label class="flex flex-col gap-1.5 sm:w-44">
-          <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Season</span>
-          <select
-            aria-label="Season"
-            data-navigate-on-change="/interviews?season="
-            data-logo-select
-            data-testid="interviews-season-select"
-            class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
-          >
-            {seasons.map((s) => (
-              <option value={s.id} selected={s.id === selected?.id} {...seasonOptionAttrs(s)} class="bg-brand-ink text-white">{s.name}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-    </div>
+    <FilterCard
+      id="interviews-filters"
+      class="reveal is-visible relative z-30 mt-12 rounded-xl border border-white/10 bg-brand-ink p-4"
+      activeCount={selected && selected.id !== defaultSeason?.id ? 1 : 0}
+    >
+      <HistoryTabs slot="keep-start" active="interviews" />
+      <label class="flex flex-col gap-1.5 sm:w-44">
+        <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Season</span>
+        <select
+          aria-label="Season"
+          data-navigate-on-change="/interviews?season="
+          data-logo-select
+          data-testid="interviews-season-select"
+          data-filter-default={defaultSeason?.id}
+          class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
+        >
+          {seasons.map((s) => (
+            <option value={s.id} selected={s.id === selected?.id} {...seasonOptionAttrs(s)} class="bg-brand-ink text-white">{s.name}</option>
+          ))}
+        </select>
+      </label>
+    </FilterCard>
 
     {interviews.length === 0 ? (
       <p class="mt-6 rounded-lg border border-white/10 bg-brand-ink p-6 text-center text-sm text-white/50" data-testid="interviews-empty">

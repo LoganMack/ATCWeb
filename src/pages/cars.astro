@@ -25,9 +25,6 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 <Layout title="Cars" description="The four TCR cars raced in Alpha Touring Challenge and their specifications.">
   <section class="relative mx-auto max-w-6xl px-6 pb-24 pt-8">
     <h1 class="reveal font-display text-2xl sm:text-5xl">Cars</h1>
-    <p class="reveal mt-3 max-w-2xl text-white/60">
-      The four TCR cars on the Alpha Touring Challenge grid. Measurements are metric, with imperial in brackets.
-    </p>
 
     <div class="reveal mt-10 grid grid-cols-1 gap-5 md:grid-cols-2" data-testid="car-spec-grid">
       {CAR_SPECS.map((spec) => (

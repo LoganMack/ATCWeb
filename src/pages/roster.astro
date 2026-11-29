@@ -3,6 +3,7 @@ export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
 import PageBanner from '../components/PageBanner.astro';
+import FilterCard from '../components/FilterCard.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { getPageBanners } from '../lib/db/assets';
 import { bannerUrlFor } from '../lib/pageBanners';
@@ -29,15 +30,13 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     <div data-roster-results data-fragment-url="/roster/fragment">
       <div class="mt-8 flex flex-col gap-5" aria-live="polite" aria-busy="true">
         <span class="sr-only">Loading roster…</span>
-        <div class="rounded-xl border border-white/10 bg-brand-ink p-4">
-          <div class="flex flex-wrap items-end gap-3">
-            <div class="search-input h-9 animate-pulse text-sm rounded-md border border-white/10 bg-white/[0.03]"></div>
-            <div class="hidden h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:block"></div>
-            <div class="hidden h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:block"></div>
-            <div class="hidden h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:block"></div>
-            <div class="hidden h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:block"></div>
-          </div>
-        </div>
+        <FilterCard id="roster-filters-loading" placeholder class="rounded-xl border border-white/10 bg-brand-ink p-4">
+          <div slot="keep-start" class="search-input h-9 animate-pulse text-sm rounded-md border border-white/10 bg-white/[0.03]"></div>
+          <div class="h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
+          <div class="h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
+          <div class="h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
+          <div class="h-[3.625rem] w-44 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
+        </FilterCard>
         <div class="h-[32rem] animate-pulse rounded-xl border border-white/10 bg-white/[0.02]"></div>
       </div>
     </div>
@@ -212,6 +211,10 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 
   document.addEventListener('astro:page-load', initRosterFilters);
   document.addEventListener('astro:page-load', initRosterRowLinks);
+</script>
+
+<script>
+  import '../scripts/filterPopup';
 </script>
 
 <script>

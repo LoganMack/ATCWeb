@@ -6,6 +6,7 @@ import { markUncacheable } from '../../lib/security';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { displayDriverName, formatDateShort } from '../../lib/db/circuits';
 import HistoryTabs from '../../components/HistoryTabs.astro';
+import FilterCard from '../../components/FilterCard.astro';
 import IncidentsAllTable from '../../components/IncidentsAllTable.astro';
 import IncidentDetailsDialog from '../../components/IncidentDetailsDialog.astro';
 import { getAllIncidents, sortIncidentRowsNewestFirst } from '../../lib/incidents';
@@ -41,19 +42,18 @@ if (loadError) markUncacheable(Astro);
 
 {!loadError && (
   <div data-incidents-widget>
-    <div class="reveal is-visible relative z-30 mt-12 rounded-xl border border-white/10 bg-brand-ink p-4">
-     <div class="flex flex-wrap items-end gap-3">
-      <HistoryTabs active="incidents" />
+    <FilterCard id="incidents-filters" class="reveal is-visible relative z-30 mt-12 rounded-xl border border-white/10 bg-brand-ink p-4">
+      <HistoryTabs slot="keep-start" active="incidents" />
       <label class="flex flex-col gap-1.5 sm:w-56">
         <span class="text-xs font-semibold uppercase tracking-wide text-white/40">View</span>
-        <select aria-label="View" data-incidents-select class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5">
+        <select aria-label="View" data-incidents-select data-filter-default="all" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5">
           <option value="all" selected class="bg-brand-ink text-white">All Incidents ({data.all.length})</option>
           <option value="byDriver" data-label-base="By Driver" class="bg-brand-ink text-white">By Driver ({data.byDriver.length})</option>
           <option value="byOffense" class="bg-brand-ink text-white">By Offense ({data.byOffense.length})</option>
         </select>
       </label>
-      {/* By Driver only (shown by the view switch in incidents.astro): drivers with fewer starts than this are left out. */}
-      <div class="hidden flex-col gap-1.5" data-min-starts-wrap>
+      {/* By Driver only (shown by the view switch in incidents.astro, and in the phone popup by the View draft): drivers with fewer starts than this are left out. */}
+      <div class="hidden flex-col gap-1.5" data-min-starts-wrap data-filter-visible-when="byDriver" data-filter-visible-source="[data-incidents-select]">
         <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Minimum Starts</span>
         <div class="flex h-9 items-stretch overflow-hidden rounded-md border border-white/15 focus-within:border-brand-primary">
           <button type="button" data-min-starts-step="-1" aria-label="Decrease minimum starts" class="w-9 text-lg leading-none text-white/70 hover:bg-white/5 hover:text-white">&minus;</button>
@@ -64,14 +64,14 @@ if (loadError) markUncacheable(Astro);
             step="1"
             value="0"
             data-min-starts-input
+            data-filter-default="0"
             aria-label="Minimum Starts"
             class="w-14 border-x border-white/15 bg-transparent px-1 text-center text-sm text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <button type="button" data-min-starts-step="1" aria-label="Increase minimum starts" class="w-9 text-lg leading-none text-white/70 hover:bg-white/5 hover:text-white">+</button>
         </div>
       </div>
-     </div>
-    </div>
+    </FilterCard>
 
     <!-- ================= All Incidents ================= -->
     <div data-incidents-panel="all" class="mt-6">
@@ -82,7 +82,7 @@ if (loadError) markUncacheable(Astro);
     <div data-incidents-panel="byDriver" class="mt-6 hidden">
       <p class="hidden text-white/60" data-min-starts-empty>No drivers have that many starts.</p>
       {data.byDriver.length > 0 && (
-        <div class="rounded-xl border border-white/10" data-sticky-thead>
+        <div class="rounded-xl border border-white/10" data-sticky-thead data-local-scroll="static">
           <table class="data-table w-full border-collapse" data-sortable>
             <thead>
               <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/40">
@@ -106,11 +106,11 @@ if (loadError) markUncacheable(Astro);
                       tabindex="0"
                       role="button"
                       aria-expanded="false"
-                      class="cursor-pointer border-b border-white/5 text-sm transition hover:bg-white/[0.04]"
+                      class="cursor-pointer border-b border-white/5 text-xs transition hover:bg-white/[0.04] sm:text-sm"
                     >
                       <td class="py-2.5 pl-4 pr-3 font-semibold" data-col="name" data-sort-value={name}>
                         <div class="flex items-center gap-2">
-                          <span data-chevron class="inline-block shrink-0 text-[9px] text-white/30 transition-transform duration-150" aria-hidden="true">
+                          <span data-chevron class="order-first inline-block shrink-0 text-[9px] text-white/30 transition-transform duration-150" aria-hidden="true">
                             &#9654;
                           </span>
                           <span>
@@ -126,9 +126,10 @@ if (loadError) markUncacheable(Astro);
                       <td class="py-2.5 pr-3 text-center text-white/60" data-col="pp">{agg.penaltyPoints}</td>
                       <td class="py-2.5 pr-4 text-center text-white/60" data-col="pointslost">{agg.pointsLost}</td>
                     </tr>
-                    <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-xs">
+                    <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-[11px] sm:text-xs">
                       <td colspan={7} class="px-4 py-4 sm:pl-11">
-                        <div data-sticky-thead>
+                        {/* Scrolls inside the row on phones (w-0 min-w-full adds no width to the cell). */}
+                        <div class="w-0 min-w-full overflow-x-auto sm:w-auto sm:min-w-0 sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
                           <table class="data-table w-full min-w-[640px] border-collapse">
                             <thead>
                               <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">
@@ -172,7 +173,7 @@ if (loadError) markUncacheable(Astro);
     <!-- ================= By Offense ================= -->
     <div data-incidents-panel="byOffense" class="mt-6 hidden">
       {data.byOffense.length > 0 && (
-        <div class="rounded-xl border border-white/10" data-sticky-thead>
+        <div class="rounded-xl border border-white/10" data-sticky-thead data-local-scroll="static">
           <table class="data-table w-full border-collapse" data-sortable>
             <thead>
               <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/40">
@@ -190,11 +191,11 @@ if (loadError) markUncacheable(Astro);
                     tabindex="0"
                     role="button"
                     aria-expanded="false"
-                    class="cursor-pointer border-b border-white/5 text-sm transition hover:bg-white/[0.04]"
+                    class="cursor-pointer border-b border-white/5 text-xs transition hover:bg-white/[0.04] sm:text-sm"
                   >
                     <td class="py-2.5 pl-4 pr-3 font-semibold" data-col="name" data-sort-value={agg.offenseName}>
                       <div class="flex items-center gap-2">
-                        <span data-chevron class="inline-block shrink-0 text-[9px] text-white/30 transition-transform duration-150" aria-hidden="true">
+                        <span data-chevron class="order-first inline-block shrink-0 text-[9px] text-white/30 transition-transform duration-150" aria-hidden="true">
                           &#9654;
                         </span>
                         <span>{agg.offenseName}</span>
@@ -204,9 +205,10 @@ if (loadError) markUncacheable(Astro);
                     <td class="py-2.5 pr-3 text-center text-white/60" data-col="pp">{agg.penaltyPoints}</td>
                     <td class="py-2.5 pr-4 text-center text-white/60" data-col="pointslost">{agg.pointsLost}</td>
                   </tr>
-                  <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-xs">
+                  <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-[11px] sm:text-xs">
                     <td colspan={4} class="px-4 py-4 sm:pl-11">
-                      <div data-sticky-thead>
+                      {/* Scrolls inside the row on phones (w-0 min-w-full adds no width to the cell). */}
+                      <div class="w-0 min-w-full overflow-x-auto sm:w-auto sm:min-w-0 sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
                         <table class="data-table w-full min-w-[640px] border-collapse">
                           <thead>
                             <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">

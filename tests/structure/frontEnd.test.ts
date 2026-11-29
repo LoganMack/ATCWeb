@@ -106,6 +106,29 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
       'drivers/[id].astro',
     ],
   },
+  // mobile-layout-batch: the phone filters popup of every FilterCard.
+  filterPopup: {
+    hooks: ['data-filter-panel'],
+    shells: [
+      'driver-stats.astro',
+      'team-stats.astro',
+      'season-stats.astro',
+      'advanced-stats.astro',
+      'champions.astro',
+      'incidents.astro',
+      'kudos.astro',
+      'interviews.astro',
+      'calendar.astro',
+      'media.astro',
+      'news/index.astro',
+      'results.astro',
+      'results/[subsessionId].astro',
+      'roster.astro',
+      'teams.astro',
+      'standings.astro',
+      'admin/users/index.astro',
+    ],
+  },
 };
 
 const PRELOAD_SHELLS = [

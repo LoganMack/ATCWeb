@@ -78,7 +78,8 @@ describe('ClassBadge', () => {
     const shell = SRC['/src/pages/drivers/[id].astro'];
     const icon = shell.indexOf('data-testid="driver-class-icon"');
     expect(icon).toBeGreaterThan(-1);
-    expect(shell.indexOf('<ClassBadge className={className} size="lg" decorative />')).toBeGreaterThan(icon);
+    // Searched from the named icon: the phone icon column beside the photo holds an earlier copy.
+    expect(shell.indexOf('<ClassBadge className={className} size="lg" decorative />', icon)).toBeGreaterThan(icon);
     expect(shell.indexOf('<DriverFlag', icon)).toBeGreaterThan(icon);
   });
 });

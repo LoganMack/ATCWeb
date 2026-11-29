@@ -311,6 +311,24 @@ function bindCompareNav(): void {
     if (!select) return;
     location.assign(addressWithPicks(select.value, location.search));
   });
+  // The phone filters popup applies several selects at once; its address is built from this page's, so the
+  // slot picks are dropped from it first and then carried over as above.
+  document.addEventListener('filterpopup:navigate', (e) => {
+    const card = e.target as HTMLElement;
+    const url = (e as CustomEvent<{ url: string }>).detail?.url;
+    if (!url || !card.querySelector?.('select[data-compare-nav]')) return;
+    e.preventDefault();
+    location.assign(addressWithPicks(withoutPicks(url), location.search));
+  });
+}
+
+/** An address with the slot keys (`a`-`d`) removed. */
+export function withoutPicks(href: string): string {
+  const [path, query = ''] = href.split('?');
+  const params = new URLSearchParams(query);
+  for (const key of SLOT_PARAMS) params.delete(key);
+  const rest = params.toString();
+  return rest ? `${path}?${rest}` : path;
 }
 
 if (typeof document !== 'undefined') {
