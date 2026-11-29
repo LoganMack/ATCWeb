@@ -546,6 +546,33 @@ th[data-sort-key][data-sort-dir='desc']::after {
   box-shadow: 0 1px 0 0 var(--thead-rule);
 }
 
+/* A table inside its own scroll box (data-local-scroll) never sticks to the page: the box, not the page,
+   is its sticky reference, so the page offset would push the header down over a row. "static" (detail
+   tables in expandable rows and cards, which scroll sideways on phones) unsticks it below 640px; "sticky"
+   (the Circuits past incidents box) keeps it stuck to the top of its own box. Placed after the rule above,
+   with one more attribute, so it wins. The compound form covers a box that is its own sticky-thead root. */
+@media (max-width: 639.98px) {
+  [data-sticky-thead] [data-local-scroll='static'] thead th,
+  [data-sticky-thead][data-local-scroll='static'] thead th {
+    position: static;
+  }
+
+  /* A card that is its own sticky-thead root and holds a table wider than a phone (History > Incidents)
+     scrolls sideways instead of clipping it. */
+  [data-sticky-thead][data-local-scroll='static'].rounded-xl {
+    overflow-x: auto;
+  }
+}
+
+[data-sticky-thead] [data-local-scroll='sticky'] thead th {
+  top: 0;
+}
+
+/* The page behind an open filters popup (src/scripts/filterPopup.ts) does not scroll. */
+html[data-filter-scroll-lock] {
+  overflow: hidden;
+}
+
 /* ============================================================
    LIGHT MODE: dark is the default; `.light` on <html> (src/scripts/theme.ts, set before paint in
    Layout.astro) switches. Every colour that differs is a variable set on :root and redefined under .light,

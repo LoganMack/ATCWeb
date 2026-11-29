@@ -5,6 +5,7 @@ import { markUncacheable } from '../../lib/security';
 
 import { logoPairOptionAttrs } from '../../lib/seasonSelect';
 import NewsCard from '../../components/NewsCard.astro';
+import FilterCard from '../../components/FilterCard.astro';
 import { getNewsPosts, resolveSupabaseEnv } from '../../lib/db/client';
 import { getSeasons, type SeasonLogoPair } from '../../lib/db/seasons';
 import { getAllNewsPostTags, type NewsTag } from '../../lib/db/news';
@@ -83,9 +84,17 @@ if (loadError) markUncacheable(Astro);
     {loadError && <LoadError class="mt-8" />}
 
     {!loadError && (
-      <form method="GET" data-news-filter class="reveal relative z-30 mt-8 rounded-xl border border-white/10 bg-brand-ink p-4" style="transition-delay: 40ms">
-       <div class="flex flex-wrap items-end gap-3">
+      <FilterCard
+        id="news-filters"
+        as="form"
+        method="GET"
+        data-news-filter
+        class="reveal relative z-30 mt-8 rounded-xl border border-white/10 bg-brand-ink p-4"
+        style="transition-delay: 40ms"
+        activeCount={seasonFilter ? 1 : 0}
+      >
         <input
+          slot="keep-start"
           type="search"
           name="q"
           value={q}
@@ -98,6 +107,7 @@ if (loadError) markUncacheable(Astro);
           <select
             name="season"
             data-logo-select
+            data-filter-default=""
             class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
           >
             <option value="" class="bg-brand-ink text-white">All</option>
@@ -106,8 +116,7 @@ if (loadError) markUncacheable(Astro);
             ))}
           </select>
         </label>
-       </div>
-      </form>
+      </FilterCard>
     )}
 
     {/* Only this block is swapped when the filters change (see news/index.astro's script), so the search box keeps focus while typing. */}

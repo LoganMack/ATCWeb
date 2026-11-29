@@ -51,11 +51,12 @@ const lift = place === 1 ? 'mb-2' : place === 2 ? 'mb-1' : 'mb-0';
       {badge}
     </span>
   )}
-  <span class="w-full truncate text-sm font-semibold">
+  <span class="w-full truncate text-xs font-semibold sm:text-sm">
     <DriverLink id={linkId} hidden={row.driver.is_hidden}>{shortDriverName(row.driver.name)}</DriverLink>
   </span>
   <span class="flex items-center gap-1">
-    <span class="flex h-4 w-5 items-center justify-center">
+    {/* Flag hidden on phones, like the rest of the home result cards. */}
+    <span class="hidden h-4 w-5 items-center justify-center sm:flex" data-testid="podium-flag">
       <DriverFlag nationality1={row.driver.nationality_1} nationality2={row.driver.nationality_2} />
     </span>
     <span class="flex h-4 w-4 items-center justify-center">

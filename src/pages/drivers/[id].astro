@@ -288,6 +288,9 @@ if (loadError || isOwner) markUncacheable(Astro);
             )}
           </div>
 
+          {/* On phones the class, flag and team icons stand in a column beside the photo instead of crowding
+              the name; from 640px up the wrapper dissolves and they sit in the name row as before. */}
+          <div class="flex items-center gap-6 sm:contents">
           <div class="relative h-40 w-40 flex-none sm:h-44 sm:w-44">
             {photoUrl ? (
               <img src={photoUrl} alt={displayName} class="h-full w-full rounded-xl object-cover" />
@@ -307,12 +310,24 @@ if (loadError || isOwner) markUncacheable(Astro);
               </>
             )}
           </div>
+          <div class="flex h-40 flex-col items-center justify-evenly sm:hidden" data-testid="driver-header-icon-column">
+            {className && (
+              <span class="flex h-8 w-8 flex-none items-center justify-center" role="img" aria-label={className} title={className}>
+                <ClassBadge className={className} size="lg" decorative />
+              </span>
+            )}
+            <DriverFlag nationality1={driver.nationality_1} nationality2={driver.nationality_2} size="h-8 w-11" />
+            {driver.teams && <TeamLogo name={driver.teams.name} logoUrl={driver.teams.logo_url} size="h-8 w-8" title={driver.teams.name} />}
+          </div>
+          </div>
 
           <div class="min-w-0 sm:pr-32">
             <!-- Class, flag(s) and team logo left of the name at its height; names on hover (title) and on
                  keyboard focus (IconTip). A missing item is simply left out. -->
             <!-- No wrap, so the icons stay left of the name on a phone; a long name wraps inside the h1. -->
             <div class="flex items-center gap-2 sm:gap-3" data-testid="driver-header-name-row">
+              {/* Phones show these in the column beside the photo instead. */}
+              <span class="hidden flex-none items-center gap-3 sm:flex" data-testid="driver-header-name-icons">
               {className && (
                 <IconTip label={className}>
                   <span
@@ -336,6 +351,7 @@ if (loadError || isOwner) markUncacheable(Astro);
               {driver.teams && (
                 <TeamLogo name={driver.teams.name} logoUrl={driver.teams.logo_url} size="h-8 w-8 sm:h-12 sm:w-12" labelled />
               )}
+              </span>
               <h1 class="min-w-0 break-words font-display text-4xl leading-none sm:text-5xl">
                 {displayName}
                 {driver.car_number !== null && <span class="whitespace-nowrap text-white/40">#{driver.car_number}</span>}
@@ -494,22 +510,34 @@ if (loadError || isOwner) markUncacheable(Astro);
     document.addEventListener('astro:page-load', initSplitsSync);
 
     // The tab switch is a delegated listener here in the shell: the fragment's buttons don't exist yet, and
-    // its scripts never run. Bound once at module scope.
-    document.addEventListener('click', (e) => {
-      const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-driver-tab]');
-      if (!tab) return;
-      const widget = tab.closest<HTMLElement>('[data-driver-tabs]');
-      if (!widget) return;
-      const key = tab.dataset.driverTab;
-
+    // its scripts never run. Bound once at module scope. The phone dropdown (data-driver-tab-select) and the
+    // buttons drive the same switch, so they stay in step across 640px.
+    function showDriverTab(widget: HTMLElement, key: string | undefined) {
+      if (!key) return;
       widget.querySelectorAll<HTMLElement>('[data-driver-tab]').forEach((t) => {
-        const active = t === tab;
+        const active = t.dataset.driverTab === key;
         t.setAttribute('aria-selected', active ? 'true' : 'false');
         t.dataset.active = active ? 'true' : 'false'; // .btn[data-active] styles the selected tab (global.css)
       });
       widget.querySelectorAll<HTMLElement>('[data-driver-panel]').forEach((panel) => {
         panel.classList.toggle('hidden', panel.dataset.driverPanel !== key);
       });
+      const select = widget.querySelector<HTMLSelectElement>('[data-driver-tab-select]');
+      if (select && select.value !== key) select.value = key;
+    }
+
+    document.addEventListener('click', (e) => {
+      const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-driver-tab]');
+      if (!tab) return;
+      const widget = tab.closest<HTMLElement>('[data-driver-tabs]');
+      if (widget) showDriverTab(widget, tab.dataset.driverTab);
+    });
+
+    document.addEventListener('change', (e) => {
+      const select = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-driver-tab-select]');
+      if (!select) return;
+      const widget = select.closest<HTMLElement>('[data-driver-tabs]');
+      if (widget) showDriverTab(widget, select.value);
     });
   </script>
 </Layout>

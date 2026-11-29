@@ -322,7 +322,16 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
         )}
 
         <div class="space-y-3">
-          {upcomingEvents.map((event, i) => <UpcomingEventCard event={event} featured={i === 0} index={i} layouts={eventLayouts} logoBackgrounds={logoBackgrounds} subtitle={eventSubtitles[i] ?? null} />)}
+          {/* Phones show only the next event; the rest from 640px up. */}
+          {upcomingEvents.map((event, i) =>
+            i === 0 ? (
+              <UpcomingEventCard event={event} featured index={i} layouts={eventLayouts} logoBackgrounds={logoBackgrounds} subtitle={eventSubtitles[i] ?? null} />
+            ) : (
+              <div class="hidden sm:block" data-testid="upcoming-event-later">
+                <UpcomingEventCard event={event} featured={false} index={i} layouts={eventLayouts} logoBackgrounds={logoBackgrounds} subtitle={eventSubtitles[i] ?? null} />
+              </div>
+            ),
+          )}
         </div>
 
         {upcomingEvents.length > 0 && (
@@ -407,12 +416,12 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
                                   <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
                                     <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position ?? '—'}</span>
                                     {/* "F. Lastname": this card is narrow at every width. */}
-                                    <span class="min-w-0 flex-1 truncate font-semibold">
+                                    <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">
                                       <DriverLink id={row.driver.id} hidden={row.driver.is_hidden}>{shortDriverName(row.driver.name)}</DriverLink>
                                       {row.driver.car_number !== null && <span class="text-white/40"> #{row.driver.car_number}</span>}
                                     </span>
-                                    {/* Flag / car / team sit in FIXED-WIDTH slots, same as ResultsTable.astro's row: a driver with no flag, car or team still gets an empty slot, so everything else lines up row to row. Car/team logos hidden on mobile (Logan) — this card is narrow enough that they crowd the row. */}
-                                    <span class="flex h-5 w-6 flex-none items-center justify-center">
+                                    {/* Flag / car / team sit in FIXED-WIDTH slots, same as ResultsTable.astro's row: a driver with no flag, car or team still gets an empty slot, so everything else lines up row to row. All three hidden on phones, where they crowd this narrow card. */}
+                                    <span class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-result-flag">
                                       <DriverFlag nationality1={row.driver.nationality_1} nationality2={row.driver.nationality_2} />
                                     </span>
                                     <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
@@ -436,7 +445,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
                                 <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
                                   <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position}</span>
                                   <TeamLogo name={row.teamName} logoUrl={row.teamLogoUrl} size="h-6 w-6" />
-                                  <span class="min-w-0 flex-1 truncate font-semibold">{row.teamName}</span>
+                                  <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{row.teamName}</span>
                                   <span class="w-[4.5rem] flex-none text-right text-sm tabular-nums text-white/60">{row.points} pts</span>
                                 </li>
                               ))
@@ -506,12 +515,12 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
                         <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
                           <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position}</span>
                           {/* Same short-name treatment as the Previous Result widget's driver rows above — narrow fixed-width card. */}
-                          <span class="min-w-0 flex-1 truncate font-semibold">
+                          <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">
                             <DriverLink id={row.driver.id} hidden={row.driver.is_hidden}>{shortDriverName(row.driver.name)}</DriverLink>
                             {row.driver.car_number !== null && <span class="text-white/40"> #{row.driver.car_number}</span>}
                           </span>
-                          {/* Same fixed-width flag / car / team slots as the Previous Result widget's driver rows above (car/team hidden on mobile). */}
-                          <span class="flex h-5 w-6 flex-none items-center justify-center">
+                          {/* Same fixed-width flag / car / team slots as the Previous Result widget's driver rows above (all hidden on phones). */}
+                          <span class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-standings-flag">
                             <DriverFlag nationality1={row.driver.nationality_1} nationality2={row.driver.nationality_2} />
                           </span>
                           <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
@@ -534,7 +543,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
                       <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
                         <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position}</span>
                         <TeamLogo name={row.teamName} logoUrl={row.logoUrl} size="h-6 w-6" />
-                        <span class="min-w-0 flex-1 truncate font-semibold">{row.teamName}</span>
+                        <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{row.teamName}</span>
                         <span class="w-[4.5rem] flex-none text-right text-sm tabular-nums text-white/60">{row.totalPoints} pts</span>
                       </li>
                     ))
@@ -553,10 +562,11 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     {broadcastEmbedUrl && previousBroadcast && (
       <div class="mx-auto mt-16 max-w-6xl">
         <h2 class="font-display text-3xl">Previous Broadcast</h2>
-        <p class="mb-6 mt-1 text-sm text-white/50">
+        {/* Hidden on phones (BR4.3); the margin moves to the video so the gap under the title stays. */}
+        <p class="mb-6 mt-1 hidden text-sm text-white/50 sm:block" data-testid="broadcast-subtitle">
           {broadcastSubtitle}
         </p>
-        <div class="aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+        <div class="mt-6 aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black sm:mt-0">
           <iframe
             class="h-full w-full"
             src={broadcastEmbedUrl}

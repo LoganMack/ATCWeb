@@ -140,15 +140,18 @@ if (loadError) markUncacheable(Astro);
               <div class="flex flex-wrap items-center gap-2">
                 <span
                   data-chevron
-                  class="inline-block shrink-0 text-[10px] text-white/30 transition-transform duration-150"
+                  class="order-first inline-block shrink-0 text-[10px] text-white/30 transition-transform duration-150"
                   aria-hidden="true"
                 >
                   &#9654;
                 </span>
-                <h3 class="font-display text-3xl leading-none">
+                <h3 class="font-display text-2xl leading-none sm:text-3xl">
                   <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{name}</DriverLink> {entry.driver.car_number !== null && <span class="text-white/40">#{entry.driver.car_number}</span>}
                 </h3>
-                <DriverFlag nationality1={entry.driver.nationality_1} nationality2={entry.driver.nationality_2} />
+                {/* Flag slot: before the name on phones so flags line up, back after it from 640px up. */}
+                <span class="-order-1 inline-flex w-6 shrink-0 sm:order-none sm:w-auto" data-flag-slot>
+                  <DriverFlag nationality1={entry.driver.nationality_1} nationality2={entry.driver.nationality_2} />
+                </span>
 
                 {/* Per-card stat filter (Logan), handled by src/scripts/hofClassFilter.ts; expandRows.ts
                    ignores it so it doesn't toggle the row. */}
@@ -185,8 +188,9 @@ if (loadError) markUncacheable(Astro);
           </div>
 
           <div data-detail-row class="hidden border-t border-white/10 bg-white/[0.02] p-4">
-            <div data-sticky-thead>
-              <table class="data-table w-full min-w-[860px] border-collapse text-xs">
+            {/* Scrolls inside the card on phones instead of being cut off by its overflow-hidden. */}
+            <div class="max-w-full overflow-x-auto sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
+              <table class="data-table w-full min-w-[860px] border-collapse text-[11px] sm:text-xs">
                 <thead>
                   <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">
                     <th class="py-2 pr-3 font-medium">Season</th>

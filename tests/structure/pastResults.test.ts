@@ -160,7 +160,7 @@ describe('IncidentHistory (BR8.9, BR8.10, BR8.12, BR8.18, NFR3.5, NFR4.1, NFR5.3
 describe('the popup on the layout row (BR8.19, BR8.20, NFR1.3, NFR1.6, NFR3.4, NFR5.1)', () => {
   it('scopes the table and its own dialog, rendered only with rows, with a per-row title id', () => {
     const body = code(markup(source(LAYOUT)));
-    const scope = body.slice(body.indexOf('<div class="mt-1.5" data-incident-details-scope>'));
+    const scope = body.slice(body.indexOf('<div class="mt-1.5" data-incident-details-scope data-local-scroll="sticky">'));
     expect(scope.indexOf('<IncidentHistory')).toBeGreaterThan(-1);
     expect(scope).toMatch(
       /\{incidentRows\.length > 0 && \(\s*<IncidentDetailsDialog rows=\{incidentRows\} titleId=\{`incident-details-title-\$\{layoutRow\.id\}`\} \/>/,

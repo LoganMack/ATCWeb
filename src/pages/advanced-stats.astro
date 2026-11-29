@@ -5,6 +5,7 @@ import { markUncacheable } from '../lib/security';
 
 import Layout from '../layouts/Layout.astro';
 import StatsTabs from '../components/StatsTabs.astro';
+import FilterCard from '../components/FilterCard.astro';
 import PageBanner from '../components/PageBanner.astro';
 import { getPageBanners } from '../lib/db/assets';
 import { bannerUrlFor } from '../lib/pageBanners';
@@ -129,6 +130,35 @@ const viewOptions = ADVANCED_VIEWS.map((v) => ({ value: v, label: ADVANCED_VIEW_
 // Each season option carries its logo for the dropdown (scripts/logoSelect.ts); All has none.
 const seasonByName = new Map(seasons.map((s) => [s.name, s]));
 
+// The phone filters badge (BR1.7): each panel select's default is the option it shows with no query, as
+// rendered on this page; the count is the selects showing something else.
+const defaultCalcSeasonId = resolveCalculatorSeason(null, seasons)?.id;
+const defaultLineupSeasonId =
+  view === 'lineups' ? resolveLineupSeason(null, seasons, new Set(lineupRosters.map((r) => r.season_id)))?.id : undefined;
+const filterDefaults = {
+  view: viewHref.compare,
+  compareSeason: seasonOptions[0]?.href,
+  calcSeason: calcSeasonOptions.find((o) => o.season.id === defaultCalcSeasonId)?.href,
+  championship: championshipOptions[0]?.href,
+  rating: ratingOptions[0]?.href,
+  lineupSeason: lineupSeasonOptions.find((o) => o.season.id === defaultLineupSeasonId)?.href,
+};
+const offDefault = (options: { href: string; selected: boolean }[], fallback: string | undefined) => {
+  const selected = options.find((o) => o.selected);
+  return selected && fallback !== undefined && selected.href !== fallback ? 1 : 0;
+};
+const activeFilters =
+  (view === 'compare' ? 0 : 1) +
+  (view === 'compare' ? offDefault(classOptions, classOptions[0]?.href) + offDefault(seasonOptions, filterDefaults.compareSeason) : 0) +
+  (view === 'contenders'
+    ? offDefault(calcSeasonOptions, filterDefaults.calcSeason) + offDefault(championshipOptions, filterDefaults.championship)
+    : 0) +
+  (view === 'irating' ? offDefault(ratingOptions, filterDefaults.rating) : 0) +
+  (view === 'lineups' ? offDefault(lineupSeasonOptions, filterDefaults.lineupSeason) : 0);
+// Series iRating's search sits between View and Class on wide screens but stays beside the Filters button on
+// phones (BR1.10), so its controls carry their wide-screen order.
+const ratingOrder = view === 'irating';
+
 const selectClass =
   'h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5';
 const labelClass = 'text-xs font-semibold uppercase tracking-wide text-white/40';
@@ -145,23 +175,24 @@ if (loadError) markUncacheable(Astro);
     {loadError && <LoadError />}
 
     {!loadError && (
-      <div
+      <FilterCard
+        id="advanced-stats-filters"
         class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
-        data-testid="compare-filters"
+        testid="compare-filters"
+        activeCount={activeFilters}
       >
-        <div class="flex flex-wrap items-end gap-3">
-          <StatsTabs active="advanced" />
-          <label class="flex flex-col gap-1.5 sm:w-48">
+          <StatsTabs slot="keep-start" active="advanced" />
+          <label class:list={['flex flex-col gap-1.5 sm:w-48', ratingOrder && 'sm:order-1']}>
             <span class={labelClass}>View</span>
             {view === 'compare' && (
-              <select aria-label="View" class={selectClass} data-compare-nav data-testid="advanced-view-select">
+              <select aria-label="View" class={selectClass} data-compare-nav data-testid="advanced-view-select" data-filter-default={filterDefaults.view}>
                 {viewOptions.map((o) => (
                   <option value={o.href} selected={o.value === view} class="bg-brand-ink text-white">{o.label}</option>
                 ))}
               </select>
             )}
             {view !== 'compare' && (
-              <select aria-label="View" class={selectClass} data-navigate-on-change data-testid="advanced-view-select">
+              <select aria-label="View" class={selectClass} data-navigate-on-change data-testid="advanced-view-select" data-filter-default={filterDefaults.view}>
                 {viewOptions.map((o) => (
                   <option value={o.href} selected={o.value === view} class="bg-brand-ink text-white">{o.label}</option>
                 ))}
@@ -170,11 +201,12 @@ if (loadError) markUncacheable(Astro);
           </label>
           {view === 'irating' && (
             <input
+              slot="keep-end"
               type="search"
               aria-label="Search drivers"
               placeholder="Search drivers…"
               autocomplete="off"
-              class="search-input h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
+              class="search-input h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5 sm:order-2"
               data-rating-search
               data-testid="rating-search"
             />
@@ -184,7 +216,7 @@ if (loadError) markUncacheable(Astro);
           {view === 'compare' && (
             <label class="flex flex-col gap-1.5 sm:w-44">
               <span class={labelClass}>Season</span>
-              <select aria-label="Season" class={selectClass} data-compare-nav data-logo-select data-testid="advanced-season-select">
+              <select aria-label="Season" class={selectClass} data-compare-nav data-logo-select data-testid="advanced-season-select" data-filter-default={filterDefaults.compareSeason}>
                 {seasonOptions.map((o) => (
                   <option value={o.href} selected={o.selected} {...seasonOptionAttrs(seasonByName.get(o.label))} class="bg-brand-ink text-white">{o.label}</option>
                 ))}
@@ -195,7 +227,7 @@ if (loadError) markUncacheable(Astro);
           {view === 'contenders' && (
             <label class="flex flex-col gap-1.5 sm:w-44">
               <span class={labelClass}>Season</span>
-              <select aria-label="Season" class={selectClass} data-navigate-on-change data-logo-select data-testid="calculator-season-select">
+              <select aria-label="Season" class={selectClass} data-navigate-on-change data-logo-select data-testid="calculator-season-select" data-filter-default={filterDefaults.calcSeason}>
                 {calcSeasonOptions.map((o) => (
                   <option value={o.href} selected={o.selected} {...seasonOptionAttrs(o.season)} class="bg-brand-ink text-white">{o.season.name}</option>
                 ))}
@@ -205,7 +237,7 @@ if (loadError) markUncacheable(Astro);
           {view === 'contenders' && (
             <label class="flex flex-col gap-1.5 sm:w-44">
               <span class={labelClass}>Championship</span>
-              <select aria-label="Championship" class={selectClass} data-navigate-on-change data-testid="calculator-championship-select">
+              <select aria-label="Championship" class={selectClass} data-navigate-on-change data-testid="calculator-championship-select" data-filter-default={filterDefaults.championship}>
                 {championshipOptions.map((o) => (
                   <option value={o.href} selected={o.selected} class="bg-brand-ink text-white">{o.label}</option>
                 ))}
@@ -214,6 +246,7 @@ if (loadError) markUncacheable(Astro);
           )}
           {view === 'contenders' && (
             <button
+              slot="keep-end"
               type="button"
               class="btn btn-neutral ml-auto"
               aria-haspopup="dialog"
@@ -226,9 +259,9 @@ if (loadError) markUncacheable(Astro);
           )}
 
           {view === 'irating' && (
-            <label class="flex flex-col gap-1.5 sm:w-44">
+            <label class="flex flex-col gap-1.5 sm:order-3 sm:w-44">
               <span class={labelClass}>Class</span>
-              <select aria-label="Class" class={selectClass} data-navigate-on-change data-testid="rating-class-select">
+              <select aria-label="Class" class={selectClass} data-navigate-on-change data-testid="rating-class-select" data-filter-default={filterDefaults.rating}>
                 {ratingOptions.map((o) => (
                   <option value={o.href} selected={o.selected} class="bg-brand-ink text-white">{o.label}</option>
                 ))}
@@ -239,15 +272,16 @@ if (loadError) markUncacheable(Astro);
           {view === 'lineups' && (
             <label class="flex flex-col gap-1.5 sm:w-44">
               <span class={labelClass}>Season</span>
-              <select aria-label="Season" class={selectClass} data-navigate-on-change data-logo-select data-testid="lineup-season-select">
+              <select aria-label="Season" class={selectClass} data-navigate-on-change data-logo-select data-testid="lineup-season-select" data-filter-default={filterDefaults.lineupSeason}>
                 {lineupSeasonOptions.map((o) => (
                   <option value={o.href} selected={o.selected} {...seasonOptionAttrs(o.season)} class="bg-brand-ink text-white">{o.season.name}</option>
                 ))}
               </select>
             </label>
           )}
+          {/* The Teams list filters the board as it changes, so it stays beside the Filters button on phones. */}
           {view === 'lineups' && (
-            <div class="flex flex-col gap-1.5 sm:w-44" data-lineup-team-dropdown data-testid="lineup-team-filter">
+            <div slot="keep-end" class="flex flex-col gap-1.5 sm:w-44" data-lineup-team-dropdown data-testid="lineup-team-filter">
               <span class={labelClass} id="lineup-team-heading">Teams</span>
               <div class="relative">
                 <button
@@ -288,8 +322,7 @@ if (loadError) markUncacheable(Astro);
               </div>
             </div>
           )}
-        </div>
-      </div>
+      </FilterCard>
     )}
 
     {!loadError && view === 'compare' && (
@@ -341,6 +374,7 @@ if (loadError) markUncacheable(Astro);
   <script>
     import { bindFragment } from '../scripts/fragmentLoader';
     import '../scripts/compareView';
+    import '../scripts/filterPopup';
     import '../scripts/logoSelect';
     import '../scripts/pointsCalculator';
     import '../scripts/seriesRatings';

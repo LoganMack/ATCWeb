@@ -14,6 +14,7 @@ import {
   type LogoBackground,
 } from '../../lib/db/circuits';
 import TeamLogo from '../../components/TeamLogo.astro';
+import FilterCard from '../../components/FilterCard.astro';
 import ClassBadge from '../../components/ClassBadge.astro';
 import { SLOT_CLASS_NAME, getRaceWinnersForRounds, type RaceWinners } from '../../lib/results/raceWinners';
 import { getRoundsForSeason, getAllRounds, computeDisplayRoundNumbers } from '../../lib/results/rounds';
@@ -54,6 +55,7 @@ const activeSeason = activePooledFilter
   : seasons.find((s) => String(s.number) === requestedSeasonParam) ?? seasons.find((s) => s.is_current) ?? seasons[0];
 
 // The `season` value for the current view, added to round links so "Back to Race Results" returns to it.
+const defaultSeason = seasons.find((s) => s.is_current) ?? seasons[0];
 const currentSeasonParam = activePooledFilter ?? (activeSeason ? String(activeSeason.number) : '');
 
 let rounds: Awaited<ReturnType<typeof getRoundsForSeason>> = [];
@@ -113,14 +115,20 @@ if (loadError) markUncacheable(Astro);
     {loadError && <LoadError />}
 
     {!loadError && (
-      <form method="GET" class="relative z-30 mt-8 rounded-xl border border-white/10 bg-brand-ink p-4">
-       <div class="flex flex-wrap items-end gap-3">
+      <FilterCard
+        id="results-filters"
+        as="form"
+        method="GET"
+        class="relative z-30 mt-8 rounded-xl border border-white/10 bg-brand-ink p-4"
+        activeCount={defaultSeason && currentSeasonParam === String(defaultSeason.number) ? 0 : 1}
+      >
         <label class="flex flex-col gap-1.5 sm:w-44">
           <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Season</span>
           <select
             name="season"
             data-logo-select
             data-submit-on-change
+            data-filter-default={defaultSeason ? String(defaultSeason.number) : undefined}
             class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
           >
             <optgroup label="Championships" class="bg-brand-ink text-white">
@@ -145,15 +153,14 @@ if (loadError) markUncacheable(Astro);
             </optgroup>
           </select>
         </label>
-       </div>
         {activePooledFilter && (
-          <p class="mt-3 text-xs text-white/40">
+          <p slot="after" class="mt-3 text-xs text-white/40">
             {activePooledFilter === 'exhibition-rounds'
               ? 'Every round flagged as a non-points exhibition, across every season — none of these count toward standings.'
               : 'Every round flagged as a test session, across every season — none of these count toward standings.'}
           </p>
         )}
-      </form>
+      </FilterCard>
     )}
 
     {!loadError && rounds.length === 0 && (
@@ -174,7 +181,8 @@ if (loadError) markUncacheable(Astro);
           // "Round 2: Track Name, Layout", the layout only when set, via displayLayoutName() ("N/A" -> "Full
           // Course").
           const layoutRaw = layoutBySubsession.get(round.subsession_id) ?? null;
-          const trackLabel = layoutRaw ? `${round.track_name}, ${displayLayoutName(layoutRaw)}` : round.track_name;
+          // Phones show the track only (BR4.1).
+          const layoutSuffix = layoutRaw ? `, ${displayLayoutName(layoutRaw)}` : '';
           const races = winnersBySubsession.get(round.subsession_id) ?? [];
           return (
           <a
@@ -185,14 +193,14 @@ if (loadError) markUncacheable(Astro);
               <TeamLogo name={round.track_name} logoUrl={trackLogoByName.get(normalizeTrackOrLayoutName(round.track_name)) ?? null} size="h-10 w-10" logoBg={trackLogoBgByName.get(normalizeTrackOrLayoutName(round.track_name)) ?? null} />
               <div class="min-w-0">
               <p class="font-semibold">
-                {titlePrefix}{trackLabel}
+                {titlePrefix}{round.track_name}{layoutSuffix && <span class="hidden sm:inline" data-testid="round-layout-suffix">{layoutSuffix}</span>}
               </p>
               <p class="text-sm text-white/50">
                 {formatDate(round.start_time)}
                 {round.format && ` · ${round.format === 'endurance' ? 'Endurance' : 'Sprint'}`}
               </p>
               {races.map((race) => (
-                <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80" data-testid="race-winners">
+                <p class="mt-1 hidden flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80 sm:flex" data-testid="race-winners">
                   <span class="text-xs font-semibold uppercase tracking-wide text-white/40">
                     {races.length > 1 ? `Race ${race.raceNumber}` : 'Race'}
                   </span>

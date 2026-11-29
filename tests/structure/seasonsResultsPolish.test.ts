@@ -37,7 +37,7 @@ describe('round results page (FR3.3, FR3.4)', () => {
 
   it('drops the date line under the track name and renders the race card after the filter card', () => {
     expect(fragment).not.toContain('formatDate(round.start_time)');
-    const filterCard = fragment.indexOf('<div class="mt-12 relative z-30 rounded-xl border border-white/10');
+    const filterCard = fragment.indexOf('class="mt-12 relative z-30 rounded-xl border border-white/10');
     const card = fragment.indexOf('<RaceSummaryCard card={raceCard} />');
     const table = fragment.indexOf('<ResultsTable');
     expect(filterCard).toBeGreaterThan(-1);

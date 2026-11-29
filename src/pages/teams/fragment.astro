@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 import LoadError from '../../components/LoadError.astro';
+import FilterCard from '../../components/FilterCard.astro';
 import { markUncacheable } from '../../lib/security';
 
 import {
@@ -199,9 +200,14 @@ if (loadError) markUncacheable(Astro);
     {loadError && <LoadError class="mt-8" />}
 
     {!loadError && (
-      <div class="reveal mt-8 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4" style="transition-delay: 80ms">
-        <div class="flex flex-wrap items-end gap-3">
+      <FilterCard
+        id="teams-filters"
+        activeCount={isPastSeason ? 1 : 0}
+        class="reveal mt-8 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
+        style="transition-delay: 80ms"
+      >
           <input
+            slot="keep-start"
             type="search"
             id="team-search"
             placeholder="Search teams or drivers…"
@@ -215,6 +221,7 @@ if (loadError) markUncacheable(Astro);
                   name="season"
                   data-logo-select
                   data-submit-on-change
+                  data-filter-default={currentSeason?.id}
                   class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
                 >
                   <optgroup label="Championships" class="bg-brand-ink text-white">
@@ -233,8 +240,7 @@ if (loadError) markUncacheable(Astro);
               </label>
             </form>
           )}
-        </div>
-      </div>
+      </FilterCard>
     )}
 
     {!loadError && (

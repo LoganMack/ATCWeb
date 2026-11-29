@@ -181,6 +181,8 @@ function enhance(select: HTMLSelectElement) {
   wrapper.append(button, panel);
   // Selection can also change programmatically (form.reset, back/forward cache restore).
   select.addEventListener('change', render);
+  // The phone filters popup holds back `change` until Apply, and asks for a redraw with this instead.
+  select.addEventListener('logoselect:sync', render);
   render();
 }
 

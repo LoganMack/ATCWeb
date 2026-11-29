@@ -1,0 +1,110 @@
+---
+// A page's filter card (mobile layout batch, BR1.1-BR1.11). From 640px up it renders exactly as the old
+// card: keep-start controls, the panel controls, keep-end controls, in one row. Below 640px the panel
+// controls move into a native <dialog> that a Filters button opens with showModal(), so they apply once,
+// on the checkmark (src/scripts/filterPopup.ts, imported by each page that renders a card).
+// The dialog is display: none while closed (the browser's own style), which hides the panel controls on
+// phones; sm:contents turns it and its wrapper into plain row items from 640px up.
+interface Props {
+  id: string;
+  as?: 'div' | 'form';
+  /** Panel controls whose value differs from their data-filter-default (BR1.7). */
+  activeCount?: number;
+  /** The root's full class list, as the card had it before. */
+  class?: string;
+  /** The row that holds the controls. */
+  rowClass?: string;
+  testid?: string;
+  /** Loading skeleton: a disabled Filters button on phones, and the slot shown only from 640px up. */
+  placeholder?: boolean;
+  [attr: string]: unknown;
+}
+
+const {
+  id,
+  as = 'div',
+  activeCount = 0,
+  class: className = 'relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4',
+  rowClass = 'flex flex-wrap items-end gap-3',
+  testid,
+  placeholder = false,
+  ...attrs
+} = Astro.props;
+
+const Root = as;
+const hasPanel = Astro.slots.has('default');
+const panelId = `${id}-panel`;
+const titleId = `${id}-title`;
+const count = Math.max(0, Math.floor(activeCount));
+const openLabel = count > 0 ? `Filters, ${count} active` : 'Filters';
+const buttonClass = 'btn btn-neutral relative order-last ml-auto h-9 !px-2.5 sm:hidden';
+---
+
+<Root id={id} class={className} data-filter-card data-testid={testid} {...attrs}>
+  <div class={rowClass}>
+    <slot name="keep-start" />
+    {placeholder && (
+      <button type="button" class={buttonClass} aria-label="Filters" disabled>
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 6h16M7 12h10M10 18h4" />
+        </svg>
+      </button>
+    )}
+    {placeholder && hasPanel && (
+      <div class="hidden sm:contents">
+        <slot />
+      </div>
+    )}
+    {!placeholder && hasPanel && (
+      <button
+        type="button"
+        class={buttonClass}
+        data-filter-open
+        aria-haspopup="dialog"
+        aria-controls={panelId}
+        aria-label={openLabel}
+        data-testid={`${id}-open`}
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 6h16M7 12h10M10 18h4" />
+        </svg>
+        {count > 0 && (
+          <span
+            data-filter-count
+            class="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-primary px-1 text-[10px] font-bold leading-none text-fixed-white"
+            aria-hidden="true"
+          >{count}</span>
+        )}
+      </button>
+    )}
+    {!placeholder && hasPanel && (
+      <dialog
+        id={panelId}
+        data-filter-panel
+        aria-labelledby={titleId}
+        class="m-auto w-[calc(100%-2rem)] max-w-sm overflow-visible rounded-xl border border-white/10 bg-brand-ink p-0 text-white backdrop:bg-black/60 sm:contents"
+      >
+        <div class="flex flex-col gap-3 p-4 sm:contents">
+          <div class="flex items-center justify-between gap-3 sm:hidden">
+            <h2 id={titleId} class="font-display text-2xl">Filters</h2>
+            <div class="flex gap-2">
+              <button type="button" class="btn btn-neutral h-9 !px-2.5" data-filter-cancel aria-label="Cancel" data-testid={`${id}-cancel`}>
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+              <button type="button" class="btn btn-primary h-9 !px-2.5" data-filter-apply aria-label="Apply filters" data-testid={`${id}-apply`}>
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12l5 5L19 7" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <slot />
+        </div>
+      </dialog>
+    )}
+    <slot name="keep-end" />
+  </div>
+  <slot name="after" />
+</Root>

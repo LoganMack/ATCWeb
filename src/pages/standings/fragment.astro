@@ -3,6 +3,7 @@ export const prerender = false;
 
 import { safeJson, markUncacheable } from '../../lib/security';
 import LoadError from '../../components/LoadError.astro';
+import FilterCard from '../../components/FilterCard.astro';
 import CarLogos from '../../components/CarLogos.astro';
 import TeamLogo from '../../components/TeamLogo.astro';
 import DriverFlag from '../../components/DriverFlag.astro';
@@ -96,10 +97,9 @@ try {
 const championshipSeasons = seasons.filter((s) => isChampionshipSeason(s.name));
 
 const requestedSeasonNumber = Astro.url.searchParams.get('season');
-const activeSeason =
-  championshipSeasons.find((s) => String(s.number) === requestedSeasonNumber) ??
-  championshipSeasons.find((s) => s.is_current) ??
-  championshipSeasons[0];
+// The season shown with no `?season=`, which the phone filters badge treats as "not filtered".
+const defaultSeason = championshipSeasons.find((s) => s.is_current) ?? championshipSeasons[0];
+const activeSeason = championshipSeasons.find((s) => String(s.number) === requestedSeasonNumber) ?? defaultSeason;
 
 // Only classes that raced in the active season (0037); Alpha is always there.
 const classesForActiveSeason = classes.filter(
@@ -390,15 +390,26 @@ if (loadError) markUncacheable(Astro);
     {loadError && <LoadError />}
 
     {!loadError && (
-      <div class="relative z-30 mt-8 rounded-xl border border-white/10 bg-brand-ink p-4">
-        <form method="GET" class="flex flex-wrap items-end justify-between gap-x-4 gap-y-4">
+      <FilterCard
+        id="standings-filters"
+        as="form"
+        method="GET"
+        rowClass="flex flex-wrap items-end justify-between gap-x-4 gap-y-4"
+        activeCount={
+          (activeSeason && activeSeason.id !== defaultSeason?.id ? 1 : 0) +
+          (mode !== 'list' ? 1 : 0) +
+          (championship !== 'drivers' ? 1 : 0) +
+          ((championship === 'drivers' ? !!activeClass : teamView === 'delta') ? 1 : 0)
+        }
+      >
           {/* Carries the Standings by Round slider across dropdown changes (the slider keeps this up to date; the Season dropdown disables it so a new season starts at all rounds). */}
-          <input type="hidden" name="round" id="timeline-round" value={sliderCols[sliderValue - 1]?.r ?? ''} disabled={sliderValue >= matrixColumns.length} />
+          <input slot="keep-start" type="hidden" name="round" id="timeline-round" value={sliderCols[sliderValue - 1]?.r ?? ''} disabled={sliderValue >= matrixColumns.length} />
           <label class="flex flex-col gap-1.5">
             <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Season</span>
             <select
               name="season"
               data-logo-select
+              data-filter-default={defaultSeason?.number}
               data-submit-on-change data-disable-on-submit="round"
               class="w-44 h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
             >
@@ -407,7 +418,7 @@ if (loadError) markUncacheable(Astro);
               ))}
             </select>
           </label>
-          <div class="flex flex-wrap items-end gap-4 sm:ml-auto">
+          <div class="flex flex-col gap-4 sm:ml-auto sm:flex-row sm:flex-wrap sm:items-end">
             {matrixColumns.length > 1 && (
               <div class="group relative hidden flex-col gap-1.5 sm:flex">
                 <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Standings by Round</span>
@@ -435,6 +446,7 @@ if (loadError) markUncacheable(Astro);
               <span class="text-xs font-semibold uppercase tracking-wide text-white/40">View</span>
               <select
                 name="mode"
+                data-filter-default="list"
                 data-submit-on-change
                 class="h-9 w-44 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
               >
@@ -447,6 +459,7 @@ if (loadError) markUncacheable(Astro);
               <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Championship</span>
               <select
                 name="championship"
+                data-filter-default="drivers"
                 data-submit-on-change
                 class="h-9 w-44 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
               >
@@ -458,6 +471,7 @@ if (loadError) markUncacheable(Astro);
               <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Class</span>
               <select
                 name="class"
+                data-filter-default="all"
                 data-submit-on-change
                 class="h-9 w-44 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
               >
@@ -477,8 +491,7 @@ if (loadError) markUncacheable(Astro);
               </select>
             </label>
           </div>
-        </form>
-      </div>
+      </FilterCard>
     )}
 
     {!loadError && deltaNotActiveForSeason && (
@@ -628,8 +641,8 @@ if (loadError) markUncacheable(Astro);
                 </tr>
                 <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-xs">
                   <td colspan={view === 'overall' ? 15 : 14} class="px-4 py-4 sm:pl-11">
-                    {/* This driver's own Matrix line: one logo + points per round, dropped rounds struck through, ● on a penalised round. Follows the Standings by Round slider. */}
-                    <div class="mb-4 flex flex-wrap items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4">
+                    {/* This driver's own Matrix line: one logo + points per round, dropped rounds struck through, ● on a penalised round. Follows the Standings by Round slider. Seven rounds per row on phones, where the row already shows the total. */}
+                    <div class="mb-4 grid grid-cols-7 items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap" data-testid="driver-round-strip">
                       {matrixColumns.map((col, i) => {
                         const cell = row.roundCells.get(col.subsessionId);
                         const title = `Round ${col.roundNumber ?? '?'} — ${matrixColumnTitle(col.trackName, col.format)}`;
@@ -654,7 +667,8 @@ if (loadError) markUncacheable(Astro);
                           </div>
                         );
                       })}
-                      <div class="ml-auto flex flex-col items-end gap-1 pl-3">
+                      {/* Hidden on phones but still updated by the slider, so it is right again from 640px up. */}
+                      <div class="ml-auto hidden flex-col items-end gap-1 pl-3 sm:flex">
                         <span class="text-[10px] uppercase tracking-wide text-white/30">Total</span>
                         <span class="text-sm font-semibold text-white/90" data-live="mtotal">{row.totalPoints}</span>
                       </div>
@@ -861,7 +875,8 @@ if (loadError) markUncacheable(Astro);
               <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-xs">
                 <td colspan={5} class="px-4 py-4 sm:pl-11">
                   {/* The team's score for each round (its top 2 scorers per race, summed), one logo per round — same strip as a driver's row, doubled in size. Follows the Standings by Round slider. */}
-                  <div class="mb-4 flex flex-wrap items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4">
+                  {/* Seven rounds per row on phones, with the Total on its own line below them. */}
+                  <div class="mb-4 grid grid-cols-7 items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap" data-testid="team-round-strip">
                     {matrixColumns.map((col, i) => {
                       const cell = row.roundCells.get(col.subsessionId);
                       const title = `Round ${col.roundNumber ?? '?'} — ${matrixColumnTitle(col.trackName, col.format)}`;
@@ -876,7 +891,7 @@ if (loadError) markUncacheable(Astro);
                         </div>
                       );
                     })}
-                    <div class="ml-auto flex flex-col items-end gap-1 pl-3">
+                    <div class="col-span-7 ml-auto flex flex-col items-end gap-1 pl-3">
                       <span class="text-[10px] uppercase tracking-wide text-white/30">Total</span>
                       <span class="text-sm font-semibold text-white/90" data-live="mtotal">{row.totalPoints}</span>
                     </div>
@@ -886,8 +901,8 @@ if (loadError) markUncacheable(Astro);
                     const finishes = teamFinishRows(row);
                     if (finishes.length === 0) return <p class="text-white/40">No results available.</p>;
                     return (
-                      <div class="overflow-x-auto rounded-xl border border-white/10">
-                        {/* Header cells opt out of the page's sticky table headers ([data-sticky-thead] in global.css) — a nested table's header would otherwise stick to the top of the page and sit on top of the first row. */}
+                      <div class="w-0 min-w-full overflow-x-auto rounded-xl border border-white/10 sm:w-auto sm:min-w-0" data-local-scroll="static">
+                        {/* Header cells opt out of the page's sticky table headers ([data-sticky-thead] in global.css) — a nested table's header would otherwise stick to the top of the page and sit on top of the first row. w-0 min-w-full lets it scroll inside the row instead of widening it. */}
                         <table class="data-table w-full min-w-[640px] border-collapse">
                           <thead>
                             <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">

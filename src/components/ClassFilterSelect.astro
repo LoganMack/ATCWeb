@@ -20,6 +20,7 @@ const { options, compareNav = false } = Astro.props;
     data-navigate-on-change={compareNav ? undefined : ''}
     data-compare-nav={compareNav ? '' : undefined}
     data-testid="class-filter-select"
+    data-filter-default={options[0]?.href}
   >
     {options.map((o) => (
       <option value={o.href} selected={o.selected} class="bg-brand-ink text-white">{o.label}</option>

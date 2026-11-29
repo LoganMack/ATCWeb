@@ -3,6 +3,7 @@ export const prerender = false;
 
 import { safeJson, markUncacheable } from '../../lib/security';
 import LoadError from '../../components/LoadError.astro';
+import FilterCard from '../../components/FilterCard.astro';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import {
   getAllMediaGraphics,
@@ -190,12 +191,16 @@ if (loadError) markUncacheable(Astro);
 ---
 
     {/* Media and (on Videos) category pickers, always leftmost with Category right after Media; search sits to their right — each option's value is its destination URL; onchange just navigates there. */}
-    <div class="reveal mb-6 mt-8 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4" style="transition-delay: 40ms">
-      <div class="flex flex-wrap items-end gap-3">
-        <div class="flex flex-wrap items-end gap-3">
+    <FilterCard
+      id="media-filters"
+      class="reveal mb-6 mt-8 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
+      style="transition-delay: 40ms"
+      activeCount={(tab === 'videos' ? 0 : 1) + (tab === 'videos' && filter !== 'broadcasts' ? 1 : 0)}
+    >
+        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <label class="flex flex-col gap-1.5 sm:w-44">
             <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Media</span>
-            <select aria-label="Media" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5" data-navigate-on-change>
+            <select aria-label="Media" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5" data-navigate-on-change data-filter-default={tabHref('videos')}>
               {TABS.map((t) => (
                 <option value={tabHref(t)} selected={tab === t} class="bg-brand-ink text-white">{TAB_LABELS[t]}</option>
               ))}
@@ -204,7 +209,7 @@ if (loadError) markUncacheable(Astro);
           {!loadError && tab === 'videos' && (
             <label class="flex flex-col gap-1.5 sm:w-44">
               <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Category</span>
-              <select aria-label="Video category" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5" data-navigate-on-change>
+              <select aria-label="Video category" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5" data-navigate-on-change data-filter-default={filterHref('broadcasts')}>
                 {VIDEO_FILTERS.map((f) => (
                   <option value={filterHref(f)} selected={filter === f} class="bg-brand-ink text-white">{FILTER_LABELS[f]}</option>
                 ))}
@@ -214,14 +219,14 @@ if (loadError) markUncacheable(Astro);
         </div>
         {searchBox && (
           <input
+            slot="keep-end"
             type="search"
             id={searchBox.id}
             placeholder={searchBox.placeholder}
             class="search-input h-9 sm:ml-auto rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
           />
         )}
-      </div>
-    </div>
+    </FilterCard>
 
     {loadError && <LoadError class="mt-0" />}
 

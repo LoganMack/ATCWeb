@@ -274,8 +274,9 @@ if (loadError) markUncacheable(Astro);
         <p class="text-[11px] font-medium uppercase tracking-wide text-white/40">Past Incidents</p>
         <span class="text-white/30 transition group-open:rotate-180">▾</span>
       </summary>
-      {/* The profile's table; each row opens this row's own popup (several layout rows may be open). */}
-      <div class="mt-1.5" data-incident-details-scope>
+      {/* The profile's table; each row opens this row's own popup (several layout rows may be open).
+          data-local-scroll="sticky" pins its header to the top of its own scroll box, not 76px down the page. */}
+      <div class="mt-1.5" data-incident-details-scope data-local-scroll="sticky">
         <IncidentHistory rows={incidentRows} details />
         {incidentRows.length > 0 && (
           <IncidentDetailsDialog rows={incidentRows} titleId={`incident-details-title-${layoutRow.id}`} />
