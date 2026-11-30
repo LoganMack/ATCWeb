@@ -16,6 +16,8 @@ export interface NotificationRow {
   track_name: string | null;
   penalty_id: string | null;
   poll_id: string | null;
+  /** Kind 7: the poll's title, read when the popup opens (poll voting BR6.5). */
+  poll_title?: string | null;
 }
 
 /** What the popup renders for one notification. */
@@ -57,6 +59,10 @@ export function notificationMessage(row: NotificationRow): string {
       return `Your Incident Appeal for ${label} has been closed`;
     case 6:
       return "Voting for next season's schedule is now open";
+    case 7: {
+      const title = row.poll_title?.trim();
+      return title ? `Voting is open: ${title}` : 'Voting is open on a poll';
+    }
     default:
       return 'New notification';
   }
@@ -64,7 +70,7 @@ export function notificationMessage(row: NotificationRow): string {
 
 /** Where a notification leads (BR3.2); the incident page's popups open from client-read parameters. */
 export function notificationHref(row: NotificationRow): string {
-  if (row.kind === 6) return row.poll_id ? `/polls/${encodeURIComponent(row.poll_id)}` : '/';
+  if (row.kind === 6 || row.kind === 7) return row.poll_id ? `/polls/${encodeURIComponent(row.poll_id)}` : '/';
   if (row.subsession_id == null) return '/results';
   const round = `/results/${row.subsession_id}`;
   switch (row.kind) {

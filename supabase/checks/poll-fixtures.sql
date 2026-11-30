@@ -175,10 +175,11 @@ begin
       poll_fixture.section('Rate the season', 'stars', array['Overall'])));
   v_payload := jsonb_set(v_payload, '{sections,0,options,0,image_path}', to_jsonb(v_poll::text || '/spa-1700000000000.png'));
   perform poll_fixture.expect('Q01 save', poll_fixture.save(v_adm, v_poll, v_payload), '{}');
+  -- The schedule-vote flag is retired and always saved off (20261130120000_poll_voting.sql, BR1.6).
   perform poll_fixture.expect('Q01 poll row',
     (select title || '/' || coalesce(description, 'null') || '/' || is_schedule_vote::text || '/' || (closes_at > now())::text
      from public.polls where id = v_poll),
-    'Next season/null/true/true');
+    'Next season/null/false/true');
   perform poll_fixture.expect('Q01 shape', poll_fixture.shape(v_poll),
     'Track:single:Spa|Monza;Cars:multiple:GT3|GT4|TCR;Rate the season:stars:Overall');
   perform poll_fixture.expect('Q01 positions',
@@ -246,8 +247,9 @@ begin
     poll_fixture.save(v_adm, v_poll, jsonb_build_object('title', 'T', 'closes_at', (now() - interval '1 hour')::text,
       'sections', v_ok)),
     'invalid:closes_at:past');
-  -- An unchanged closing date that has since passed is kept (BR2.4).
-  update public.polls set closes_at = now() - interval '1 hour' where id = v_poll;
+  -- An unchanged closing date that has since passed is kept (BR2.4). The open time moves back with it, since
+  -- the close must stay after the open (20261130120000_poll_voting.sql).
+  update public.polls set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 hour' where id = v_poll;
   perform poll_fixture.expect('Q02 unchanged passed closing date',
     poll_fixture.save(v_adm, v_poll, jsonb_build_object('title', 'T',
       'closes_at', (select closes_at from public.polls where id = v_poll)::text, 'sections', v_ok)),
@@ -482,7 +484,7 @@ begin
   perform poll_fixture.expect('Q07 first_posted_at kept',
     (select first_posted_at from public.polls where id = v_poll), v_first);
   perform poll_fixture.expect('Q07 unpost again', poll_fixture.err_as(v_adm, format('select public.set_poll_posted(%L, false)', v_poll)), 'ok');
-  update public.polls set closes_at = now() - interval '1 minute' where id = v_poll;
+  update public.polls set opens_at = now() - interval '1 hour', closes_at = now() - interval '1 minute' where id = v_poll;
   perform poll_fixture.expect('Q07 closing date passed',
     poll_fixture.err_as(v_adm, format('select public.set_poll_posted(%L, true)', v_poll)), 'closing_passed');
   perform poll_fixture.expect('Q07 still a draft', (select status from public.polls where id = v_poll), 'draft');

@@ -15,8 +15,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 /** Every polls column the client grants allow (created_by is not readable). */
 const POLL_COLUMNS =
-  'id,title,description,closes_at,is_schedule_vote,status,posted_at,first_posted_at,created_at,updated_at';
-const POLL_SELECT = `${POLL_COLUMNS},poll_sections(id,name,answer_type,text_max_length,position,poll_options(id,name,image_path,layout_id,position))`;
+  'id,title,description,opens_at,closes_at,is_schedule_vote,driver_verification,status,posted_at,first_posted_at,created_at,updated_at';
+const POLL_SELECT = `${POLL_COLUMNS},poll_sections(id,name,answer_type,text_max_length,is_required,position,poll_options(id,name,image_path,layout_id,position))`;
 
 export interface PollListRow {
   id: string;
@@ -44,7 +44,7 @@ export const POLL_ERROR_MESSAGES: Record<string, string> = {
   stale: 'Someone else saved this poll since you opened it. Reload to see their changes.',
   closing_passed: "This poll's closing date has passed. Change it before posting.",
   posted_cannot_delete: 'Unpost the poll before deleting it.',
-  locked_by_votes: 'This poll has votes, so its questions and options can no longer change.',
+  locked_by_votes: "This poll has votes, so its questions and settings can't change.",
 };
 
 export const POLL_UNKNOWN_ERROR = 'Something went wrong saving the poll.';
@@ -60,9 +60,15 @@ function invalidMessage(field: string, reason: string): string {
   const prefix = fieldPrefix(field);
   if (field === 'title') return 'The title must be 1 to 120 characters.';
   if (field === 'description') return 'The description can be at most 2,000 characters.';
+  if (field === 'opens_at') {
+    return reason === 'required' ? 'Set a Voting Open Time before posting.' : 'The Voting Open Time is not valid.';
+  }
   if (field === 'closes_at') {
+    if (reason === 'before_open') return 'Close time must be after the open time.';
     return reason === 'past' ? 'The closing date must be in the future.' : 'The closing date is not valid.';
   }
+  if (field === 'driver_verification') return 'Driver Verification Required must be on or off.';
+  if (field.endsWith('.is_required')) return `${prefix}Required must be on or off.`;
   if (field === 'sections') return 'A poll needs 1 to 20 sections.';
   if (field.endsWith('.options')) return `${prefix}this answer type needs a different number of options.`;
   if (reason === 'duplicate' && field.endsWith('.name'))
@@ -263,6 +269,7 @@ export function pollToView(
     sections: poll.sections.map((s) => ({
       name: s.name,
       answerType: s.answer_type,
+      isRequired: s.is_required,
       maxLength: s.answer_type === 'text' ? s.text_max_length : null,
       options: s.options.map((o) => ({
         name: o.name,

@@ -1,0 +1,48 @@
+---
+/**
+ * The viewer's stored answers (poll voting FR6.4, Screen 4): one entry per question, "Voted as #N Name" when the
+ * response names a driver, and "Change my answers" while the poll is open.
+ */
+import type { SummaryItem } from '../lib/polls/voteView';
+
+interface Props {
+  pollId: string;
+  items: SummaryItem[];
+  votedAs: string | null;
+  canChange: boolean;
+  closesSentence: string | null;
+  justVoted: boolean;
+}
+
+const { pollId, items, votedAs, canChange, closesSentence, justVoted } = Astro.props;
+---
+
+<section class="flex flex-col gap-5" aria-labelledby="poll-summary-heading" data-testid="poll-vote-summary">
+  {justVoted && (
+    <p class="rounded-lg border border-brand-primary/30 bg-brand-primary/10 p-3 text-sm text-white/80" role="status" data-testid="poll-vote-thanks">
+      Thanks, your answers are saved.
+    </p>
+  )}
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h2 id="poll-summary-heading" class="font-display text-2xl uppercase tracking-wide text-white">Your answers</h2>
+    {votedAs && (
+      <p class="text-sm text-white/70" data-testid="poll-vote-voted-as">Voted as <span class="font-semibold text-white">{votedAs}</span></p>
+    )}
+  </div>
+  <ol class="flex flex-col gap-3">
+    {items.map((item) => (
+      <li class="rounded-xl border border-white/10 bg-brand-ink p-4">
+        <h3 class="font-display text-lg uppercase tracking-wide text-white">{item.name}</h3>
+        <ul class="mt-1 flex flex-col gap-0.5 text-sm text-white/80">
+          {item.lines.map((line) => <li class="whitespace-pre-line break-words">{line}</li>)}
+        </ul>
+      </li>
+    ))}
+  </ol>
+  <div class="flex flex-wrap items-center gap-3">
+    {canChange && (
+      <a href={`/polls/${pollId}?change=1`} class="btn btn-neutral" data-testid="poll-vote-change">Change my answers</a>
+    )}
+    {canChange && closesSentence && <p class="text-sm text-white/60">{closesSentence}</p>}
+  </div>
+</section>

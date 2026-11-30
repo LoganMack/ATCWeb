@@ -7,11 +7,14 @@
  */
 import { pollViewHtml } from '../lib/polls/view';
 import {
+  ANSWER_TYPES,
   ANSWER_TYPE_LABELS,
   TEXT_MAX_LENGTH_DEFAULT,
   TEXT_MAX_LENGTH_MAX,
   TEXT_MAX_LENGTH_MIN,
   isAnswerType,
+  takesOptions,
+  type AnswerType,
   type LayoutChoice,
   type PollView,
 } from '../lib/polls/types';
@@ -38,6 +41,7 @@ export function addSection(state: EditorState): EditorSection {
     name: '',
     answer_type: 'single',
     text_max_length: String(TEXT_MAX_LENGTH_DEFAULT),
+    is_required: true,
     error: null,
     options: [blankOption(nextKey(state)), blankOption(nextKey(state))],
   };
@@ -145,6 +149,7 @@ export function structureJson(state: EditorState): string {
       name: s.name,
       answer_type: s.answer_type,
       text_max_length: s.text_max_length,
+      is_required: s.is_required,
       options: s.options.map((o) => ({
         id: o.id,
         key: o.key,
@@ -166,9 +171,19 @@ function previewMaxLength(raw: string): number {
 }
 
 /**
+ * Which rows a section card shows for its Type (FR2.1, FR2.2): Plain Text shows Max Length and no options,
+ * Driver Select neither, and the other types their options. Hidden options are kept, so switching back loses
+ * nothing; they are dropped on save.
+ */
+export function sectionRows(type: AnswerType | ''): { maxLength: boolean; options: boolean } {
+  const answerType = isAnswerType(type) ? type : 'single';
+  return { maxLength: answerType === 'text', options: takesOptions(answerType) };
+}
+
+/**
  * What the Preview draws (BR3.2): the editor as it is now, saved or not. A Circuits row shows its layout's image;
  * a chosen file shows through its local object URL; a removed image shows nothing; otherwise the stored image
- * at preview size. A Text question shows its answer box and no options.
+ * at preview size. A Text question shows its answer box and a Driver Select its search box, with no options.
  */
 export function previewView(
   state: EditorState,
@@ -185,9 +200,9 @@ export function previewView(
       return {
         name: s.name.trim() || 'Untitled section',
         answerType,
+        isRequired: s.is_required,
         maxLength: answerType === 'text' ? previewMaxLength(s.text_max_length) : null,
-        options:
-          answerType === 'text'
+        options: !takesOptions(answerType)
             ? []
             : s.options.map((o) => ({
                 name: effectiveName(o).trim() || 'Untitled option',
@@ -505,21 +520,21 @@ function sectionCard(section: EditorSection, layouts: readonly LayoutChoice[]): 
   const nameLabel = el('label', { class: 'flex min-w-0 flex-1 flex-col gap-1.5 text-sm' });
   const name = el('input', { type: 'text', maxlength: '120', class: FIELD, 'data-field': 'name' });
   name.value = section.name;
-  nameLabel.append(el('span', { class: 'text-white/70' }, 'Section name'), name);
+  nameLabel.append(el('span', { class: 'text-white/70' }, 'Title'), name);
   const typeLabel = el('label', { class: 'flex flex-col gap-1.5 text-sm' });
   const select = el('select', {
     class: FIELD,
     'data-field': 'answer_type',
     'data-testid': 'poll-section-type',
   });
-  for (const [value, label] of Object.entries(ANSWER_TYPE_LABELS)) {
-    const option = el('option', { value, class: 'bg-brand-ink text-white' }, label);
+  for (const value of ANSWER_TYPES) {
+    const option = el('option', { value, class: 'bg-brand-ink text-white' }, ANSWER_TYPE_LABELS[value]);
     option.selected = section.answer_type === value;
     select.append(option);
   }
-  typeLabel.append(el('span', { class: 'text-white/70' }, 'Answer type'), select);
+  typeLabel.append(el('span', { class: 'text-white/70' }, 'Type'), select);
   head.append(nameLabel, typeLabel);
-  // The Text type's Max length (BR5.1): shown instead of the options while the type is Text.
+  // The Text type's Max Length (BR5.1): shown instead of the options while the type is Plain Text.
   const maxLabel = el('label', { class: 'flex flex-col gap-1.5 text-sm', 'data-text-only': '' });
   const max = el('input', {
     type: 'number',
@@ -536,18 +551,29 @@ function sectionCard(section: EditorSection, layouts: readonly LayoutChoice[]): 
     el(
       'span',
       { class: 'text-white/70' },
-      `Max length (${TEXT_MAX_LENGTH_MIN} to ${TEXT_MAX_LENGTH_MAX} characters)`,
+      `Max Length (${TEXT_MAX_LENGTH_MIN} to ${TEXT_MAX_LENGTH_MAX} characters)`,
     ),
     max,
   );
   const add = button('add-option', 'plus');
   add.dataset.choiceOnly = '';
-  const actions = el('div', { class: 'flex flex-wrap gap-2' });
+  const actions = el('div', { class: 'flex flex-wrap items-center gap-2' });
+  // Required sits at the bottom right of the card (FR5.1).
+  const required = el('label', { class: 'ml-auto flex items-center gap-2 text-sm text-white/80' });
+  const box = el('input', {
+    type: 'checkbox',
+    class: 'h-4 w-4',
+    'data-field': 'is_required',
+    'data-testid': 'poll-section-required',
+  });
+  box.checked = section.is_required;
+  required.append(box, document.createTextNode('Required'));
   actions.append(
     add,
     button('section-up', 'up'),
     button('section-down', 'down'),
     button('remove-section', 'trash', 'btn-danger'),
+    required,
   );
   card.append(
     head,
@@ -560,12 +586,21 @@ function sectionCard(section: EditorSection, layouts: readonly LayoutChoice[]): 
   return card;
 }
 
-/** A Text question hides its options and shows Max length; the other types the reverse (BR5.2). */
+/**
+ * Shows or hides a row. The `hidden` class sets display:none, which a row's own `flex` class would otherwise
+ * beat when only the hidden attribute is set (FR2.1).
+ */
+export function showRow(node: { hidden: boolean; classList: { toggle(name: string, force?: boolean): boolean } }, on: boolean): void {
+  node.hidden = !on;
+  node.classList.toggle('hidden', !on);
+}
+
+/** Shows Max Length and the options to suit the section's Type (sectionRows). */
 function applySectionType(card: HTMLElement, section: EditorSection): void {
-  const isText = section.answer_type === 'text';
+  const rows = sectionRows(section.answer_type);
   card.dataset.answerType = section.answer_type;
-  card.querySelectorAll<HTMLElement>('[data-text-only]').forEach((n) => (n.hidden = !isText));
-  card.querySelectorAll<HTMLElement>('[data-choice-only]').forEach((n) => (n.hidden = isText));
+  card.querySelectorAll<HTMLElement>('[data-text-only]').forEach((n) => showRow(n, rows.maxLength));
+  card.querySelectorAll<HTMLElement>('[data-choice-only]').forEach((n) => showRow(n, rows.options));
 }
 
 /** Icon buttons name their item, so screen readers can tell them apart and hover shows the same text. */
@@ -649,18 +684,42 @@ function initPollEditor(): void {
   const layouts = new Map(layoutList.map((l) => [l.id, l]));
   const layoutImages = new Map(layoutList.map((l) => [l.id, l.imageUrl]));
   const localUrls = new Map<string, string>();
+  const locked = form.dataset.locked === 'true';
   const sync = () => (structure.value = structureJson(state));
   const redraw = () => {
     render(root, state, layoutList, layouts);
+    if (locked) lockStructure(form, root);
     sync();
   };
 
-  const closesLocal = form.querySelector<HTMLInputElement>('[data-poll-closes-local]');
-  const closesIso = form.querySelector<HTMLInputElement>('input[name="closes_at"]');
-  if (closesLocal && closesIso) {
-    closesLocal.value = isoToLocal(closesIso.value);
-    closesLocal.addEventListener('input', () => (closesIso.value = localToIso(closesLocal.value)));
+  // The two times are typed in local time and sent as ISO instants (W1 step 4).
+  for (const name of ['opens_at', 'closes_at']) {
+    const local = form.querySelector<HTMLInputElement>(`[data-poll-time-local="${name}"]`);
+    const iso = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+    if (!local || !iso) continue;
+    local.value = isoToLocal(iso.value);
+    local.addEventListener('input', () => (iso.value = localToIso(local.value)));
   }
+
+  // The live preview beside the form from lg up (FR1.2), redrawn at most once a frame.
+  const panel = form.closest('[data-poll-editor-grid]')?.querySelector<HTMLElement>('[data-poll-preview-panel]');
+  const previewHtml = () => {
+    const title = form.querySelector<HTMLInputElement>('input[name="title"]')?.value ?? '';
+    const description = form.querySelector<HTMLTextAreaElement>('textarea[name="description"]')?.value ?? '';
+    return pollViewHtml(previewView(state, title, description, localUrls, layoutImages));
+  };
+  let framePending = false;
+  const redrawPreview = () => {
+    if (!panel || framePending) return;
+    framePending = true;
+    requestAnimationFrame(() => {
+      framePending = false;
+      panel.innerHTML = previewHtml();
+    });
+  };
+  form.addEventListener('input', redrawPreview);
+  form.addEventListener('change', redrawPreview);
+  form.addEventListener('click', () => requestAnimationFrame(redrawPreview));
 
   root.addEventListener('input', (e) => onEdit(e.target));
   root.addEventListener('change', (e) => onEdit(e.target));
@@ -690,6 +749,7 @@ function initPollEditor(): void {
       if (field === 'name') section.name = target.value;
       if (field === 'answer_type' && isAnswerType(target.value)) section.answer_type = target.value;
       if (field === 'text_max_length') section.text_max_length = target.value;
+      if (field === 'is_required' && target instanceof HTMLInputElement) section.is_required = target.checked;
     }
     refreshLabels(root!, state!, layouts);
     sync();
@@ -815,14 +875,26 @@ function initPollEditor(): void {
   const body = dialog?.querySelector<HTMLElement>('[data-poll-preview-body]');
   form.querySelector('[data-poll-preview]')?.addEventListener('click', () => {
     if (!dialog || !body) return;
-    const title = form.querySelector<HTMLInputElement>('input[name="title"]')?.value ?? '';
-    const description = form.querySelector<HTMLTextAreaElement>('textarea[name="description"]')?.value ?? '';
-    body.innerHTML = pollViewHtml(previewView(state, title, description, localUrls, layoutImages));
+    body.innerHTML = previewHtml();
     dialog.showModal();
   });
   dialog?.querySelector('[data-poll-preview-close]')?.addEventListener('click', () => dialog.close());
 
   redraw();
+  if (panel) panel.innerHTML = previewHtml();
+}
+
+/**
+ * A poll with votes keeps its questions and Required boxes (BR2.3): those controls are disabled, and the
+ * database refuses the change anyway. The structure field still carries them unchanged; PollEditor.astro sends
+ * the verification setting from a hidden field. Title, description and times stay editable.
+ */
+function lockStructure(form: HTMLFormElement, root: HTMLElement): void {
+  root
+    .querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('input, select, button')
+    .forEach((node) => (node.disabled = true));
+  const add = form.querySelector<HTMLButtonElement>('[data-poll-add-section]');
+  if (add) add.disabled = true;
 }
 
 if (typeof document !== 'undefined') document.addEventListener('astro:page-load', initPollEditor);

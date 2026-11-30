@@ -1,0 +1,75 @@
+---
+/**
+ * A driver search box (poll voting FR6.3, NFR6) following the ARIA combobox pattern: type a name or number,
+ * pick from the list with the mouse or the arrow keys and Enter, Escape puts back the last pick. The picked id
+ * goes in the hidden input named `name`; src/scripts/driverCombobox.ts drives it. Without the script the list is
+ * hidden and nothing can be picked, so the server's own Required check still answers.
+ */
+import type { DriverChoice } from '../lib/polls/types';
+import { driverLabel } from '../lib/polls/voteView';
+
+interface Props {
+  name: string;
+  label: string;
+  drivers: DriverChoice[];
+  required?: boolean;
+  /** The id picked before (a kept answer or a form coming back with errors). */
+  value?: string;
+  /** Shown under the box, and linked to it for screen readers. */
+  error?: string | null;
+  /** Keeps the label for screen readers only, when a fieldset legend already names the question. */
+  labelHidden?: boolean;
+}
+
+const { name, label, drivers, required = false, value = '', error = null, labelHidden = false } = Astro.props;
+const picked = drivers.find((d) => d.id === value) ?? null;
+const listId = `${name}-list`;
+const errorId = `${name}-error`;
+---
+
+<div class="relative mt-3" data-driver-combobox data-testid={`driver-combobox-${name}`}>
+  <label class={labelHidden ? 'sr-only' : 'mb-1.5 block text-sm text-white/70'} for={`${name}-input`}>{label}</label>
+  <input
+    id={`${name}-input`}
+    type="text"
+    role="combobox"
+    autocomplete="off"
+    aria-autocomplete="list"
+    aria-expanded="false"
+    aria-controls={listId}
+    aria-required={required ? 'true' : undefined}
+    aria-invalid={error ? 'true' : undefined}
+    aria-describedby={error ? errorId : undefined}
+    placeholder="Search by name or number"
+    value={picked ? driverLabel(picked) : ''}
+    class="w-full rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
+    data-combobox-input
+    data-testid={`driver-combobox-input-${name}`}
+  />
+  <input type="hidden" name={name} value={picked ? picked.id : ''} data-combobox-value />
+  <ul
+    id={listId}
+    role="listbox"
+    aria-label={label}
+    hidden
+    class="absolute left-0 right-0 z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border border-white/10 bg-brand-ink py-1 shadow-lg"
+    data-combobox-list
+  >
+    {drivers.map((d, i) => (
+      <li
+        id={`${name}-opt-${i}`}
+        role="option"
+        aria-selected="false"
+        class="cursor-pointer px-3 py-2 text-sm text-white hover:bg-white/10 aria-selected:bg-white/10"
+        data-combobox-option
+        data-driver-id={d.id}
+        data-label={driverLabel(d)}
+        data-search={`${d.number ?? ''} ${d.name}`.trim().toLowerCase()}
+      >
+        {driverLabel(d)}
+      </li>
+    ))}
+  </ul>
+  <p class="mt-1 text-sm text-white/60" hidden data-combobox-empty>No driver matches.</p>
+  {error && <p id={errorId} class="mt-2 text-sm text-brand-pink" data-vote-error>{error}</p>}
+</div>

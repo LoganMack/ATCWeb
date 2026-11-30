@@ -23,6 +23,8 @@ import {
   previewView,
   removeOption,
   removeSection,
+  sectionRows,
+  showRow,
   structureJson,
 } from '../../src/scripts/pollEditor';
 import {
@@ -31,7 +33,7 @@ import {
   newEditorState,
   type EditorState,
 } from '../../src/lib/polls/editorState';
-import { parsePollForm } from '../../src/lib/polls/validate';
+import { parsePollForm, pollSavePayload } from '../../src/lib/polls/validate';
 import type { LayoutChoice, Poll } from '../../src/lib/polls/types';
 
 const POLL_ID = '11111111-2222-4333-8444-555555555555';
@@ -44,8 +46,10 @@ function stored(): Poll {
     id: POLL_ID,
     title: 'Next season',
     description: null,
+    opens_at: null,
     closes_at: null,
     is_schedule_vote: false,
+    driver_verification: true,
     status: 'draft',
     posted_at: null,
     first_posted_at: null,
@@ -57,6 +61,7 @@ function stored(): Poll {
         name: 'Track',
         answer_type: 'single',
         text_max_length: null,
+        is_required: true,
         position: 0,
         options: [
           { id: OPTION_ID, name: 'Spa', image_path: `${POLL_ID}/spa-1.png`, layout_id: null, position: 0 },
@@ -299,6 +304,81 @@ describe('Circuits and Text option rows (BR6.1-BR6.6)', () => {
     expect(view.sections[1]).toMatchObject({ answerType: 'text', maxLength: 80, options: [] });
     text.text_max_length = '9999';
     expect(previewView(state, 'T', '', new Map()).sections[1].maxLength).toBe(200);
+  });
+});
+
+describe('Type switching, Required and Driver Select (poll voting FR2, FR5)', () => {
+  it('shows Max Length only for Plain Text and the options only for the choice types', () => {
+    expect(sectionRows('single')).toEqual({ maxLength: false, options: true });
+    expect(sectionRows('multiple')).toEqual({ maxLength: false, options: true });
+    expect(sectionRows('stars')).toEqual({ maxLength: false, options: true });
+    expect(sectionRows('text')).toEqual({ maxLength: true, options: false });
+    expect(sectionRows('driver')).toEqual({ maxLength: false, options: false });
+    expect(sectionRows('')).toEqual({ maxLength: false, options: true });
+  });
+
+  it('hides a row with the display:none class as well as the attribute, and shows it again', () => {
+    const classes = new Set(['flex', 'flex-col']);
+    const node = {
+      hidden: false,
+      classList: {
+        toggle: (name: string, force?: boolean) => {
+          if (force ?? !classes.has(name)) classes.add(name);
+          else classes.delete(name);
+          return classes.has(name);
+        },
+      },
+    };
+    showRow(node, false);
+    expect(node.hidden).toBe(true);
+    expect(classes.has('hidden')).toBe(true);
+    showRow(node, true);
+    expect(node.hidden).toBe(false);
+    expect(classes.has('hidden')).toBe(false);
+  });
+
+  it('starts every new section Required and reads a stored optional one as optional', () => {
+    const state = newEditorState();
+    expect(state.sections[0].is_required).toBe(true);
+    expect(addSection(state).is_required).toBe(true);
+    const poll = stored();
+    poll.sections[0].is_required = false;
+    expect(editorStateFromPoll(poll, urlFor).sections[0].is_required).toBe(false);
+  });
+
+  it('keeps typed options through a Type switch and drops them only from the saved payload', () => {
+    const state = editorStateFromPoll(stored(), urlFor);
+    const section = state.sections[0];
+    section.answer_type = 'driver';
+    section.is_required = false;
+    const json = JSON.parse(structureJson(state));
+    expect(json.sections[0]).toMatchObject({ answer_type: 'driver', is_required: false });
+    expect(json.sections[0].options.map((o: { name: string }) => o.name)).toEqual(['Spa', 'Monza']);
+    section.answer_type = 'single';
+    expect(section.options.map((o) => o.name)).toEqual(['Spa', 'Monza']);
+    section.answer_type = 'driver';
+    const data = new FormData();
+    data.set('title', 'Next season');
+    data.set('structure', structureJson(state));
+    const { form, errors } = parsePollForm(data, null);
+    expect(errors).toEqual([]);
+    expect(pollSavePayload(form, new Map()).sections[0]).toEqual({
+      id: SECTION_ID,
+      name: 'Track',
+      answer_type: 'driver',
+      is_required: false,
+      options: [],
+    });
+  });
+
+  it('previews a Driver Select as a search box with no options, and marks Required sections', () => {
+    const state = newEditorState();
+    const driver = addSection(state);
+    driver.answer_type = 'driver';
+    driver.is_required = false;
+    const view = previewView(state, 'T', '', new Map());
+    expect(view.sections[0]).toMatchObject({ answerType: 'single', isRequired: true });
+    expect(view.sections[1]).toMatchObject({ answerType: 'driver', isRequired: false, options: [] });
   });
 });
 

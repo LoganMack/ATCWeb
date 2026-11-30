@@ -1,19 +1,45 @@
 ---
 export const prerender = false;
 
-// A posted poll, read-only until voting arrives (polls S4, BR3.3). getPostedPoll filters on posted status, so
-// a draft or unknown id is not found for everyone, full admins included. Not linked from the nav.
+// A posted poll and its vote form (polls S4; poll voting W3, W4). A draft, unknown or not-yet-open poll is not
+// found (the read policy hides scheduled polls from everyone but full admins). The page shows per-viewer state,
+// so it is never shared-cached (BR7.3). A vote is one formData() read, one cast_poll_vote call, then a redirect.
 import Layout from '../../layouts/Layout.astro';
+import PollVoteForm from '../../components/PollVoteForm.astro';
+import PollVoteSummary from '../../components/PollVoteSummary.astro';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { getPostedPoll, pollLayoutIds, pollToView } from '../../lib/db/polls';
 import { getLayoutImages } from '../../lib/db/circuits';
+import {
+  POLL_VOTE_UNKNOWN_ERROR,
+  PollVoteError,
+  castPollVote,
+  getMyPollResponse,
+  getPollDriverChoices,
+  pollVoteErrorSection,
+} from '../../lib/db/pollVotes';
 import { pollDisplayStatus, pollPublicNote } from '../../lib/polls/status';
 import { pollViewHtml } from '../../lib/polls/view';
+import { VOTE_VERIFY_REQUIRED_MESSAGE, readVoteForm, sectionIdForCode } from '../../lib/polls/vote';
+import { driverLabel, pollPageMode, responseSummary } from '../../lib/polls/voteView';
+import { countdownSentence } from '../../lib/polls/countdown';
+import { newVoterToken, readVoterToken, voterCookie } from '../../lib/polls/voterToken';
 import { publicLoadErrorMessage } from '../../lib/security';
-import type { Poll } from '../../lib/polls/types';
+import type { DriverChoice, MyPollResponse, Poll, VoteAnswer } from '../../lib/polls/types';
+
+/** A vote is a few kilobytes at most; anything bigger is refused unread. */
+const VOTE_BODY_MAX = 64 * 1024;
+const NO_STORE = 'private, no-store';
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 const pollId = Astro.params.id ?? '';
+// The voter is the signed-in account, or this browser's token when logged out (BR3.7).
+const accessToken = Astro.locals.session?.accessToken ?? null;
+const linkedDriverName = Astro.locals.session?.profile?.driver_id
+  ? (Astro.locals.session.profile.driver_name ?? null)
+  : null;
+const voterToken = accessToken ? null : readVoterToken(Astro.request.headers.get('cookie'));
+Astro.response.headers.set('Cache-Control', NO_STORE);
 
 let poll: Poll | null = null;
 let loadFailed = false;
@@ -24,33 +50,155 @@ try {
   loadFailed = true;
 }
 
-let html = '';
-if (poll) {
-  const note = pollPublicNote(pollDisplayStatus(poll, new Date()));
-  // One request for every Circuits option's layout image (FR6.5); without it those options show no image.
-  const layoutImages = await getLayoutImages(supabaseEnv, pollLayoutIds(poll)).catch((err) => {
-    console.error('Failed to load the poll layout images:', err);
-    return new Map<string, string | null>();
-  });
-  html = pollViewHtml(pollToView(poll, supabaseEnv.url, 320, layoutImages), { note });
-  // Short, with no stale serving, so an unposted poll leaves the edge cache within about 30 seconds.
-  Astro.response.headers.set('Cache-Control', 'public, s-maxage=30');
-} else {
-  Astro.response.status = loadFailed ? 503 : 404;
-  Astro.response.headers.set('Cache-Control', 'no-store');
+const now = new Date();
+const status = poll ? pollDisplayStatus(poll, now) : null;
+let values: Record<string, VoteAnswer> = {};
+let errors: Record<string, string> = {};
+let formError: string | null = null;
+let verifyValue = '';
+let verifyError: string | null = null;
+let failedVote = false;
+
+if (poll && Astro.request.method === 'POST') {
+  const length = Number(Astro.request.headers.get('content-length') ?? '0');
+  if (length > VOTE_BODY_MAX) {
+    failedVote = true;
+    formError = 'Your answers are too long to send. Shorten them and try again.';
+  } else {
+    const data = await Astro.request.formData();
+    if (String(data.get('intent') ?? '') === 'vote') {
+      failedVote = true;
+      const vote = readVoteForm(data, poll);
+      values = vote.answers;
+      errors = vote.errors;
+      verifyValue = vote.driverId ?? '';
+      const asksVerify = poll.driver_verification && !linkedDriverName && String(data.get('verify_asked') ?? '') === '1';
+      if (asksVerify && !vote.driverId) verifyError = VOTE_VERIFY_REQUIRED_MESSAGE;
+      if (status !== 'posted') {
+        formError = status === 'closed' ? 'Voting on this poll has closed.' : 'This poll is not open for voting.';
+      } else if (Object.keys(errors).length === 0 && !verifyError) {
+        // A logged-out browser's first vote creates its token; the cookie is set only once the vote is saved.
+        const newToken = !accessToken && !voterToken ? newVoterToken() : null;
+        try {
+          await castPollVote(supabaseEnv, accessToken, {
+            pollId: poll.id,
+            answers: vote.answers,
+            driverId: vote.driverId,
+            voterToken: voterToken ?? newToken,
+          });
+          const headers = new Headers({ Location: `/polls/${poll.id}?voted=1`, 'Cache-Control': NO_STORE });
+          if (newToken) headers.append('Set-Cookie', voterCookie(newToken));
+          return new Response(null, { status: 303, headers });
+        } catch (err) {
+          if (!(err instanceof PollVoteError)) console.error('Failed to record the vote:', err);
+          const message = err instanceof PollVoteError ? err.message : POLL_VOTE_UNKNOWN_ERROR;
+          const code = err instanceof PollVoteError ? err.code : '';
+          const sectionId = sectionIdForCode(poll, pollVoteErrorSection(code));
+          if (sectionId) errors = { [sectionId]: message };
+          else if (code === 'driver_required' || code === 'driver_invalid' || code === 'driver_already_voted')
+            verifyError = message;
+          else formError = message;
+        }
+      }
+    }
+  }
 }
+
+let response: MyPollResponse | null = null;
+if (poll && (status === 'posted' || status === 'closed')) {
+  try {
+    response = await getMyPollResponse(supabaseEnv, accessToken, poll.id, voterToken);
+  } catch (err) {
+    console.error('Failed to load the viewer’s poll response:', err);
+  }
+}
+
+const changing = Astro.url.searchParams.get('change') === '1';
+const mode = status ? pollPageMode(status, response, changing, failedVote) : null;
+if (mode === 'form' && response && !failedVote) values = response.answers;
+
+// The lists are only read while the form shows (BR5.4): Driver Select answers and, for a voter with no driver
+// yet, "Which driver are you?".
+const needsSelect = mode === 'form' && poll!.sections.some((s) => s.answer_type === 'driver');
+const askVerify = mode === 'form' && poll!.driver_verification && !linkedDriverName && !response?.driver;
+const [driverChoices, verifyChoices] = await Promise.all([
+  needsSelect ? getPollDriverChoices(supabaseEnv, poll!.id, 'select').catch(() => [] as DriverChoice[]) : [],
+  askVerify ? getPollDriverChoices(supabaseEnv, poll!.id, 'verify').catch(() => [] as DriverChoice[]) : null,
+]);
+
+// Each Circuits option's layout image in one request (FR6.5); without it those options show no image.
+const layoutImages = poll
+  ? await getLayoutImages(supabaseEnv, pollLayoutIds(poll)).catch((err) => {
+      console.error('Failed to load the poll layout images:', err);
+      return new Map<string, string | null>();
+    })
+  : new Map<string, string | null>();
+const view = poll ? pollToView(poll, supabaseEnv.url, 320, layoutImages) : null;
+const html = poll && view && mode === 'scheduled' ? pollViewHtml(view, { note: pollPublicNote('scheduled') }) : '';
+const votedAs = response?.driver ? driverLabel(response.driver) : null;
+const closesSentence = poll ? countdownSentence(poll.closes_at, now) : null;
+
+if (!poll) Astro.response.status = loadFailed ? 503 : 404;
+else if (failedVote) Astro.response.status = 422;
 ---
 
 <Layout title={poll ? poll.title : 'Poll not found'} description={poll?.description ?? undefined}>
   <section class="mx-auto max-w-3xl px-6 pb-24 pt-12">
-    {poll ? (
-      <div class="reveal" set:html={html} data-testid="poll-public-view" />
+    {poll && view ? (
+      <div class="reveal flex flex-col gap-6" data-testid="poll-public-view">
+        {mode === 'scheduled' ? (
+          <div set:html={html} />
+        ) : (
+          <>
+            <header class="flex flex-col gap-3">
+              <h1 class="font-display text-4xl uppercase tracking-wide text-white">{poll.title}</h1>
+              {poll.description && <p class="whitespace-pre-line text-white/70">{poll.description}</p>}
+              {mode === 'closed' && (
+                <p class="inline-block self-start rounded-lg border border-brand-gold/40 bg-brand-gold/10 px-3 py-1.5 text-sm text-brand-gold" data-poll-note>{pollPublicNote('closed')}</p>
+              )}
+              {mode === 'summary' && status === 'closed' && (
+                <p class="inline-block self-start rounded-lg border border-brand-gold/40 bg-brand-gold/10 px-3 py-1.5 text-sm text-brand-gold" data-poll-note>{pollPublicNote('closed')}</p>
+              )}
+            </header>
+            {mode === 'summary' && response && (
+              <PollVoteSummary
+                pollId={poll.id}
+                items={responseSummary(poll, response.answers)}
+                votedAs={votedAs}
+                canChange={status === 'posted'}
+                closesSentence={closesSentence}
+                justVoted={Astro.url.searchParams.get('voted') === '1'}
+              />
+            )}
+            {mode === 'form' && (
+              <PollVoteForm
+                poll={poll}
+                view={view}
+                values={values}
+                errors={errors}
+                formError={formError}
+                driverChoices={driverChoices}
+                verifyChoices={verifyChoices}
+                verifyValue={verifyValue}
+                verifyError={verifyError}
+                votingAs={votedAs ?? linkedDriverName}
+                votingAsFixed={Boolean(votedAs)}
+                closesSentence={closesSentence}
+                changing={Boolean(response)}
+              />
+            )}
+          </>
+        )}
+      </div>
     ) : (
       <div class="reveal flex flex-col items-start gap-4">
         <h1 class="font-display text-4xl uppercase tracking-wide text-white">{loadFailed ? 'Poll unavailable' : 'Poll not found'}</h1>
-        <p class="text-white/70">{loadFailed ? publicLoadErrorMessage() : 'This poll does not exist or is not posted.'}</p>
+        <p class="text-white/70">{loadFailed ? publicLoadErrorMessage() : 'This poll does not exist or is not open yet.'}</p>
         <a href="/" class="btn btn-neutral">Back to the home page</a>
       </div>
     )}
   </section>
+  <script>
+    import '../../scripts/pollVoteForm';
+  </script>
 </Layout>

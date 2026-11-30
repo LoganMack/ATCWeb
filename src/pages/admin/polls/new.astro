@@ -22,7 +22,8 @@ const actor = { id: admin.user.id, name: actorNameFor(admin) };
 const imageUrl = (path: string | null, width: number) => pollImageUrl(supabaseEnv.url, path, width);
 
 let state: EditorState = newEditorState();
-let values = { title: '', description: '', closesAt: '', isScheduleVote: false, updatedAt: '' };
+// New polls ask voters which driver they are unless the admin unticks it (FR3.1).
+let values = { title: '', description: '', opensAt: '', closesAt: '', driverVerification: true, updatedAt: '' };
 let errors: PollFormError[] = [];
 let filesDropped = false;
 
@@ -55,7 +56,14 @@ if (Astro.request.method === 'POST' && !tooLarge) {
     }
     const { form } = parsed;
     state = editorStateFromForm(form, null, errors, imageUrl);
-    values = { title: form.title, description: form.description, closesAt: form.closesAt, isScheduleVote: form.isScheduleVote, updatedAt: '' };
+    values = {
+      title: form.title,
+      description: form.description,
+      opensAt: form.opensAt,
+      closesAt: form.closesAt,
+      driverVerification: form.driverVerification,
+      updatedAt: '',
+    };
     filesDropped = form.sections.some((s) => s.options.some((o) => o.file));
   }
 }

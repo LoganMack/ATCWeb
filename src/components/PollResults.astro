@@ -1,0 +1,121 @@
+---
+/**
+ * A poll's results for full admins (poll voting FR7, W7): totals per section, then the Responses table, newest
+ * first, which scrolls sideways on phones. "Show more" is a plain link that asks for another page.
+ */
+import type { PollResults } from '../lib/polls/types';
+import { ANSWER_TYPE_LABELS } from '../lib/polls/types';
+import { driverLabel } from '../lib/polls/voteView';
+import { barPercent, nextResultsLimit, submittedLabel } from '../lib/polls/resultsView';
+
+interface Props {
+  pollId: string;
+  results: PollResults;
+}
+
+const { pollId, results } = Astro.props;
+const shown = results.responses.length;
+const more = nextResultsLimit(shown, results.total);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+---
+
+<section class="reveal mt-10 flex flex-col gap-6" aria-labelledby="poll-results-heading" data-testid="poll-results">
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h2 id="poll-results-heading" class="font-display text-3xl uppercase tracking-wide text-white">Results</h2>
+    <p class="text-sm text-white/70" data-testid="poll-results-total">{plural(results.total, 'response')}</p>
+  </div>
+
+  {results.sections.map((section, i) => (
+    <article class="rounded-xl border border-white/10 bg-brand-ink p-5" data-testid="poll-results-section">
+      <h3 class="font-display text-xl uppercase tracking-wide text-white">{i + 1}. {section.name}</h3>
+      <p class="text-xs uppercase tracking-wide text-white/50">
+        {ANSWER_TYPE_LABELS[section.answer_type]} · {plural(section.answered, 'answer')}
+      </p>
+      {(section.answer_type === 'single' || section.answer_type === 'multiple') && (
+        <ul class="mt-3 flex flex-col gap-2">
+          {section.options.map((o) => (
+            <li class="flex flex-col gap-1">
+              <div class="flex justify-between gap-3 text-sm text-white">
+                <span>{o.name}</span>
+                <span class="tabular-nums text-white/70">{o.count}</span>
+              </div>
+              <div class="mt-1 h-1.5 rounded-full bg-white/5" aria-hidden="true">
+                <div class="h-1.5 rounded-full bg-brand-primary text-fixed-white" style={`width: ${barPercent(o.count, section.answered)}%`}></div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {section.answer_type === 'stars' && (
+        <ul class="mt-3 flex flex-col gap-3">
+          {section.options.map((o) => (
+            <li class="text-sm text-white">
+              <div class="flex justify-between gap-3">
+                <span>{o.name}</span>
+                <span class="tabular-nums text-brand-gold">{o.average != null ? `${o.average} of 5` : 'No ratings'}</span>
+              </div>
+              <p class="mt-1 text-xs text-white/60">
+                {(o.stars ?? [0, 0, 0, 0, 0]).map((count, n) => `${n + 1}★ ${count}`).join(' · ')}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {section.answer_type === 'driver' && (
+        (section.drivers ?? []).length > 0 ? (
+          <ul class="mt-3 flex flex-col gap-1 text-sm text-white">
+            {(section.drivers ?? []).map((d) => (
+              <li class="flex justify-between gap-3">
+                <span>{driverLabel(d)}</span>
+                <span class="tabular-nums text-white/70">{d.count}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="mt-3 text-sm text-white/60">No answers yet.</p>
+        )
+      )}
+      {section.answer_type === 'text' && (
+        <p class="mt-3 text-sm text-white/60">The answers are in the Responses table below.</p>
+      )}
+    </article>
+  ))}
+
+  <div class="flex flex-col gap-3">
+    <h3 class="font-display text-xl uppercase tracking-wide text-white">Responses</h3>
+    {shown === 0 ? (
+      <p class="text-sm text-white/60">No responses yet.</p>
+    ) : (
+      <div class="overflow-x-auto rounded-xl border border-white/10" data-testid="poll-results-table">
+        <table class="data-table w-full min-w-max border-collapse text-left text-sm text-white">
+          <thead class="bg-white/5 text-xs uppercase tracking-wide text-white/60">
+            <tr>
+              {results.driver_verification && <th scope="col" class="px-3 py-2">Driver</th>}
+              <th scope="col" class="px-3 py-2">Submitted</th>
+              {results.sections.map((s) => <th scope="col" class="px-3 py-2">{s.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {results.responses.map((r) => (
+              <tr class="border-t border-white/10 align-top">
+                {results.driver_verification && (
+                  <td class="px-3 py-2">
+                    {r.driver ? driverLabel(r.driver) : '—'}
+                    {r.driver_source === 'claim' && <span class="text-white/50"> (picked)</span>}
+                  </td>
+                )}
+                <td class="whitespace-nowrap px-3 py-2"><time datetime={r.updated_at}>{submittedLabel(r.updated_at)}</time></td>
+                {results.sections.map((s) => (
+                  <td class="max-w-xs whitespace-pre-line break-words px-3 py-2">{r.answers[s.id] ?? ''}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    {more && (
+      <a href={`/admin/polls/${pollId}?responses=${more}`} class="btn btn-neutral self-start" data-testid="poll-results-more">Show more</a>
+    )}
+  </div>
+</section>
