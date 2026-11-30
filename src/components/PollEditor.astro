@@ -1,7 +1,8 @@
 ---
 /**
- * The poll editor form shared by /admin/polls/new and /admin/polls/<id> (polls S3). The sections and options
- * are drawn by src/scripts/pollEditor.ts from the JSON state below, which each page imports itself.
+ * The poll editor form shared by /admin/polls/new and /admin/polls/<id> (polls S3; poll voting FR1-FR5). The
+ * sections and options are drawn by src/scripts/pollEditor.ts from the JSON state below, which each page imports
+ * itself. From lg up a live preview sits beside the form; below lg the Preview button opens it in a dialog.
  */
 import { safeJson } from '../lib/security';
 import type { EditorState } from '../lib/polls/editorState';
@@ -12,14 +13,23 @@ interface Props {
   state: EditorState;
   /** The site layouts a Circuits option can pick (BR6.2); empty when they could not be read. */
   layouts: LayoutChoice[];
-  values: { title: string; description: string; closesAt: string; isScheduleVote: boolean; updatedAt: string };
+  values: {
+    title: string;
+    description: string;
+    opensAt: string;
+    closesAt: string;
+    driverVerification: boolean;
+    updatedAt: string;
+  };
   errors: PollFormError[];
   submitLabel: string;
   /** Whether the page came back after a failed save that carried files, which browsers cannot keep. */
   filesDropped?: boolean;
+  /** The poll has votes: its questions, Required boxes and verification are locked (BR2.3). */
+  hasVotes?: boolean;
 }
 
-const { state, layouts, values, errors, submitLabel, filesDropped = false } = Astro.props;
+const { state, layouts, values, errors, submitLabel, filesDropped = false, hasVotes = false } = Astro.props;
 const fieldError = (field: string) => errors.find((e) => e.field === field)?.message ?? null;
 const field =
   'rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary';
@@ -35,83 +45,117 @@ const field =
   </div>
 )}
 
-<form
-  method="POST"
-  data-astro-reload
-  enctype="multipart/form-data"
-  class="reveal mt-8 flex max-w-3xl flex-col gap-4"
-  data-poll-editor
-  data-testid="poll-editor-form"
->
-  <input type="hidden" name="intent" value="save" />
-  <input type="hidden" name="updated_at" value={values.updatedAt} />
-  <input type="hidden" name="structure" value="" />
-  <input type="hidden" name="closes_at" value={values.closesAt} />
-  <script type="application/json" is:inline data-poll-editor-state set:html={safeJson(state)} />
-  <script type="application/json" is:inline data-poll-layouts set:html={safeJson(layouts)} />
+<div class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" data-poll-editor-grid>
+  <form
+    method="POST"
+    data-astro-reload
+    enctype="multipart/form-data"
+    class="reveal flex min-w-0 flex-col gap-4"
+    data-poll-editor
+    data-locked={hasVotes ? 'true' : 'false'}
+    data-testid="poll-editor-form"
+  >
+    <input type="hidden" name="intent" value="save" />
+    <input type="hidden" name="updated_at" value={values.updatedAt} />
+    <input type="hidden" name="structure" value="" />
+    <input type="hidden" name="opens_at" value={values.opensAt} />
+    <input type="hidden" name="closes_at" value={values.closesAt} />
+    <script type="application/json" is:inline data-poll-editor-state set:html={safeJson(state)} />
+    <script type="application/json" is:inline data-poll-layouts set:html={safeJson(layouts)} />
 
-  <label class="flex flex-col gap-1.5 text-sm">
-    <span class="text-white/70">Title</span>
-    <input type="text" name="title" required maxlength={POLL_TITLE_MAX} value={values.title} class={field} data-testid="poll-editor-title" />
-    {fieldError('title') && <span class="text-brand-pink">{fieldError('title')}</span>}
-  </label>
-  <label class="flex flex-col gap-1.5 text-sm">
-    <span class="text-white/70">Description (optional)</span>
-    <textarea name="description" rows="3" maxlength={POLL_DESCRIPTION_MAX} class={field}>{values.description}</textarea>
-    {fieldError('description') && <span class="text-brand-pink">{fieldError('description')}</span>}
-  </label>
-  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    {hasVotes && (
+      <p class="rounded-lg border border-brand-gold/40 bg-brand-gold/10 p-3 text-sm text-brand-gold" data-poll-locked-note data-testid="poll-editor-locked">
+        This poll has votes, so its questions, Required boxes and Driver Verification can't change. You can still edit the title, description and times.
+      </p>
+    )}
+
+    <div class="flex flex-wrap items-end gap-4">
+      <label class="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
+        <span class="text-white/70">Title</span>
+        <input type="text" name="title" required maxlength={POLL_TITLE_MAX} value={values.title} class={field} data-testid="poll-editor-title" />
+      </label>
+      <label class="flex items-center gap-2 pb-2 text-sm text-white/80">
+        {hasVotes ? (
+          <>
+            {values.driverVerification && <input type="hidden" name="driver_verification" value="on" />}
+            <input type="checkbox" checked={values.driverVerification} disabled class="h-4 w-4" data-testid="poll-editor-verification" />
+          </>
+        ) : (
+          <input type="checkbox" name="driver_verification" checked={values.driverVerification} class="h-4 w-4" data-testid="poll-editor-verification" />
+        )}
+        <span>Driver Verification Required</span>
+      </label>
+    </div>
+    {fieldError('title') && <p class="-mt-2 text-sm text-brand-pink">{fieldError('title')}</p>}
+
     <label class="flex flex-col gap-1.5 text-sm">
-      <span class="text-white/70">Closing date and time (optional, your local time)</span>
-      <input type="datetime-local" class={field} data-poll-closes-local data-testid="poll-editor-closes" />
-      {fieldError('closes_at') && <span class="text-brand-pink">{fieldError('closes_at')}</span>}
+      <span class="text-white/70">Description (optional)</span>
+      <textarea name="description" rows="3" maxlength={POLL_DESCRIPTION_MAX} class={field}>{values.description}</textarea>
+      {fieldError('description') && <span class="text-brand-pink">{fieldError('description')}</span>}
     </label>
-    <label class="flex items-center gap-2 self-end pb-2 text-sm">
-      <input type="checkbox" name="is_schedule_vote" checked={values.isScheduleVote} />
-      <span>Next season schedule vote</span>
-    </label>
-  </div>
 
-  <div class="flex flex-col gap-1">
-    {/* The image limits still apply (FR8.3); a save over them shows its own message. */}
-    <h3 class="font-display text-xl uppercase tracking-wide text-white">Sections</h3>
-    {fieldError('sections') && <p class="text-sm text-brand-pink">{fieldError('sections')}</p>}
-    {fieldError('images') && <p class="text-sm text-brand-pink">{fieldError('images')}</p>}
-  </div>
-  <div class="flex flex-col gap-4" tabindex="-1" data-poll-sections data-testid="poll-editor-sections"></div>
-  <div>
-    <button
-      type="button"
-      class="btn btn-neutral !px-2.5"
-      aria-label="Add section"
-      title="Add section"
-      data-poll-add-section
-      data-testid="poll-editor-add-section"
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        class="h-5 w-5"
-        aria-hidden="true"
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <label class="flex flex-col gap-1.5 text-sm">
+        <span class="text-white/70">Voting Open Time (your local time)</span>
+        <input type="datetime-local" class={field} data-poll-time-local="opens_at" data-testid="poll-editor-opens" />
+        {fieldError('opens_at') && <span class="text-brand-pink">{fieldError('opens_at')}</span>}
+      </label>
+      <label class="flex flex-col gap-1.5 text-sm">
+        <span class="text-white/70">Voting Close Time (optional, your local time)</span>
+        <input type="datetime-local" class={field} data-poll-time-local="closes_at" data-testid="poll-editor-closes" />
+        {fieldError('closes_at') && <span class="text-brand-pink">{fieldError('closes_at')}</span>}
+      </label>
+    </div>
+    <p class="-mt-2 text-xs text-white/50">A poll needs a Voting Open Time before it can be posted. It stays hidden until then.</p>
+
+    <div class="flex flex-col gap-1">
+      {/* The image limits still apply (FR8.3); a save over them shows its own message. */}
+      <h3 class="font-display text-xl uppercase tracking-wide text-white">Sections</h3>
+      {fieldError('sections') && <p class="text-sm text-brand-pink">{fieldError('sections')}</p>}
+      {fieldError('images') && <p class="text-sm text-brand-pink">{fieldError('images')}</p>}
+    </div>
+    <div class="flex flex-col gap-4" tabindex="-1" data-poll-sections data-testid="poll-editor-sections"></div>
+    <div>
+      <button
+        type="button"
+        class="btn btn-neutral !px-2.5"
+        aria-label="Add section"
+        title="Add section"
+        data-poll-add-section
+        data-testid="poll-editor-add-section"
       >
-        <path d="M12 5v14" />
-        <path d="M5 12h14" />
-      </svg>
-    </button>
-  </div>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-5 w-5"
+          aria-hidden="true"
+        >
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
+      </button>
+    </div>
 
-  <p class="text-sm text-brand-pink" role="alert" hidden data-poll-size-message data-testid="poll-editor-size-message"></p>
-  <div class="mt-2 flex flex-wrap gap-3">
-    <button type="submit" class="btn btn-primary btn-lg" data-testid="poll-editor-save">{submitLabel}</button>
-    <button type="button" class="btn btn-neutral btn-lg" data-poll-preview data-testid="poll-editor-preview">Preview</button>
-    <a href="/admin/polls" class="btn btn-neutral btn-lg">Cancel</a>
-  </div>
-</form>
+    <p class="text-sm text-brand-pink" role="alert" hidden data-poll-size-message data-testid="poll-editor-size-message"></p>
+    <div class="mt-2 flex flex-wrap gap-3">
+      <button type="submit" class="btn btn-primary btn-lg" data-testid="poll-editor-save">{submitLabel}</button>
+      <button type="button" class="btn btn-neutral btn-lg lg:hidden" data-poll-preview data-testid="poll-editor-preview">Preview</button>
+      <a href="/admin/polls" class="btn btn-neutral btn-lg">Cancel</a>
+    </div>
+  </form>
+
+  <aside class="hidden min-w-0 lg:block" aria-label="Live preview" data-testid="poll-editor-live-preview">
+    <div class="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col gap-3 overflow-y-auto rounded-xl border border-white/10 p-5">
+      <p class="text-xs uppercase tracking-wide text-white/50">Live preview: this is how the public page will look.</p>
+      <div inert data-poll-preview-panel></div>
+    </div>
+  </aside>
+</div>
 
 <dialog
   data-poll-preview-dialog

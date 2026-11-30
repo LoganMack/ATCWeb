@@ -789,6 +789,16 @@ begin
       'incident_appeal_comments_for_round',
       -- Refuse callers who are not full admins (is_full_admin() check in the body); returns counts only:
       'set_race_incidents',
+      -- Refuse callers who are not full admins (is_full_admin() check in the body):
+      'poll_results',
+      -- Leave out hidden drivers (private.driver_name_hidden in the body):
+      'poll_driver_choices',
+      -- The caller's own poll response only; driver names only through the masked drivers_shown view:
+      'my_poll_response',
+      -- Poll id, title, description and close time only; no names:
+      'poll_card',
+      -- Returns a response id only:
+      'cast_poll_vote',
       -- Return no names (counts, codes, status rows; incident_submissions gives car numbers only):
       'can_appeal_penalty', 'get_news_post_view_counts', 'round_stats_status', 'claim_broadcaster',
       'incident_submissions', 'round_event_matches', 'close_incident_appeal', 'save_incident_appeal_comment',

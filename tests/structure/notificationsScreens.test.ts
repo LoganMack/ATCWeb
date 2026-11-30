@@ -75,8 +75,25 @@ describe('the nav bell (N1; BR1.1, BR1.3)', () => {
     );
   });
 
+  it('renders a "voting is open" notification with the same text-only markup as the others (poll voting FR8)', () => {
+    const script = SRC['/src/scripts/notificationsBell.ts'];
+    // Every kind goes through one renderer: the message is set as text and the link from notificationHref.
+    expect(script).toContain('link.href = item.href;');
+    expect(script).toContain("link.append(el('span', 'block text-sm text-white', item.message));");
+    expect(script).not.toMatch(/innerHTML|kind === 7/);
+    const messages = SRC['/src/lib/inbox/messages.ts'];
+    expect(messages).toContain('`Voting is open: ${title}`');
+    expect(messages).toContain('if (row.kind === 6 || row.kind === 7)');
+    // The count endpoint is unchanged: pending kind 7 rows are ordinary unread rows.
+    expect(SRC['/src/pages/api/nav-status.ts']).not.toMatch(/poll/i);
+  });
+
   it('keeps the endpoints private and data access in src/lib', () => {
-    for (const path of ['/src/pages/api/nav-status.ts', '/src/pages/api/notifications/open.ts']) {
+    for (const path of [
+      '/src/pages/api/nav-status.ts',
+      '/src/pages/api/notifications/open.ts',
+      '/src/pages/api/poll-card.ts',
+    ]) {
       expect(SRC[path], path).toContain("'Cache-Control': 'private, no-store'");
       expect(SRC[path], path).not.toMatch(/fetch\(|\/rest\/v1/);
     }

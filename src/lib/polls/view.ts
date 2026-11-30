@@ -57,6 +57,14 @@ function textAnswer(section: PollView['sections'][number], i: number): string {
   );
 }
 
+/** A read-only driver search box: the real list is only read while the poll is open (BR5.4). */
+function driverAnswer(section: PollView['sections'][number], i: number): string {
+  return (
+    `<input type="text" name="poll-s${i}" disabled placeholder="Search by name or number" ` +
+    `aria-label="${escapeHtml(section.name)}" class="mt-3 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-white placeholder:text-white/40" data-poll-driver>`
+  );
+}
+
 function sectionHtml(section: PollView['sections'][number], i: number): string {
   const options = section.options
     .map((option, j) => {
@@ -67,11 +75,16 @@ function sectionHtml(section: PollView['sections'][number], i: number): string {
   const body =
     section.answerType === 'text'
       ? textAnswer(section, i)
-      : `<ul class="mt-3 flex flex-col gap-2">${options}</ul>`;
+      : section.answerType === 'driver'
+        ? driverAnswer(section, i)
+        : `<ul class="mt-3 flex flex-col gap-2">${options}</ul>`;
+  const required = section.isRequired
+    ? ` <span class="text-brand-pink" data-poll-required>Required</span>`
+    : '';
   return (
     `<li><fieldset disabled class="rounded-xl border border-white/10 bg-brand-ink p-5" data-answer-type="${section.answerType}">` +
     `<legend class="px-1 font-display text-xl uppercase tracking-wide text-white">${escapeHtml(section.name)}</legend>` +
-    `<p class="text-xs uppercase tracking-wide text-white/50">${ANSWER_TYPE_LABELS[section.answerType]}</p>` +
+    `<p class="text-xs uppercase tracking-wide text-white/50">${ANSWER_TYPE_LABELS[section.answerType]}${required}</p>` +
     `${body}</fieldset></li>`
   );
 }

@@ -124,17 +124,121 @@ describe('the shared view and the public page (FR1.8, BR3.3)', () => {
     for (const input of VIEW.match(/<input [^`]*?>/g) ?? []) expect(input).toContain('disabled');
   });
 
-  it('reads the public poll through getPostedPoll and draws it with pollViewHtml', () => {
+  it('reads the public poll through getPostedPoll and draws a scheduled one with pollViewHtml', () => {
     expect(PUBLIC).toMatch(/await getPostedPoll\(supabaseEnv, pollId\)/);
-    expect(PUBLIC).toContain('pollViewHtml(pollToView(');
+    expect(PUBLIC).toContain('pollToView(poll, supabaseEnv.url, 320, layoutImages)');
+    expect(PUBLIC).toContain("pollViewHtml(view, { note: pollPublicNote('scheduled') })");
     // One request for every Circuits option's layout image (FR6.5).
     expect(PUBLIC).toContain('getLayoutImages(supabaseEnv, pollLayoutIds(poll))');
     expect(PUBLIC).toContain('Astro.response.status = loadFailed ? 503 : 404;');
-    expect(PUBLIC).toContain("Astro.response.headers.set('Cache-Control', 'public, s-maxage=30');");
-    expect(PUBLIC).not.toContain('stale-while-revalidate');
-    expect(PUBLIC).not.toMatch(/getPollForEdit|restGet|fetch\(/);
+    expect(PUBLIC).not.toMatch(/getPollForEdit|restGet|fetch\(|\/rest\/v1/);
     const lib = SRC['/src/lib/db/polls.ts'];
     const posted = lib.slice(lib.indexOf('export async function getPostedPoll'));
     expect(posted.slice(0, posted.indexOf('\n}'))).toContain('&status=eq.posted&');
+  });
+});
+
+describe('voting on the public page (poll voting W3, W4, BR7.3)', () => {
+  it('is never shared-cached, because it shows each viewer their own answers', () => {
+    expect(PUBLIC).toContain("const NO_STORE = 'private, no-store';");
+    expect(PUBLIC).toContain("Astro.response.headers.set('Cache-Control', NO_STORE);");
+    expect(PUBLIC).not.toMatch(/s-maxage|stale-while-revalidate|'public/);
+  });
+
+  it('is a frontmatter controller: one form read, intent=vote, one write through src/lib, then a redirect', () => {
+    expect(PUBLIC.match(/await readCappedFormData\(/g)).toHaveLength(1);
+    expect(PUBLIC).toContain("String(data.get('intent') ?? '') === 'vote'");
+    expect(PUBLIC.match(/await castPollVote\(/g)).toHaveLength(1);
+    expect(PUBLIC).toContain('readVoteForm(data, poll)');
+    expect(PUBLIC).toMatch(/Location: `\/polls\/\$\{poll\.id\}\?voted=1`/);
+    expect(PUBLIC).toContain('status: 303');
+    const form = SRC['/src/components/PollVoteForm.astro'];
+    expect(form).toMatch(/<form method="POST" data-astro-reload/);
+    expect(form).toContain('<input type="hidden" name="intent" value="vote" />');
+    for (const button of form.match(/<button[^>]*>/g) ?? []) expect(button).toMatch(/class="btn btn-/);
+  });
+
+  it('reads the vote through the size cap, never the raw body', () => {
+    expect(PUBLIC).toContain('await readCappedFormData(Astro.request, VOTE_BODY_MAX_BYTES)');
+    expect(PUBLIC).not.toContain('Astro.request.formData()');
+  });
+
+  it('sets the voter cookie only for a logged-out browser without one, and only after the vote is saved', () => {
+    expect(PUBLIC).toContain('const newToken = !accessToken && !voterToken ? newVoterToken() : null;');
+    expect(PUBLIC).toContain("if (newToken) headers.append('Set-Cookie', voterCookie(newToken));");
+    expect(PUBLIC.indexOf("headers.append('Set-Cookie'")).toBeGreaterThan(PUBLIC.indexOf('await castPollVote('));
+    expect(PUBLIC.match(/Set-Cookie/g)).toHaveLength(1);
+  });
+
+  it('shows the summary, the form or the closed note, and the form again on ?change=1', () => {
+    expect(PUBLIC).toContain("Astro.url.searchParams.get('change') === '1'");
+    expect(PUBLIC).toContain('<PollVoteSummary');
+    expect(PUBLIC).toContain('<PollVoteForm');
+    expect(PUBLIC).toContain("pollPublicNote('closed')");
+    const summary = SRC['/src/components/PollVoteSummary.astro'];
+    expect(summary).toContain('href={`/polls/${pollId}?change=1`}');
+    expect(summary).toContain('Voted as');
+  });
+
+  it('reads the driver lists only while the form shows (BR5.4)', () => {
+    expect(PUBLIC).toMatch(/const needsSelect = mode === 'form' &&/);
+    expect(PUBLIC).toMatch(/const askVerify = mode === 'form' &&/);
+    expect(PUBLIC).toContain("getPollDriverChoices(supabaseEnv, poll!.id, 'select')");
+    expect(PUBLIC).toContain("getPollDriverChoices(supabaseEnv, poll!.id, 'verify')");
+  });
+
+  it('loads its vote script on the poll page only', () => {
+    const importers = Object.keys(SRC).filter((path) =>
+      /import ['"](?:\.\.\/)+scripts\/pollVoteForm['"]/.test(SRC[path]),
+    );
+    expect(importers).toEqual(['/src/pages/polls/[id].astro']);
+  });
+});
+
+describe('the admin results (poll voting FR7, W7)', () => {
+  it('reads the results through src/lib with ?responses=N paging and locks the editor once there are votes', () => {
+    expect(EDIT).toContain("resultsLimit(Astro.url.searchParams.get('responses'))");
+    expect(EDIT).toContain('await getPollResults(');
+    expect(EDIT).toContain('const hasVotes = (results?.total ?? 0) > 0;');
+    expect(EDIT).toContain('hasVotes={hasVotes}');
+    expect(EDIT).toContain('<PollResults pollId={poll.id} results={results} />');
+  });
+
+  it('scrolls the Responses table sideways inside overflow-x-auto and links Show more', () => {
+    const results = SRC['/src/components/PollResults.astro'];
+    expect(results).toMatch(/<div class="overflow-x-auto[^"]*" data-testid="poll-results-table">\s*<table/);
+    expect(results).toContain('href={`/admin/polls/${pollId}?responses=${more}`}');
+    expect(results).toContain('{results.driver_verification && <th scope="col" class="px-3 py-2">Driver</th>}');
+    expect(results).toContain('(picked)');
+  });
+
+  it('sends Driver Verification from a hidden field while the editor is locked', () => {
+    const editor = SRC['/src/components/PollEditor.astro'];
+    expect(editor).toContain("data-locked={hasVotes ? 'true' : 'false'}");
+    expect(editor).toContain('<input type="hidden" name="driver_verification" value="on" />');
+    expect(editor).not.toContain('is_schedule_vote');
+    expect(editor).toContain('name="opens_at"');
+    expect(editor).toContain('data-poll-preview-panel');
+  });
+});
+
+describe('the homepage card (poll voting FR10, NFR3)', () => {
+  it('is fetched after load by a script only the homepage imports, into a slot above the results', () => {
+    const home = SRC['/src/pages/index.astro'];
+    const importers = Object.keys(SRC).filter((path) =>
+      /import ['"](?:\.\.\/)+scripts\/homePollCard['"]/.test(SRC[path]),
+    );
+    expect(importers).toEqual(['/src/pages/index.astro']);
+    expect(home.indexOf('data-home-poll-card')).toBeGreaterThan(-1);
+    expect(home.indexOf('data-home-poll-card')).toBeLessThan(home.indexOf('data-home-results'));
+    // The shell stays shared-cached: the card is per viewer and comes from its own private request.
+    expect(home).toContain("'public, s-maxage=60, stale-while-revalidate=300'");
+  });
+
+  it('has an endpoint that never sets a cookie and is never shared-cached', () => {
+    const api = SRC['/src/pages/api/poll-card.ts'];
+    expect(api).toContain("'Cache-Control': 'private, no-store'");
+    expect(api).not.toContain('Set-Cookie');
+    expect(api).not.toMatch(/newVoterToken|voterCookie/);
   });
 });

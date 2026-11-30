@@ -42,9 +42,36 @@ describe('pollViewHtml', () => {
     expect(count(html, /type="radio" name="poll-s0"/g)).toBe(2);
     expect(count(html, /type="checkbox" name="poll-s1"/g)).toBe(2);
     expect(count(html, /type="radio" name="poll-s2-o0" value="[1-5]"/g)).toBe(5);
-    expect(html).toContain('Pick one');
-    expect(html).toContain('Pick several');
-    expect(html).toContain('Star rating');
+    expect(html).toContain('Select One');
+    expect(html).toContain('Select Many');
+    expect(html).toContain('Star Rating');
+  });
+
+  it('draws a Driver Select question as one disabled search box with no options (FR2.2)', () => {
+    const html = pollViewHtml({
+      title: 'T',
+      description: null,
+      sections: [{ name: 'Rival', answerType: 'driver', options: [{ name: 'stale', imageUrl: null }] }],
+    });
+    const inputs = html.match(/<input[^>]*>/g) ?? [];
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toMatch(/type="text"[^>]*disabled[^>]*data-poll-driver/);
+    expect(html).toContain('Driver Select');
+    expect(html).not.toContain('stale');
+  });
+
+  it('marks a Required section and only a Required one (FR5.3)', () => {
+    const html = pollViewHtml({
+      title: 'T',
+      description: null,
+      sections: [
+        { name: 'A', answerType: 'text', maxLength: 10, isRequired: true, options: [] },
+        { name: 'B', answerType: 'text', maxLength: 10, isRequired: false, options: [] },
+        { name: 'C', answerType: 'text', maxLength: 10, options: [] },
+      ],
+    });
+    expect(count(html, /data-poll-required>Required</g)).toBe(1);
+    expect(html.indexOf('data-poll-required')).toBeLessThan(html.indexOf('>B<'));
   });
 
   it('disables every control and renders no submit control or form', () => {
@@ -118,7 +145,7 @@ describe('pollViewHtml', () => {
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatch(/type="text"[^>]*maxlength="80"[^>]*disabled/);
     expect(inputs[0]).toContain('aria-label="Ideas"');
-    expect(html).toContain('>Text<');
+    expect(html).toContain('>Plain Text<');
     expect(html).not.toContain('stale');
     expect(html).not.toMatch(/<form|<button|type="submit"/);
   });

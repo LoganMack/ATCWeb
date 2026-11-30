@@ -85,6 +85,16 @@ describe('notificationMessage and notificationHref (BR3.1, BR3.2)', () => {
     expect(notificationMessage(row(9))).toBe('New notification');
   });
 
+  it('names the poll for a "voting is open" notification and links to it (poll voting BR6.5)', () => {
+    const open = row(7, { subsession_id: null, poll_id: POLL, poll_title: '  Best car of ATC18  ' });
+    expect(notificationMessage(open)).toBe('Voting is open: Best car of ATC18');
+    expect(notificationHref(open)).toBe(`/polls/${POLL}`);
+    expect(notificationMessage({ ...open, poll_title: null })).toBe('Voting is open on a poll');
+    expect(notificationMessage({ ...open, poll_title: '  ' })).toBe('Voting is open on a poll');
+    expect(notificationHref({ ...open, poll_id: null })).toBe('/');
+    expect(notificationHref({ ...open, poll_id: 'a/b' })).toBe('/polls/a%2Fb');
+  });
+
   it('builds the popup item from a row', () => {
     expect(toNotificationItem(row(3, { was_unread: false }))).toEqual({
       id: 'id-3',

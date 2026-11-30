@@ -1,0 +1,212 @@
+---
+/**
+ * The public vote form (poll voting FR5, FR6, W3-W4). It posts to the poll page itself (intent=vote); the page
+ * reads it once with readVoteForm. Field names: `q_<section id>` (and `q_<section id>_<option id>` per Star
+ * Rating option), `verify_driver` for "Which driver are you?". Optional Select One and Star Rating questions get
+ * a Clear button (src/scripts/pollVoteForm.ts).
+ */
+import DriverCombobox from './DriverCombobox.astro';
+import { ANSWER_TYPE_LABELS, type DriverChoice, type Poll, type PollView, type VoteAnswer } from '../lib/polls/types';
+import { driverAnswerId } from '../lib/polls/voteView';
+import { voteFieldName } from '../lib/polls/vote';
+
+interface Props {
+  poll: Poll;
+  /** The same poll in the renderer's shape, for option images. */
+  view: PollView;
+  values: Record<string, VoteAnswer>;
+  errors: Record<string, string>;
+  formError: string | null;
+  driverChoices: DriverChoice[];
+  /** "Which driver are you?" choices, or null when the question is not asked. */
+  verifyChoices: DriverChoice[] | null;
+  verifyValue: string;
+  verifyError: string | null;
+  /** "#7 Max Racer" for a linked account or a returning voter. */
+  votingAs: string | null;
+  votingAsFixed: boolean;
+  closesSentence: string | null;
+  changing: boolean;
+}
+
+const {
+  poll,
+  view,
+  values,
+  errors,
+  formError,
+  driverChoices,
+  verifyChoices,
+  verifyValue,
+  verifyError,
+  votingAs,
+  votingAsFixed,
+  closesSentence,
+  changing,
+} = Astro.props;
+
+const errorCount = Object.keys(errors).length + (verifyError ? 1 : 0) + (formError ? 1 : 0);
+const picked = (sectionId: string): string[] => {
+  const v = values[sectionId];
+  if (typeof v === 'string') return [v];
+  return Array.isArray(v) ? v : [];
+};
+const stars = (sectionId: string, optionId: string): number | null => {
+  const v = values[sectionId];
+  if (!v || typeof v !== 'object' || Array.isArray(v) || 'name' in v) return null;
+  const n = (v as Record<string, number>)[optionId];
+  return typeof n === 'number' ? n : null;
+};
+const text = (sectionId: string): string => {
+  const v = values[sectionId];
+  return typeof v === 'string' ? v : '';
+};
+const errorId = (sectionId: string) => `vote-error-${sectionId}`;
+// A kept Driver Select answer stays valid even if that driver has left the list since (BR4.5), so it is offered.
+const driversFor = (sectionId: string): DriverChoice[] => {
+  const kept = values[sectionId];
+  if (!kept || typeof kept !== 'object' || Array.isArray(kept) || !('name' in kept)) return driverChoices;
+  const choice = kept as DriverChoice;
+  return driverChoices.some((d) => d.id === choice.id) ? driverChoices : [choice, ...driverChoices];
+};
+---
+
+<form method="POST" data-astro-reload class="flex flex-col gap-6" data-poll-vote-form data-testid="poll-vote-form">
+  <input type="hidden" name="intent" value="vote" />
+
+  {errorCount > 0 && (
+    <div class="rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-4 text-sm text-white/80" role="alert" tabindex="-1" data-vote-error-summary data-testid="poll-vote-errors">
+      <p class="font-semibold">{formError ?? 'Your vote was not sent. Check the questions marked below.'}</p>
+    </div>
+  )}
+
+  {verifyChoices ? (
+    <fieldset class="rounded-xl border border-brand-gold/40 bg-brand-ink p-5" data-testid="poll-vote-verify">
+      <legend class="px-1 font-display text-xl uppercase tracking-wide text-white">Which driver are you?</legend>
+      <input type="hidden" name="verify_asked" value="1" />
+      <p class="text-xs uppercase tracking-wide text-white/50">Required · <span class="normal-case">this poll takes one vote per driver</span></p>
+      <DriverCombobox name="verify_driver" label="Which driver are you?" labelHidden drivers={verifyChoices} required value={verifyValue} error={verifyError} />
+    </fieldset>
+  ) : (
+    votingAs && (
+      <p class="text-sm text-white/70" data-testid="poll-vote-voting-as">
+        {votingAsFixed ? 'Voted as' : 'Voting as'} <span class="font-semibold text-white">{votingAs}</span>
+      </p>
+    )
+  )}
+
+  <ol class="flex flex-col gap-6">
+    {poll.sections.map((section, i) => {
+      const name = voteFieldName(section.id);
+      const error = errors[section.id] ?? null;
+      const describedBy = error ? errorId(section.id) : undefined;
+      const options = view.sections[i]?.options ?? [];
+      return (
+        <li>
+          <fieldset
+            class="rounded-xl border border-white/10 bg-brand-ink p-5"
+            data-vote-section={section.id}
+            data-answer-type={section.answer_type}
+            data-required={section.is_required ? 'true' : 'false'}
+            aria-describedby={describedBy}
+            aria-invalid={error ? 'true' : undefined}
+          >
+            <legend class="px-1 font-display text-xl uppercase tracking-wide text-white">{section.name}</legend>
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-xs uppercase tracking-wide text-white/50">
+                {ANSWER_TYPE_LABELS[section.answer_type]}
+                {section.is_required && <span class="text-brand-pink"> Required</span>}
+              </p>
+              {!section.is_required && (section.answer_type === 'single' || section.answer_type === 'stars') && (
+                <button type="button" class="btn btn-neutral btn-sm" hidden data-vote-clear data-testid="poll-vote-clear">Clear</button>
+              )}
+            </div>
+
+            {(section.answer_type === 'single' || section.answer_type === 'multiple') && (
+              <ul class="mt-3 flex flex-col gap-2">
+                {section.options.map((option, j) => (
+                  <li>
+                    <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 px-3 py-2 hover:bg-white/5">
+                      <input
+                        type={section.answer_type === 'single' ? 'radio' : 'checkbox'}
+                        name={name}
+                        value={option.id}
+                        checked={picked(section.id).includes(option.id)}
+                        required={section.answer_type === 'single' && section.is_required && j === 0}
+                        class="h-4 w-4 shrink-0"
+                      />
+                      {options[j]?.imageUrl && (
+                        <img src={options[j].imageUrl} alt="" width="64" height="64" loading="lazy" class="h-16 w-16 shrink-0 rounded-md object-cover" />
+                      )}
+                      <span class="text-white">{option.name}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {section.answer_type === 'stars' && (
+              <ul class="mt-3 flex flex-col gap-2">
+                {section.options.map((option, j) => (
+                  <li class="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 px-3 py-2">
+                    {options[j]?.imageUrl && (
+                      <img src={options[j].imageUrl} alt="" width="64" height="64" loading="lazy" class="h-16 w-16 shrink-0 rounded-md object-cover" />
+                    )}
+                    <span class="flex-1 text-white">{option.name}</span>
+                    <span class="inline-flex flex-wrap gap-3" role="radiogroup" aria-label={`Rate ${option.name} from 1 to 5`}>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <label class="inline-flex cursor-pointer items-center gap-1 text-sm text-white/80">
+                          <input
+                            type="radio"
+                            name={voteFieldName(section.id, option.id)}
+                            value={String(n)}
+                            checked={stars(section.id, option.id) === n}
+                            required={section.is_required && n === 1}
+                            class="h-4 w-4"
+                            aria-label={`${n} of 5 stars for ${option.name}`}
+                          />
+                          <span aria-hidden="true">{n}&#9733;</span>
+                        </label>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {section.answer_type === 'driver' && (
+              <DriverCombobox
+                name={name}
+                label={section.name}
+                labelHidden
+                drivers={driversFor(section.id)}
+                required={section.is_required}
+                value={driverAnswerId(values[section.id])}
+              />
+            )}
+
+            {section.answer_type === 'text' && (
+              <textarea
+                name={name}
+                rows="3"
+                maxlength={section.text_max_length ?? 500}
+                required={section.is_required}
+                aria-label={section.name}
+                placeholder={`Your answer (up to ${section.text_max_length ?? 500} characters)`}
+                class="mt-3 w-full rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
+              >{text(section.id)}</textarea>
+            )}
+
+            {error && <p id={errorId(section.id)} class="mt-2 text-sm text-brand-pink" data-vote-error>{error}</p>}
+          </fieldset>
+        </li>
+      );
+    })}
+  </ol>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <button type="submit" class="btn btn-primary btn-lg" data-vote-submit data-testid="poll-vote-submit">{changing ? 'Update my answers' : 'Submit'}</button>
+    {changing && <a href={`/polls/${poll.id}`} class="btn btn-neutral btn-lg">Cancel</a>}
+    {closesSentence && <p class="text-sm text-white/60">{closesSentence}</p>}
+  </div>
+</form>

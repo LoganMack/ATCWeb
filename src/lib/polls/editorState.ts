@@ -31,6 +31,9 @@ export interface EditorSection {
   answer_type: AnswerType | '';
   /** The Max length field as typed; only used while the answer type is Text (BR5.1). */
   text_max_length: string;
+  /** The Required checkbox (BR4.1). */
+  is_required: boolean;
+  /** Kept while the Type changes, so switching back loses nothing (FR2.2); dropped on save when unused. */
   options: EditorOption[];
   error: string | null;
 }
@@ -47,7 +50,7 @@ export type ImageUrlFor = (path: string | null, width: number) => string | null;
 export const EDITOR_THUMB_WIDTH = 96;
 export const PREVIEW_IMAGE_WIDTH = 320;
 
-/** A blank editor: one Pick one section with two empty options. */
+/** A blank editor: one Required Select One section with two empty options. */
 export function newEditorState(): EditorState {
   return {
     sections: [
@@ -57,6 +60,7 @@ export function newEditorState(): EditorState {
         name: '',
         answer_type: 'single',
         text_max_length: String(TEXT_MAX_LENGTH_DEFAULT),
+        is_required: true,
         error: null,
         options: [blankOption('k2'), blankOption('k3')],
       },
@@ -91,6 +95,7 @@ export function editorStateFromPoll(poll: Poll, imageUrl: ImageUrlFor): EditorSt
     name: s.name,
     answer_type: s.answer_type,
     text_max_length: String(s.text_max_length ?? TEXT_MAX_LENGTH_DEFAULT),
+    is_required: s.is_required !== false,
     error: null,
     options: s.options.map((o): EditorOption => ({
       id: o.id,
@@ -132,6 +137,7 @@ export function editorStateFromForm(
     name: s.name,
     answer_type: (isAnswerType(s.answerType) ? s.answerType : '') as AnswerType | '',
     text_max_length: s.textMaxLength || String(TEXT_MAX_LENGTH_DEFAULT),
+    is_required: s.isRequired,
     error: errorFor(`section:${s.key}`),
     options: s.options.map((o): EditorOption => {
       const path = pollId && o.imagePath && isPollImagePath(pollId, o.imagePath) ? o.imagePath : null;

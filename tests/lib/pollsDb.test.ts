@@ -50,8 +50,9 @@ function form(overrides: Partial<PollForm> = {}): PollForm {
   return {
     title: ' Next season ',
     description: '',
+    opensAt: '',
     closesAt: '',
-    isScheduleVote: false,
+    driverVerification: true,
     expectedUpdatedAt: UPDATED_AT,
     sections: [
       {
@@ -60,6 +61,7 @@ function form(overrides: Partial<PollForm> = {}): PollForm {
         name: 'Track',
         answerType: 'single',
         textMaxLength: '',
+        isRequired: true,
         options: [
           {
             id: null,
@@ -166,14 +168,26 @@ describe('reads', () => {
     expect(select).toContain('layout_id');
   });
 
+  it('selects the open time, Driver Verification and Required (poll voting)', async () => {
+    const fetchMock = stubFetch(respond([]));
+    await getPostedPoll(env, POLL_ID);
+    const select = call(fetchMock, 0).url.searchParams.get('select') ?? '';
+    expect(select).toContain('opens_at');
+    expect(select).toContain('driver_verification');
+    expect(select).toContain('is_required');
+    expect(select).not.toContain('created_by');
+  });
+
   it('shows a Circuits option with its layout image and a Text question with its max length (BR6.3)', () => {
     const layoutId = '22222222-3333-4444-8555-666666666666';
     const poll = {
       id: POLL_ID,
       title: 'T',
       description: null,
+      opens_at: null,
       closes_at: null,
       is_schedule_vote: false,
+      driver_verification: true,
       status: 'posted' as const,
       posted_at: null,
       first_posted_at: null,
@@ -185,6 +199,7 @@ describe('reads', () => {
           name: 'Track',
           answer_type: 'single' as const,
           text_max_length: null,
+          is_required: true,
           position: 0,
           options: [
             { id: 'a', name: 'Spa', image_path: null, layout_id: layoutId, position: 0 },
@@ -197,6 +212,7 @@ describe('reads', () => {
           name: 'Why',
           answer_type: 'text' as const,
           text_max_length: 150,
+          is_required: false,
           position: 1,
           options: [],
         },
@@ -211,6 +227,7 @@ describe('reads', () => {
     ]);
     expect(view.sections[0].maxLength).toBeNull();
     expect(view.sections[1].maxLength).toBe(150);
+    expect(view.sections.map((s) => s.isRequired)).toEqual([true, false]);
     // No layout images loaded: a Circuits option shows no image rather than failing.
     expect(pollToView(poll, env.url).sections[0].options[0].imageUrl).toBeNull();
   });
@@ -227,7 +244,14 @@ describe('reads', () => {
 describe('writes', () => {
   it('sends save_poll the id, the loaded updated_at as text and the payload', async () => {
     const fetchMock = stubFetch(respond([`${POLL_ID}/old-1.png`]));
-    const payload = { title: 'T', description: null, closes_at: null, is_schedule_vote: false, sections: [] };
+    const payload = {
+      title: 'T',
+      description: null,
+      opens_at: '2026-12-01T18:00:00.000Z',
+      closes_at: null,
+      driver_verification: true,
+      sections: [],
+    };
     expect(await savePoll(env, TOKEN, POLL_ID, UPDATED_AT, payload)).toEqual([`${POLL_ID}/old-1.png`]);
     const { url, init, body } = call(fetchMock, 0);
     expect(url.pathname).toBe('/rest/v1/rpc/save_poll');
@@ -242,7 +266,9 @@ describe('writes', () => {
       ['stale', 'Someone else saved this poll since you opened it. Reload to see their changes.'],
       ['closing_passed', "This poll's closing date has passed. Change it before posting."],
       ['posted_cannot_delete', 'Unpost the poll before deleting it.'],
-      ['locked_by_votes', 'This poll has votes, so its questions and options can no longer change.'],
+      ['poll_has_votes', "This poll has votes, so it can't be deleted. Deleting it would lose them."],
+      ['locked_by_votes', "This poll has votes, so its questions and settings can't change."],
+      ['invalid:opens_at:required', 'Set a Voting Open Time before posting.'],
     ];
     for (const [code, message] of cases) {
       stubFetch(raised(code));
@@ -280,6 +306,16 @@ describe('writes', () => {
     expect(pollErrorMessage('invalid:section.1.option.2.layout:foreign')).toBe(
       'Section 1, option 2: this circuit no longer exists. Choose another one.',
     );
+  });
+
+  it('describes the open time, verification and Required refusals (poll voting BR1.2, BR1.5)', () => {
+    expect(pollErrorMessage('invalid:opens_at:required')).toBe('Set a Voting Open Time before posting.');
+    expect(pollErrorMessage('invalid:opens_at:format')).toBe('The Voting Open Time is not valid.');
+    expect(pollErrorMessage('invalid:closes_at:before_open')).toBe('Close time must be after the open time.');
+    expect(pollErrorMessage('invalid:driver_verification:format')).toBe(
+      'Driver Verification Required must be on or off.',
+    );
+    expect(pollErrorMessage('invalid:section.3.is_required:format')).toBe('Section 3: Required must be on or off.');
   });
 
   it('logs an unknown failure and still throws a PollError', async () => {
@@ -381,6 +417,7 @@ describe('savePollFromForm payload for Text questions and Circuits options', () 
           name: 'Track',
           answerType: 'single',
           textMaxLength: '',
+          isRequired: true,
           options: [
             {
               id: null,
@@ -404,7 +441,28 @@ describe('savePollFromForm payload for Text questions and Circuits options', () 
             },
           ],
         },
-        { id: null, key: 's2', name: 'Why', answerType: 'text', textMaxLength: '150', options: [] },
+        { id: null, key: 's2', name: 'Why', answerType: 'text', textMaxLength: '150', isRequired: false, options: [] },
+        {
+          id: null,
+          key: 's3',
+          name: 'Rival',
+          answerType: 'driver',
+          textMaxLength: '',
+          isRequired: false,
+          // Typed while the section was Select One, kept in the editor but never saved (FR2.2).
+          options: [
+            {
+              id: null,
+              key: 'c',
+              name: 'Left over',
+              mode: 'text',
+              layoutId: null,
+              imagePath: null,
+              removeImage: false,
+              file: null,
+            },
+          ],
+        },
       ],
     });
     await savePollFromForm(env, TOKEN, POLL_ID, circuitsForm);
@@ -415,20 +473,24 @@ describe('savePollFromForm payload for Text questions and Circuits options', () 
         id: null,
         name: 'Track',
         answer_type: 'single',
+        is_required: true,
         options: [
           { id: null, name: 'Spa — Grand Prix', image_path: null, layout_id: LAYOUT_ID },
           { id: null, name: 'Monza', image_path: null },
         ],
       },
-      { id: null, name: 'Why', answer_type: 'text', text_max_length: 150, options: [] },
+      { id: null, name: 'Why', answer_type: 'text', is_required: false, text_max_length: 150, options: [] },
+      { id: null, name: 'Rival', answer_type: 'driver', is_required: false, options: [] },
     ]);
+    expect(body.p_poll).toMatchObject({ opens_at: null, driver_verification: true });
+    expect(body.p_poll).not.toHaveProperty('is_schedule_vote');
   });
 
-  it('sends a poll without Text questions or Circuits options exactly as before', async () => {
+  it('sends a Select One section with its Required flag and plain options', async () => {
     const fetchMock = stubFetch(respond({}), respond([]));
     await savePollFromForm(env, TOKEN, POLL_ID, form());
     const sent = call(fetchMock, 1).body.p_poll;
-    expect(Object.keys(sent.sections[0]).sort()).toEqual(['answer_type', 'id', 'name', 'options']);
+    expect(Object.keys(sent.sections[0]).sort()).toEqual(['answer_type', 'id', 'is_required', 'name', 'options']);
     for (const option of sent.sections[0].options) {
       expect(Object.keys(option).sort()).toEqual(['id', 'image_path', 'name']);
     }
@@ -515,6 +577,14 @@ describe('deletePollWithFiles (BR2.5)', () => {
     expect(call(fetchMock, 1).url.pathname).toBe('/storage/v1/object/list/poll-images');
     expect(call(fetchMock, 1).body).toEqual({ prefix: POLL_ID, limit: 1000, offset: 0 });
     expect(call(fetchMock, 2).body).toEqual({ prefixes: [`${POLL_ID}/a-1.png`] });
+  });
+
+  it('refuses a poll with votes with its message, and leaves the files alone (R-01)', async () => {
+    const fetchMock = stubFetch(raised('poll_has_votes'));
+    const err = await deletePollWithFiles(env, TOKEN, POLL_ID).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PollError);
+    expect((err as PollError).message).toBe("This poll has votes, so it can't be deleted. Deleting it would lose them.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the delete when listing the files fails, and logs it', async () => {

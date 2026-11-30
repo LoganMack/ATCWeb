@@ -36,7 +36,8 @@ function formData(
   data.set('description', fields.description ?? '');
   data.set('closes_at', fields.closes_at ?? '');
   data.set('updated_at', fields.updated_at ?? '2026-11-15T11:00:00.123456+00:00');
-  if (fields.is_schedule_vote) data.set('is_schedule_vote', 'on');
+  data.set('opens_at', fields.opens_at ?? '');
+  if (fields.driver_verification) data.set('driver_verification', 'on');
   data.set('structure', JSON.stringify({ sections }));
   for (const [name, file] of Object.entries(files)) data.set(name, file);
   return data;
@@ -60,14 +61,14 @@ describe('parsePollForm', () => {
           { key: 's2', name: 'Rate', answer_type: 'stars', options: [{ key: 's2o0', name: 'Season' }] },
         ],
         {
-          is_schedule_vote: 'on',
+          driver_verification: 'on',
         },
       ),
       null,
       NOW,
     );
     expect(errors).toEqual([]);
-    expect(form.isScheduleVote).toBe(true);
+    expect(form.driverVerification).toBe(true);
     expect(form.expectedUpdatedAt).toBe('2026-11-15T11:00:00.123456+00:00');
     expect(form.sections.map((s) => s.options.length)).toEqual([2, 1]);
   });
@@ -102,11 +103,11 @@ describe('parsePollForm', () => {
 
   it('applies the option counts per answer type (BR1.3)', () => {
     expect(parsePollForm(formData([pickOne(['Only'])]), null, NOW).errors[0].message).toBe(
-      'Section 1: Pick one needs 2 to 30 options.',
+      'Section 1: Select One needs 2 to 30 options.',
     );
     const stars: Sec = { key: 's1', name: 'Rate', answer_type: 'stars', options: [] };
     expect(parsePollForm(formData([stars]), null, NOW).errors[0].message).toBe(
-      'Section 1: Star rating needs 1 to 30 options.',
+      'Section 1: Star Rating needs 1 to 30 options.',
     );
     const thirtyOne = Array.from({ length: 31 }, (_, i) => `O${i}`);
     expect(
@@ -148,6 +149,64 @@ describe('parsePollForm', () => {
     expect(
       parsePollForm(formData([pickOne()], { closes_at: '2026-11-16T09:30:00.000Z' }), null, NOW).errors,
     ).toEqual([]);
+  });
+
+  it('wants the close time after the open time, and a readable open time (poll voting FR3.2)', () => {
+    const open = '2026-11-18T18:00:00.000Z';
+    expect(
+      parsePollForm(formData([pickOne()], { opens_at: open, closes_at: '2026-11-18T17:00:00.000Z' }), null, NOW)
+        .errors,
+    ).toEqual([{ field: 'closes_at', message: 'Close time must be after the open time.' }]);
+    expect(
+      parsePollForm(formData([pickOne()], { opens_at: open, closes_at: open }), null, NOW).errors,
+    ).toHaveLength(1);
+    expect(
+      parsePollForm(formData([pickOne()], { opens_at: open, closes_at: '2026-11-19T18:00:00.000Z' }), null, NOW)
+        .errors,
+    ).toEqual([]);
+    expect(parsePollForm(formData([pickOne()], { opens_at: 'whenever' }), null, NOW).errors).toEqual([
+      { field: 'opens_at', message: 'The Voting Open Time is not a valid date and time.' },
+    ]);
+    // An open time in the past is fine: it means voting opens as soon as the poll is posted.
+    const { form, errors } = parsePollForm(
+      formData([pickOne()], { opens_at: '2026-11-01T00:00:00.000Z' }),
+      null,
+      NOW,
+    );
+    expect(errors).toEqual([]);
+    expect(pollSavePayload(form, new Map()).opens_at).toBe('2026-11-01T00:00:00.000Z');
+  });
+
+  it('reads Driver Verification Required and each section’s Required box (FR2.3, FR5.2)', () => {
+    const on = parsePollForm(formData([pickOne()], { driver_verification: 'on' }), null, NOW).form;
+    expect(on.driverVerification).toBe(true);
+    const off = parsePollForm(formData([pickOne()]), null, NOW).form;
+    expect(off.driverVerification).toBe(false);
+    const optional = { ...pickOne(), is_required: false } as Sec;
+    const sections = parsePollForm(formData([pickOne(), optional]), null, NOW).form.sections;
+    // A section without the flag (an older editor) counts as Required, the database default.
+    expect(sections.map((s) => s.isRequired)).toEqual([true, false]);
+  });
+
+  it('asks a Driver Select question for no options and saves none (FR2.2)', () => {
+    const driver = {
+      key: 'd1',
+      name: 'Rival',
+      answer_type: 'driver',
+      options: [
+        { key: 'x', name: 'Left over' },
+        { key: 'y', name: 'left over' },
+      ],
+    };
+    const { form, errors } = parsePollForm(formData([driver]), null, NOW);
+    expect(errors).toEqual([]);
+    expect(pollSavePayload(form, new Map()).sections[0]).toEqual({
+      id: null,
+      name: 'Rival',
+      answer_type: 'driver',
+      is_required: true,
+      options: [],
+    });
   });
 
   it('checks image type, size and the per-save count (BR4.1)', () => {
@@ -215,13 +274,15 @@ describe('pollSavePayload', () => {
     expect(payload).toEqual({
       title: 'Next',
       description: null,
+      opens_at: null,
       closes_at: '2026-11-20T18:00:00.000Z',
-      is_schedule_vote: false,
+      driver_verification: false,
       sections: [
         {
           id: SECTION_ID,
           name: 'Track',
           answer_type: 'single',
+          is_required: true,
           options: [
             { id: null, name: 'Kept', image_path: `${POLL_ID}/a-1.png` },
             { id: null, name: 'Removed', image_path: null },
@@ -268,6 +329,7 @@ describe('Text questions and Circuits options (BR5.1, BR5.2, BR6.3, BR6.4)', () 
       id: null,
       name: 'Why?',
       answer_type: 'text',
+      is_required: true,
       text_max_length: 150,
       options: [],
     });
