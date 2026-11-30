@@ -266,6 +266,7 @@ describe('writes', () => {
       ['stale', 'Someone else saved this poll since you opened it. Reload to see their changes.'],
       ['closing_passed', "This poll's closing date has passed. Change it before posting."],
       ['posted_cannot_delete', 'Unpost the poll before deleting it.'],
+      ['poll_has_votes', "This poll has votes, so it can't be deleted. Deleting it would lose them."],
       ['locked_by_votes', "This poll has votes, so its questions and settings can't change."],
       ['invalid:opens_at:required', 'Set a Voting Open Time before posting.'],
     ];
@@ -576,6 +577,14 @@ describe('deletePollWithFiles (BR2.5)', () => {
     expect(call(fetchMock, 1).url.pathname).toBe('/storage/v1/object/list/poll-images');
     expect(call(fetchMock, 1).body).toEqual({ prefix: POLL_ID, limit: 1000, offset: 0 });
     expect(call(fetchMock, 2).body).toEqual({ prefixes: [`${POLL_ID}/a-1.png`] });
+  });
+
+  it('refuses a poll with votes with its message, and leaves the files alone (R-01)', async () => {
+    const fetchMock = stubFetch(raised('poll_has_votes'));
+    const err = await deletePollWithFiles(env, TOKEN, POLL_ID).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PollError);
+    expect((err as PollError).message).toBe("This poll has votes, so it can't be deleted. Deleting it would lose them.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the delete when listing the files fails, and logs it', async () => {

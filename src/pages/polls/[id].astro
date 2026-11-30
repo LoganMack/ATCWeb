@@ -21,14 +21,13 @@ import {
 import { pollDisplayStatus, pollPublicNote } from '../../lib/polls/status';
 import { pollViewHtml } from '../../lib/polls/view';
 import { VOTE_VERIFY_REQUIRED_MESSAGE, readVoteForm, sectionIdForCode } from '../../lib/polls/vote';
-import { driverLabel, pollPageMode, responseSummary } from '../../lib/polls/voteView';
+import { driverLabel, keepStoredDriverAnswers, pollPageMode, responseSummary } from '../../lib/polls/voteView';
+import { VOTE_BODY_MAX_BYTES, readCappedFormData } from '../../lib/polls/requestSize';
 import { countdownSentence } from '../../lib/polls/countdown';
 import { newVoterToken, readVoterToken, voterCookie } from '../../lib/polls/voterToken';
 import { publicLoadErrorMessage } from '../../lib/security';
 import type { DriverChoice, MyPollResponse, Poll, VoteAnswer } from '../../lib/polls/types';
 
-/** A vote is a few kilobytes at most; anything bigger is refused unread. */
-const VOTE_BODY_MAX = 64 * 1024;
 const NO_STORE = 'private, no-store';
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
@@ -60,12 +59,11 @@ let verifyError: string | null = null;
 let failedVote = false;
 
 if (poll && Astro.request.method === 'POST') {
-  const length = Number(Astro.request.headers.get('content-length') ?? '0');
-  if (length > VOTE_BODY_MAX) {
+  const data = await readCappedFormData(Astro.request, VOTE_BODY_MAX_BYTES);
+  if (!data) {
     failedVote = true;
     formError = 'Your answers are too long to send. Shorten them and try again.';
   } else {
-    const data = await Astro.request.formData();
     if (String(data.get('intent') ?? '') === 'vote') {
       failedVote = true;
       const vote = readVoteForm(data, poll);
@@ -116,6 +114,7 @@ if (poll && (status === 'posted' || status === 'closed')) {
 const changing = Astro.url.searchParams.get('change') === '1';
 const mode = status ? pollPageMode(status, response, changing, failedVote) : null;
 if (mode === 'form' && response && !failedVote) values = response.answers;
+else if (mode === 'form' && response) values = keepStoredDriverAnswers(poll!, values, response.answers);
 
 // The lists are only read while the form shows (BR5.4): Driver Select answers and, for a voter with no driver
 // yet, "Which driver are you?".

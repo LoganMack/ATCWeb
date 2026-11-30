@@ -1,13 +1,14 @@
 -- Undoes 20261130120000_poll_voting.sql: drops the polls_open_notify trigger, the voting, card, results and
 -- notification functions, poll_responses and poll_answers and the helpers; restores open_my_notifications,
 -- private.poll_has_votes, poll_structure, poll_payload_structure, poll_check_payload, save_poll,
--- set_poll_posted, create_poll and the three poll read policies as they were before; restores the
+-- set_poll_posted, create_poll, delete_poll and the three poll read policies as they were before; restores the
 -- notifications kind and refs checks and the four-type answer check; drops polls.opens_at,
 -- polls.driver_verification and poll_sections.is_required with their check and grant.
 --
 -- It refuses to run while any vote, Driver Select section or kind 7 notification exists, because dropping them
 -- would silently lose people's votes and questions: delete those polls' votes (and change or delete the
--- Driver Select sections) first. Revert the site code first, so nothing calls the dropped functions.
+-- Driver Select sections) first. Revert the site code first, so nothing calls the dropped functions. Once
+-- members have voted, deleting their votes to undo this is not acceptable, so the change is fix-forward only.
 
 do $$
 declare
@@ -481,6 +482,30 @@ begin
   return v_id;
 end;
 $$;
+
+create or replace function public.delete_poll(p_poll_id uuid) returns void
+  language plpgsql security definer
+  set search_path = ''
+  as $$
+declare
+  v_status text;
+begin
+  if not private.is_full_admin() then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+  select p.status into v_status from public.polls p where p.id = p_poll_id for update;
+  if not found then
+    raise exception 'not_found' using errcode = 'P0001';
+  end if;
+  if v_status = 'posted' then
+    raise exception 'posted_cannot_delete' using errcode = 'P0001';
+  end if;
+  delete from public.polls where id = p_poll_id;
+end;
+$$;
+
+comment on function public.delete_poll(uuid) is
+  'Full admins: delete a draft poll with its sections and options. The caller then clears its image folder.';
 
 -- 4. Read policies ----------------------------------------------------------------------------------------------
 

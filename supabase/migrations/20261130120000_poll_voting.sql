@@ -18,8 +18,9 @@
 --      (the vote lock now covers Required, Max Length and each option's Circuits layout), poll_check_payload
 --      (open time, Driver Select, Required), save_poll (keys the editor on main does not send keep their stored
 --      values; the lock also covers Driver Verification; is_schedule_vote is always saved false),
---      set_poll_posted (refuses without an open time), create_poll (new polls are verified) and
---      open_my_notifications (pending kind 7 rows first and left unread, plus poll_title). The three poll read
+--      set_poll_posted (refuses without an open time), create_poll (new polls are verified), delete_poll
+--      (refuses a poll with votes, which an unposted poll can hold) and open_my_notifications (pending kind 7
+--      rows first and left unread, plus poll_title). The three poll read
 --      policies hide a posted poll until its open time, except from full admins (BR7.1).
 --   5. New: cast_poll_vote, my_poll_response, poll_driver_choices and poll_card (anon and authenticated),
 --      poll_results (full admins, checked inside), notify_open_polls (service_role, called by the 15-minute
@@ -37,7 +38,8 @@
 -- save never resets an Optional section or trips the vote lock; its public page reads polls whose opens_at
 -- was backfilled. is_schedule_vote and the kind 6 trigger stay until a later clean-up PR. Undo with
 -- supabase/down/20261130120000_poll_voting.down.sql, which refuses while votes, Driver Select sections or
--- kind 7 notifications exist.
+-- kind 7 notifications exist. So once the first vote is cast this change is fix-forward only: correct it with
+-- a new migration rather than undoing it.
 
 -- 1. Poll columns (BR1.1-BR1.5, BR8.1, BR8.2) ---------------------------------------------------------------
 
@@ -718,6 +720,36 @@ begin
 end;
 $$;
 
+-- Copied from 20261115120001_polls.sql with the vote check: an unposted poll can still hold votes, and the
+-- delete would cascade them away unseen.
+create or replace function public.delete_poll(p_poll_id uuid) returns void
+  language plpgsql security definer
+  set search_path = ''
+  as $$
+declare
+  v_status text;
+begin
+  if not private.is_full_admin() then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+  select p.status into v_status from public.polls p where p.id = p_poll_id for update;
+  if not found then
+    raise exception 'not_found' using errcode = 'P0001';
+  end if;
+  if v_status = 'posted' then
+    raise exception 'posted_cannot_delete' using errcode = 'P0001';
+  end if;
+  if private.poll_has_votes(p_poll_id) then
+    raise exception 'poll_has_votes' using errcode = 'P0001';
+  end if;
+  delete from public.polls where id = p_poll_id;
+end;
+$$;
+
+comment on function public.delete_poll(uuid) is
+  'Full admins: delete a draft poll with no votes, with its sections and options. The caller then clears its '
+  'image folder.';
+
 -- create or replace keeps the grants; restated so the file stands on its own.
 revoke all on function private.poll_has_votes(uuid) from public, anon, authenticated;
 revoke all on function private.poll_structure(uuid) from public, anon, authenticated;
@@ -729,6 +761,8 @@ revoke all on function public.set_poll_posted(uuid, boolean) from public, anon;
 grant execute on function public.set_poll_posted(uuid, boolean) to authenticated;
 revoke all on function public.create_poll(text) from public, anon;
 grant execute on function public.create_poll(text) to authenticated;
+revoke all on function public.delete_poll(uuid) from public, anon;
+grant execute on function public.delete_poll(uuid) to authenticated;
 
 -- 8. Voting (BR3.1-BR3.8, BR4.1-BR4.5, BR6.4) --------------------------------------------------------------------
 -- answers is {<section id>: value}: Select One an option id; Select Many an array of option ids; Star Rating
@@ -765,7 +799,13 @@ declare
   v_matched integer;
   v_response_id uuid;
   v_constraint text;
+  v_retry boolean := false;
 begin
+  -- anon can call this straight through the API, so refuse a huge body before scanning its keys (BR4.3).
+  if octet_length(p_answers::text) > 65536 then
+    raise exception 'answers_too_large' using errcode = 'P0001';
+  end if;
+
   -- FOR SHARE: no vote lands while save_poll holds the row, and none after it changes the times (BR3.1).
   select * into v_poll from public.polls p where p.id = p_poll_id for share;
   if not found or v_poll.status <> 'posted' or v_poll.opens_at is null or v_poll.opens_at > now() then
@@ -958,11 +998,31 @@ begin
     exception when unique_violation then
       -- Two picks of one driver at once: the loser gets the same refusal, never a raw error (BR3.4).
       get stacked diagnostics v_constraint = constraint_name;
-      if v_constraint = 'poll_responses_driver_key' then
+      if v_constraint <> 'poll_responses_driver_key' then
+        raise exception 'vote_conflict' using errcode = 'P0001';
+      end if;
+      if v_source is distinct from 'account' then
         raise exception 'driver_already_voted' using errcode = 'P0001';
       end if;
-      raise exception 'vote_conflict' using errcode = 'P0001';
+      v_retry := true;
     end;
+    -- A claim of the account's driver committed after the check above: an account still replaces a claim
+    -- (BR3.5), so remove it and insert once more. A second clash is another account of the driver.
+    if v_retry then
+      delete from public.poll_responses r
+      where r.poll_id = p_poll_id and r.driver_id = v_driver and r.verified and r.driver_source = 'claim';
+      begin
+        insert into public.poll_responses (poll_id, user_id, voter_key_hash, driver_id, driver_source, verified)
+        values (p_poll_id, v_uid, v_key, v_driver, v_source, v_poll.driver_verification)
+        returning id into v_response_id;
+      exception when unique_violation then
+        get stacked diagnostics v_constraint = constraint_name;
+        if v_constraint = 'poll_responses_driver_key' then
+          raise exception 'driver_already_voted' using errcode = 'P0001';
+        end if;
+        raise exception 'vote_conflict' using errcode = 'P0001';
+      end;
+    end if;
   end if;
 
   insert into public.poll_answers (response_id, section_id, option_id, star_value, answer_driver_id, text_value)
@@ -1208,8 +1268,10 @@ grant execute on function public.poll_results(uuid, integer, integer) to authent
 
 -- 9. The poll-open notification (BR6.1-BR6.3) ----------------------------------------------------------------------
 
--- Kind 7 for every driver-linked account with no response to this poll, by the account or its driver. NOT
--- EXISTS runs in the same insert, so a vote committing at the same moment either blocks it or is seen.
+-- Kind 7 for every driver-linked account with no response to this poll, by the account or its driver. A vote
+-- committing while this runs can be missed (its FOR SHARE does not block ours), leaving a row for someone who
+-- just voted; the bell marks it read on the next open, as they are no longer pending, so the only effect is a
+-- briefly stale unread count.
 create function private.poll_notify_open(p_poll_id uuid) returns integer
   language plpgsql security definer
   set search_path = ''
@@ -1233,7 +1295,9 @@ begin
 end;
 $$;
 
--- The 15-minute job (NFR5): every open poll, each read FOR SHARE; also covers accounts linked after it opened.
+-- The 15-minute job (NFR5): every open poll, each read FOR SHARE so an edit waits; also covers accounts linked
+-- after it opened. Its first run after deploy notifies every linked driver of the polls already open, which is
+-- intended: nobody could vote on them before this change.
 create function public.notify_open_polls() returns integer
   language plpgsql security definer
   set search_path = ''

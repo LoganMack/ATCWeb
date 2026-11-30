@@ -43,3 +43,40 @@ export function pollImagesBudgetMessage(imageBytes: number): string | null {
     'Remove some images, save, then add the rest in a second save.'
   );
 }
+
+/** The largest vote body the public poll page will parse; a vote is a few kilobytes at most. */
+export const VOTE_BODY_MAX_BYTES = 64 * 1024;
+
+/**
+ * The request's form, or null when its body is over `maxBytes`. A declared Content-Length over the limit is
+ * refused unread; otherwise the body is counted as it streams in, so a chunked body without a length is held
+ * to the same limit and never read past it.
+ */
+export async function readCappedFormData(request: Request, maxBytes: number): Promise<FormData | null> {
+  const declared = request.headers.get('content-length');
+  if (declared !== null && Number(declared) > maxBytes) return null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const reader = request.body?.getReader();
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new Response(body, {
+    headers: { 'content-type': request.headers.get('content-type') ?? '' },
+  }).formData();
+}

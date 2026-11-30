@@ -146,7 +146,7 @@ describe('voting on the public page (poll voting W3, W4, BR7.3)', () => {
   });
 
   it('is a frontmatter controller: one form read, intent=vote, one write through src/lib, then a redirect', () => {
-    expect(PUBLIC.match(/await Astro\.request\.formData\(\)/g)).toHaveLength(1);
+    expect(PUBLIC.match(/await readCappedFormData\(/g)).toHaveLength(1);
     expect(PUBLIC).toContain("String(data.get('intent') ?? '') === 'vote'");
     expect(PUBLIC.match(/await castPollVote\(/g)).toHaveLength(1);
     expect(PUBLIC).toContain('readVoteForm(data, poll)');
@@ -158,11 +158,9 @@ describe('voting on the public page (poll voting W3, W4, BR7.3)', () => {
     for (const button of form.match(/<button[^>]*>/g) ?? []) expect(button).toMatch(/class="btn btn-/);
   });
 
-  it('refuses an oversized vote before reading the body', () => {
-    const check = PUBLIC.indexOf("Astro.request.headers.get('content-length')");
-    expect(PUBLIC).toContain('const VOTE_BODY_MAX = 64 * 1024;');
-    expect(check).toBeGreaterThan(-1);
-    expect(check).toBeLessThan(PUBLIC.indexOf('await Astro.request.formData()'));
+  it('reads the vote through the size cap, never the raw body', () => {
+    expect(PUBLIC).toContain('await readCappedFormData(Astro.request, VOTE_BODY_MAX_BYTES)');
+    expect(PUBLIC).not.toContain('Astro.request.formData()');
   });
 
   it('sets the voter cookie only for a logged-out browser without one, and only after the vote is saved', () => {

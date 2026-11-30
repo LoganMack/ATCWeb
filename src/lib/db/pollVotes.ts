@@ -26,6 +26,7 @@ export const POLL_VOTE_ERROR_MESSAGES: Record<string, string> = {
   driver_invalid: 'That driver cannot be chosen. Pick another one.',
   driver_already_voted: 'That driver has already voted in this poll.',
   vote_conflict: 'Your vote clashed with another one. Try again.',
+  answers_too_large: 'Your answers are too long to send. Shorten them and try again.',
   'invalid:answers:format': 'This poll has changed since you opened it. Reload the page and vote again.',
   'invalid:answers:section': 'This poll has changed since you opened it. Reload the page and vote again.',
   not_allowed: 'Only a full admin can see poll results.',

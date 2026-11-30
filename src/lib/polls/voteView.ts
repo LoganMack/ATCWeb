@@ -19,6 +19,26 @@ export function driverAnswerId(value: VoteAnswer | undefined): string {
   return isDriverChoice(value) ? String(value.id) : '';
 }
 
+/**
+ * After a failed vote the form posts each Driver Select answer back as a bare id. Where that id is the voter's
+ * stored answer, put the stored driver back, so it is still offered even if it has left the list since (BR4.5).
+ */
+export function keepStoredDriverAnswers(
+  poll: Pick<Poll, 'sections'>,
+  values: Record<string, VoteAnswer>,
+  stored: Record<string, VoteAnswer> | null | undefined,
+): Record<string, VoteAnswer> {
+  if (!stored) return values;
+  const kept = { ...values };
+  for (const section of poll.sections) {
+    if (section.answer_type !== 'driver') continue;
+    const posted = kept[section.id];
+    const saved = stored[section.id];
+    if (typeof posted === 'string' && isDriverChoice(saved) && posted === String(saved.id)) kept[section.id] = saved;
+  }
+  return kept;
+}
+
 export interface SummaryItem {
   sectionId: string;
   name: string;

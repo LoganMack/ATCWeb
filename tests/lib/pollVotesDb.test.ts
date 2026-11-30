@@ -77,6 +77,7 @@ describe('castPollVote', () => {
       ['driver_invalid', 'That driver cannot be chosen. Pick another one.'],
       ['driver_already_voted', 'That driver has already voted in this poll.'],
       ['vote_conflict', 'Your vote clashed with another one. Try again.'],
+      ['answers_too_large', 'Your answers are too long to send. Shorten them and try again.'],
       ['voter_token_required', 'Your browser did not keep its voting cookie. Allow cookies for this site and try again.'],
       ['missing:section.2', 'Question 2: answer this question to submit.'],
       ['invalid:section.4', 'Question 4: this answer is not valid.'],

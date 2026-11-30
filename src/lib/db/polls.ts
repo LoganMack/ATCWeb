@@ -44,6 +44,7 @@ export const POLL_ERROR_MESSAGES: Record<string, string> = {
   stale: 'Someone else saved this poll since you opened it. Reload to see their changes.',
   closing_passed: "This poll's closing date has passed. Change it before posting.",
   posted_cannot_delete: 'Unpost the poll before deleting it.',
+  poll_has_votes: "This poll has votes, so it can't be deleted. Deleting it would lose them.",
   locked_by_votes: "This poll has votes, so its questions and settings can't change.",
 };
 
@@ -152,7 +153,7 @@ export async function setPollPosted(env: SupabaseEnv, accessToken: string, pollI
   await callPollRpc<null>(env, accessToken, 'set_poll_posted', { p_poll_id: pollId, p_posted: posted });
 }
 
-/** Deletes a draft with its sections and options (BR2.5); the caller clears its image folder. */
+/** Deletes a draft with no votes, with its sections and options (BR2.5); the caller clears its image folder. */
 export async function deletePoll(env: SupabaseEnv, accessToken: string, pollId: string) {
   await callPollRpc<null>(env, accessToken, 'delete_poll', { p_poll_id: pollId });
 }

@@ -3,7 +3,13 @@
  * BR3.6, BR5.5): which body the page shows, the summary text, driver labels, paging and bar widths.
  */
 import { describe, expect, it } from 'vitest';
-import { driverAnswerId, driverLabel, pollPageMode, responseSummary } from '../../src/lib/polls/voteView';
+import {
+  driverAnswerId,
+  driverLabel,
+  keepStoredDriverAnswers,
+  pollPageMode,
+  responseSummary,
+} from '../../src/lib/polls/voteView';
 import { barPercent, nextResultsLimit, resultsLimit, submittedLabel } from '../../src/lib/polls/resultsView';
 import type { MyPollResponse, PollSection } from '../../src/lib/polls/types';
 
@@ -75,6 +81,25 @@ describe('responseSummary and driver labels', () => {
     expect(driverAnswerId('d1')).toBe('d1');
     expect(driverAnswerId({ id: 'd2', number: null, name: 'B' })).toBe('d2');
     expect(driverAnswerId(undefined)).toBe('');
+  });
+});
+
+describe('keepStoredDriverAnswers after a failed vote (BR4.5)', () => {
+  const poll = { sections: [section('s1', 'driver'), section('s2', 'driver'), section('s3', 'single', ['a'])] };
+  const inactive = { id: 'd-old', number: 9, name: 'Gone Racer' };
+
+  it('puts the stored driver back when the posted id is the stored one, so it stays offered', () => {
+    const kept = keepStoredDriverAnswers(poll, { s1: 'd-old', s3: 'a' }, { s1: inactive, s3: 'a' });
+    expect(kept).toEqual({ s1: inactive, s3: 'a' });
+    expect(driverAnswerId(kept.s1)).toBe('d-old');
+  });
+
+  it('leaves a changed, blank or never-stored answer as posted', () => {
+    const stored = { s1: inactive, s2: { id: 'd-2', number: null, name: 'Two' } };
+    expect(keepStoredDriverAnswers(poll, { s1: 'd-new', s3: 'a' }, stored)).toEqual({ s1: 'd-new', s3: 'a' });
+    expect(keepStoredDriverAnswers(poll, { s3: 'a' }, stored)).toEqual({ s3: 'a' });
+    expect(keepStoredDriverAnswers(poll, { s1: 'd-old' }, null)).toEqual({ s1: 'd-old' });
+    expect(keepStoredDriverAnswers(poll, { s3: 'd-old' }, { s3: inactive })).toEqual({ s3: 'd-old' });
   });
 });
 

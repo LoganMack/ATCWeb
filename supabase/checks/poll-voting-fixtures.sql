@@ -3,7 +3,8 @@
 -- Post and the hidden scheduled poll (V04), logged-out votes and every answer refusal (V05), Driver
 -- Verification with claims and claim replacement (V06), unverified polls (V07), the vote lock (V08), a kept
 -- Driver Select answer (V09), the poll-open notifications and the bell (V10), the homepage card (V11),
--- results for full admins (V12) and the driver lists (V13).
+-- results for full admins (V12), the driver lists (V13), no deleting a poll with votes (V16) and an account
+-- vote retried past a racing claim (V17).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild), after
 -- layout-category-fixtures.sql:
@@ -574,6 +575,8 @@ begin
     vote_fixture.vote('anon', v_poll, v_x || jsonb_build_object(gen_random_uuid(), 'x'), null, v_a), 'invalid:answers:section');
   perform vote_fixture.expect('V05 answers not an object',
     vote_fixture.vote('anon', v_poll, '[]', null, v_a), 'invalid:answers:format');
+  perform vote_fixture.expect('V05 answers over 64 KB',
+    vote_fixture.vote('anon', v_poll, v_x || jsonb_build_object(v_why, repeat('a', 70000)), null, v_a), 'answers_too_large');
   perform vote_fixture.expect('V05 nothing stored by the refusals', vote_fixture.responses(v_poll), 0);
 
   v_full := jsonb_build_object(
@@ -984,6 +987,63 @@ begin
   update public.polls set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 minute' where id = v_poll;
   perform vote_fixture.expect('V15 closed', vote_fixture.choices('anon', v_poll, 'select'), '');
   raise notice 'ok V15 driver lists';
+end $$;
+rollback to savepoint fixture;
+
+-- V16 A poll with votes cannot be deleted, even once unposted; one without votes can (R-01) -------------------
+do $$
+declare
+  v_poll uuid := vote_fixture.open_poll('Delete voted', false);
+  v_empty uuid := vote_fixture.open_poll('Delete empty', false);
+begin
+  perform vote_fixture.expect('V16 vote', vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a3', v_poll,
+    vote_fixture.pick_x(v_poll)), 'ok');
+  perform vote_fixture.expect('V16 posted', vote_fixture.err_as('eeeeeeee-0000-0000-0000-0000000030a1',
+    format('select public.delete_poll(%L)', v_poll)), 'posted_cannot_delete');
+  perform vote_fixture.expect('V16 unpost', vote_fixture.post(v_poll, false), 'ok');
+  perform vote_fixture.expect('V16 unposted with votes', vote_fixture.err_as('eeeeeeee-0000-0000-0000-0000000030a1',
+    format('select public.delete_poll(%L)', v_poll)), 'poll_has_votes');
+  perform vote_fixture.expect('V16 votes kept', vote_fixture.responses(v_poll), 1);
+  perform vote_fixture.expect('V16 unpost empty', vote_fixture.post(v_empty, false), 'ok');
+  perform vote_fixture.expect('V16 no votes deletes', vote_fixture.err_as('eeeeeeee-0000-0000-0000-0000000030a1',
+    format('select public.delete_poll(%L)', v_empty)), 'ok');
+  perform vote_fixture.expect('V16 gone', (select count(*)::integer from public.polls where id = v_empty), 0);
+  raise notice 'ok V16 delete with votes';
+end $$;
+rollback to savepoint fixture;
+
+-- V17 An account whose insert hits a claim of its driver that landed after its check replaces the claim on a
+--     retry (BR3.5). A trigger inserts the claim inside the account's own insert to stand in for the second
+--     session; that claim is undone with the failed insert, so this checks the retry, not the delete. -------
+do $$
+declare
+  v_poll uuid := vote_fixture.open_poll('Race', true);
+begin
+  create sequence vote_fixture.race_seq;
+  create function vote_fixture.race_claim() returns trigger
+    language plpgsql as $f$
+  begin
+    if new.driver_source = 'account' then
+      if nextval('vote_fixture.race_seq') = 1 then
+        insert into public.poll_responses (poll_id, voter_key_hash, driver_id, driver_source, verified)
+        values (new.poll_id, repeat('c', 64), new.driver_id, 'claim', true);
+      end if;
+    end if;
+    return new;
+  end;
+  $f$;
+  grant usage on schema vote_fixture to public;
+  grant usage on sequence vote_fixture.race_seq to public;
+  create trigger race_claim before insert on public.poll_responses
+    for each row execute function vote_fixture.race_claim();
+
+  perform vote_fixture.expect('V17 account vote', vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a3', v_poll,
+    vote_fixture.pick_x(v_poll)), 'ok');
+  perform vote_fixture.expect('V17 inserted twice', (select last_value from vote_fixture.race_seq), 2::bigint);
+  perform vote_fixture.expect('V17 the account holds the driver',
+    (select string_agg(coalesce(right(user_id::text, 3), 'tok') || ':' || driver_source, ',')
+     from public.poll_responses where poll_id = v_poll), '0a3:account');
+  raise notice 'ok V17 account retry past a claim';
 end $$;
 rollback to savepoint fixture;
 
