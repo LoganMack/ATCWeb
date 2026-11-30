@@ -17,9 +17,11 @@
 -- written as the owner moving a poll's times. The races (two claims of one driver, two tabs of one voter, a
 -- vote against a claim replacement) need two sessions; this file checks their end states in sequence.
 --
--- Accounts: a1 admin, a2 staff, a3 and a7 linked to Ann (D1), a4 linked to Bob (D2), a5 linked to Hidden (D3,
--- name hidden), a6 signed in with no driver. Drivers: D1-D3 Active, D4 Inactive, D5 AI, D6 Active with no
--- account. Tokens A and B are two logged-out browsers.
+-- Accounts: a1 admin, a2 staff, a3 linked to Ann (D1), a4 linked to Bob (D2), a5 linked to Hidden (D3,
+-- name hidden), a6 and a7 signed in with no driver. A driver has one account at a time
+-- (profiles_driver_id_unique, BR3.7), so a case needing "the driver's other account" moves Ann's link from a3
+-- to a7 with vote_fixture.relink(). Drivers: D1-D3 Active, D4 Inactive, D5 AI, D6 Active with no account.
+-- Tokens A and B are two logged-out browsers.
 
 begin;
 
@@ -239,6 +241,21 @@ create function vote_fixture.payload_of(p_poll uuid, p_with_required boolean) re
   from public.polls p where p.id = p_poll;
 $$;
 
+-- Moves a driver's link from one account to another, as the full admin a1 would (the profiles guard refuses
+-- the owner without an admin caller).
+create function vote_fixture.relink(p_from uuid, p_to uuid) returns void
+  language plpgsql as $$
+declare
+  v_driver uuid := (select driver_id from public.profiles where id = p_from);
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', 'eeeeeeee-0000-0000-0000-0000000030a1', 'role', 'authenticated')::text, true);
+  update public.profiles set driver_id = null where id = p_from;
+  update public.profiles set driver_id = v_driver where id = p_to;
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;
+
 grant usage on schema vote_fixture to anon, authenticated, service_role;
 grant execute on all functions in schema vote_fixture to anon, authenticated, service_role;
 
@@ -278,7 +295,7 @@ insert into public.profiles (id, role, display_name, driver_id) values
   ('eeeeeeee-0000-0000-0000-0000000030a4', 'driver', 'Vote Bob', '99999999-0000-0000-0000-000000003002'),
   ('eeeeeeee-0000-0000-0000-0000000030a5', 'driver', 'Vote Hidden', '99999999-0000-0000-0000-000000003003'),
   ('eeeeeeee-0000-0000-0000-0000000030a6', 'driver', 'Vote Unlinked', null),
-  ('eeeeeeee-0000-0000-0000-0000000030a7', 'driver', 'Vote Ann Two', '99999999-0000-0000-0000-000000003001');
+  ('eeeeeeee-0000-0000-0000-0000000030a7', 'driver', 'Vote Ann Two', null);
 insert into public.account_settings (profile_id, hide_name) values ('eeeeeeee-0000-0000-0000-0000000030a5', true);
 
 insert into public.curated_rounds (subsession_id, start_time, track_name, season_label, round_number)
@@ -499,7 +516,7 @@ begin
   update public.polls set opens_at = now() - interval '1 minute' where id = v_poll;
   perform vote_fixture.expect('V04 shows',
     vote_fixture.val_as('anon', format('select count(*)::text from public.polls where id = %L', v_poll)), '1');
-  perform vote_fixture.expect('V04 notifies the linked accounts', vote_fixture.k7(v_poll), 'a3,a4,a5,a7');
+  perform vote_fixture.expect('V04 notifies the linked accounts', vote_fixture.k7(v_poll), 'a3,a4,a5');
   perform vote_fixture.expect('V04 card', vote_fixture.card('anon') ->> 'id', v_poll::text);
   perform vote_fixture.expect('V04 votes',
     vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a3', v_poll, vote_fixture.pick_x(v_poll)), 'ok');
@@ -705,7 +722,8 @@ begin
     vote_fixture.vote('anon', v_poll, v_x, '99999999-0000-0000-0000-000000003001', v_a), 'driver_already_voted');
   perform vote_fixture.expect('V07 Ann re-votes into the same response',
     vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a3', v_poll, v_x), 'ok');
-  perform vote_fixture.expect('V07 Ann''s second account',
+  perform vote_fixture.relink('eeeeeeee-0000-0000-0000-0000000030a3', 'eeeeeeee-0000-0000-0000-0000000030a7');
+  perform vote_fixture.expect('V07 Ann''s new account',
     vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a7', v_poll, v_x), 'driver_already_voted');
 
   -- An unlinked account claims Bob; Bob's account then replaces it.
@@ -735,7 +753,8 @@ declare
 begin
   v_x := vote_fixture.pick_x(v_poll);
   perform vote_fixture.expect('V08 Ann', vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a3', v_poll, v_x), 'ok');
-  perform vote_fixture.expect('V08 Ann''s second account', vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a7', v_poll, v_x), 'ok');
+  perform vote_fixture.relink('eeeeeeee-0000-0000-0000-0000000030a3', 'eeeeeeee-0000-0000-0000-0000000030a7');
+  perform vote_fixture.expect('V08 Ann''s new account', vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a7', v_poll, v_x), 'ok');
   perform vote_fixture.expect('V08 a pick is ignored',
     vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a6', v_poll, v_x, '99999999-0000-0000-0000-000000003002'), 'ok');
   perform vote_fixture.expect('V08 browser', vote_fixture.vote('anon', v_poll, v_x, null, repeat('A', 43)), 'ok');
@@ -815,13 +834,14 @@ declare
   v_closed uuid;
   v jsonb;
 begin
-  perform vote_fixture.expect('V11 created', vote_fixture.k7(v_poll), 'a3,a4,a5,a7');
+  perform vote_fixture.expect('V11 created', vote_fixture.k7(v_poll), 'a3,a4,a5');
   perform vote_fixture.expect('V11 dedupe key',
     (select string_agg(distinct dedupe_key, ',') from public.notifications where poll_id = v_poll), '7:' || v_poll::text);
 
-  perform vote_fixture.expect('V11 Ann votes', vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a3', v_poll,
-    vote_fixture.pick_x(v_poll)), 'ok');
-  perform vote_fixture.expect('V11 read for both of Ann''s accounts', vote_fixture.k7(v_poll), 'a3*,a4,a5,a7*');
+  -- A browser claims Ann: her account's row is read too (Bob's own vote below covers the voter's row).
+  perform vote_fixture.expect('V11 a browser claims Ann', vote_fixture.vote('anon', v_poll,
+    vote_fixture.pick_x(v_poll), '99999999-0000-0000-0000-000000003001', repeat('A', 43)), 'ok');
+  perform vote_fixture.expect('V11 read for Ann''s account', vote_fixture.k7(v_poll), 'a3*,a4,a5');
 
   -- The bell: Bob has his pending row and an older round notification.
   insert into public.notifications (user_id, kind, subsession_id, dedupe_key, created_at)
@@ -830,7 +850,7 @@ begin
   perform vote_fixture.expect('V11 pending first',
     concat_ws('|', v -> 'items' -> 0 ->> 'kind', v -> 'items' -> 0 ->> 'poll_title', v -> 'items' -> 0 ->> 'was_unread',
               v -> 'items' -> 1 ->> 'kind'), '7|Notify|true|1');
-  perform vote_fixture.expect('V11 pending left unread', vote_fixture.k7(v_poll), 'a3*,a4,a5,a7*');
+  perform vote_fixture.expect('V11 pending left unread', vote_fixture.k7(v_poll), 'a3*,a4,a5');
   perform vote_fixture.expect('V11 the rest marked',
     (select (read_at is not null)::text from public.notifications where dedupe_key = '1:9930001'), 'true');
   perform vote_fixture.expect('V11 unread_left', (v ->> 'unread_left')::integer, 1);
@@ -841,18 +861,18 @@ begin
 
   -- Unpost removes the unread rows only; a re-post sends the missing ones again.
   perform vote_fixture.expect('V11 unpost', vote_fixture.post(v_poll, false), 'ok');
-  perform vote_fixture.expect('V11 unread removed', vote_fixture.k7(v_poll), 'a3*,a4*,a7*');
+  perform vote_fixture.expect('V11 unread removed', vote_fixture.k7(v_poll), 'a3*,a4*');
   perform vote_fixture.expect('V11 repost', vote_fixture.post(v_poll, true), 'ok');
-  perform vote_fixture.expect('V11 Hidden notified again', vote_fixture.k7(v_poll), 'a3*,a4*,a5,a7*');
+  perform vote_fixture.expect('V11 Hidden notified again', vote_fixture.k7(v_poll), 'a3*,a4*,a5');
 
   -- The open time moved later removes them; nothing new until it opens again.
   update public.polls set opens_at = now() + interval '1 hour' where id = v_poll;
-  perform vote_fixture.expect('V11 moved later', vote_fixture.k7(v_poll), 'a3*,a4*,a7*');
+  perform vote_fixture.expect('V11 moved later', vote_fixture.k7(v_poll), 'a3*,a4*');
 
   -- A closed poll keeps its rows until it is unposted.
   v_closed := vote_fixture.open_poll('Notify closed', false);
   update public.polls set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 minute' where id = v_closed;
-  perform vote_fixture.expect('V11 closed keeps them', vote_fixture.k7(v_closed), 'a3,a4,a5,a7');
+  perform vote_fixture.expect('V11 closed keeps them', vote_fixture.k7(v_closed), 'a3,a4,a5');
   perform vote_fixture.expect('V11 closed unposted', vote_fixture.post(v_closed, false), 'ok');
   perform vote_fixture.expect('V11 closed rows removed', vote_fixture.k7(v_closed), '');
   raise notice 'ok V11 notifications';
@@ -872,13 +892,15 @@ begin
     ('eeeeeeee-0000-0000-0000-0000000030a9', 'vote-a9@example.test', now(), '{"display_name":"Vote A9"}');
   delete from public.profiles where id in ('eeeeeeee-0000-0000-0000-0000000030a8', 'eeeeeeee-0000-0000-0000-0000000030a9');
   insert into public.profiles (id, role, display_name, driver_id) values
-    ('eeeeeeee-0000-0000-0000-0000000030a8', 'driver', 'Vote Bob Two', '99999999-0000-0000-0000-000000003002'),
+    ('eeeeeeee-0000-0000-0000-0000000030a8', 'driver', 'Vote Bob Two', null),
     ('eeeeeeee-0000-0000-0000-0000000030a9', 'driver', 'Vote Free', '99999999-0000-0000-0000-000000003006');
+  -- Bob moves to a new account after voting: that account is not notified.
+  perform vote_fixture.relink('eeeeeeee-0000-0000-0000-0000000030a4', 'eeeeeeee-0000-0000-0000-0000000030a8');
   perform vote_fixture.expect('V12 authenticated refused',
     vote_fixture.state_as('eeeeeeee-0000-0000-0000-0000000030a1', 'select public.notify_open_polls()'), '42501');
   perform vote_fixture.expect('V12 anon refused', vote_fixture.state_as('anon', 'select public.notify_open_polls()'), '42501');
   perform vote_fixture.expect('V12 job', vote_fixture.val_as('service_role', 'select public.notify_open_polls()::text'), '1');
-  perform vote_fixture.expect('V12 only the new account whose driver has not voted', vote_fixture.k7(v_poll), 'a3,a4*,a5,a7,a9');
+  perform vote_fixture.expect('V12 only the new account whose driver has not voted', vote_fixture.k7(v_poll), 'a3,a4*,a5,a9');
   perform vote_fixture.expect('V12 again creates nothing',
     vote_fixture.val_as('service_role', 'select public.notify_open_polls()::text'), '0');
   raise notice 'ok V12 notification job';
@@ -906,7 +928,8 @@ begin
 
   perform vote_fixture.vote('eeeeeeee-0000-0000-0000-0000000030a3', v_soon, vote_fixture.pick_x(v_soon));
   perform vote_fixture.expect('V13 account voted', vote_fixture.card('eeeeeeee-0000-0000-0000-0000000030a3') ->> 'title', 'Later');
-  perform vote_fixture.expect('V13 the driver''s other account',
+  perform vote_fixture.relink('eeeeeeee-0000-0000-0000-0000000030a3', 'eeeeeeee-0000-0000-0000-0000000030a7');
+  perform vote_fixture.expect('V13 the driver''s new account',
     vote_fixture.card('eeeeeeee-0000-0000-0000-0000000030a7') ->> 'title', 'Later');
   -- A browser that claimed Bob's driver hides the poll from Bob's account too.
   perform vote_fixture.vote('anon', v_later, vote_fixture.pick_x(v_later), '99999999-0000-0000-0000-000000003002', v_a);
