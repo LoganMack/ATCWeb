@@ -4,7 +4,7 @@
 //   - placing and dragging incident pins, numbered corner markers and the two optional pit lane points on the map.
 // Everything the server needs is written into hidden inputs (pins_json, corners_json, pit_*_x/y) on every change.
 import imageTracer from './vendor/imagetracer.js';
-import { DETECT_SIDE, foregroundMask, findNumberClusters, readClusters } from './cornerDetect';
+import { DETECT_SIDE, OcrLoadError, foregroundMask, findNumberClusters, readClusters } from './cornerDetect';
 
 interface Pt {
   x: number;
@@ -435,7 +435,9 @@ function initLayoutMapEditor() {
     } catch (err) {
       console.error('Corner detection failed:', err);
       detectStatus.textContent =
-        'Couldn’t read this image automatically. You can still place corners by hand.';
+        err instanceof OcrLoadError
+          ? 'The number reader couldn’t load, so nothing was detected. Try again, or place corners by hand.'
+          : 'Couldn’t read this image automatically. You can still place corners by hand.';
     } finally {
       detectBtn.disabled = false;
     }
