@@ -203,16 +203,16 @@ export function previewView(
         isRequired: s.is_required,
         maxLength: answerType === 'text' ? previewMaxLength(s.text_max_length) : null,
         options: !takesOptions(answerType)
-            ? []
-            : s.options.map((o) => ({
-                name: effectiveName(o).trim() || 'Untitled option',
-                imageUrl:
-                  o.mode === 'circuits'
-                    ? o.layout_id
-                      ? (layoutImages.get(o.layout_id) ?? null)
-                      : null
-                    : (localUrls.get(o.key) ?? (o.remove_image ? null : o.preview_url)),
-              })),
+          ? []
+          : s.options.map((o) => ({
+              name: effectiveName(o).trim() || 'Untitled option',
+              imageUrl:
+                o.mode === 'circuits'
+                  ? o.layout_id
+                    ? (layoutImages.get(o.layout_id) ?? null)
+                    : null
+                  : (localUrls.get(o.key) ?? (o.remove_image ? null : o.preview_url)),
+            })),
       };
     }),
   };
@@ -390,7 +390,7 @@ function imageDialog(option: EditorOption): HTMLDialogElement {
         alt: '',
         width: '64',
         height: '64',
-        class: 'h-16 w-16 rounded-md object-cover',
+        class: 'h-16 w-16 rounded-md object-contain',
       }),
     );
     const remove = el('label', { class: 'flex items-center gap-1.5 text-xs text-white/70' });
@@ -492,18 +492,19 @@ function applyRowMode(
     toggle.replaceChildren(iconSvg(circuits ? 'flag' : 'type'));
   }
   const select = row.querySelector<HTMLSelectElement>('[data-field="layout_id"]');
-  if (select) select.hidden = !circuits;
+  // showRow, not the hidden attribute alone: `.btn` and the flex classes set a display that beats [hidden].
+  if (select) showRow(select, circuits);
   const thumb = row.querySelector<HTMLImageElement>('[data-layout-thumb]');
   const thumbUrl = circuits && option.layout_id ? (layouts.get(option.layout_id)?.imageUrl ?? null) : null;
   if (thumb) {
-    thumb.hidden = !thumbUrl;
+    showRow(thumb, !!thumbUrl);
     if (thumbUrl) thumb.src = thumbUrl;
     else thumb.removeAttribute('src');
   }
   const name = row.querySelector<HTMLInputElement>('input[data-field="name"]');
-  if (name) name.hidden = circuits;
+  if (name) showRow(name, !circuits);
   const image = row.querySelector<HTMLButtonElement>('[data-action="option-image"]');
-  if (image) image.hidden = circuits;
+  if (image) showRow(image, !circuits);
   const file = row.querySelector<HTMLInputElement>('input[type="file"]');
   if (file) {
     file.disabled = circuits;
@@ -511,7 +512,8 @@ function applyRowMode(
   }
 }
 
-function sectionCard(section: EditorSection, layouts: readonly LayoutChoice[]): HTMLDivElement {
+/** A section card with an empty options list: render adds the rows, so each option is drawn exactly once. */
+function sectionCard(section: EditorSection): HTMLDivElement {
   const card = el('div', {
     class: 'flex flex-col gap-3 rounded-xl border border-white/10 bg-brand-ink p-4',
     'data-section-key': section.key,
@@ -582,7 +584,6 @@ function sectionCard(section: EditorSection, layouts: readonly LayoutChoice[]): 
     el('ol', { class: 'flex flex-col gap-2', 'data-options': '', 'data-choice-only': '' }),
     actions,
   );
-  section.options.forEach((o) => card.querySelector('[data-options]')!.append(optionRow(o, layouts)));
   return card;
 }
 
@@ -590,7 +591,10 @@ function sectionCard(section: EditorSection, layouts: readonly LayoutChoice[]): 
  * Shows or hides a row. The `hidden` class sets display:none, which a row's own `flex` class would otherwise
  * beat when only the hidden attribute is set (FR2.1).
  */
-export function showRow(node: { hidden: boolean; classList: { toggle(name: string, force?: boolean): boolean } }, on: boolean): void {
+export function showRow(
+  node: { hidden: boolean; classList: { toggle(name: string, force?: boolean): boolean } },
+  on: boolean,
+): void {
   node.hidden = !on;
   node.classList.toggle('hidden', !on);
 }
@@ -649,7 +653,7 @@ function render(
   );
   const keep = new Set<HTMLElement>();
   for (const section of state.sections) {
-    const card = cards.get(section.key) ?? sectionCard(section, layoutList);
+    const card = cards.get(section.key) ?? sectionCard(section);
     keep.add(card);
     root.append(card);
     const list = card.querySelector<HTMLElement>('[data-options]')!;
@@ -702,7 +706,9 @@ function initPollEditor(): void {
   }
 
   // The live preview beside the form from lg up (FR1.2), redrawn at most once a frame.
-  const panel = form.closest('[data-poll-editor-grid]')?.querySelector<HTMLElement>('[data-poll-preview-panel]');
+  const panel = form
+    .closest('[data-poll-editor-grid]')
+    ?.querySelector<HTMLElement>('[data-poll-preview-panel]');
   const previewHtml = () => {
     const title = form.querySelector<HTMLInputElement>('input[name="title"]')?.value ?? '';
     const description = form.querySelector<HTMLTextAreaElement>('textarea[name="description"]')?.value ?? '';

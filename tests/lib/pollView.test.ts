@@ -182,6 +182,15 @@ describe('pollViewHtml', () => {
     expect(html).toContain('Spa — Grand Prix');
   });
 
+  it('scales option images to fit their box instead of cropping them (FR3.1, FR3.2)', () => {
+    const images = pollViewHtml(view).match(/<img[^>]*data-poll-option-image[^>]*>/g) ?? [];
+    expect(images).toHaveLength(2);
+    for (const img of images) {
+      expect(img).toContain('object-contain');
+      expect(img).not.toContain('object-cover');
+    }
+  });
+
   it('keeps sections and options in the given order', () => {
     const html = pollViewHtml(view);
     expect(html.indexOf('Track')).toBeLessThan(html.indexOf('Cars'));
