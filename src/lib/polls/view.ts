@@ -15,7 +15,7 @@ function safeImageUrl(url: string | null): string | null {
 function optionImage(url: string | null): string {
   const src = safeImageUrl(url);
   if (!src) return '';
-  return `<img src="${escapeHtml(src)}" alt="" width="64" height="64" loading="lazy" class="h-16 w-16 shrink-0 rounded-md object-cover" data-poll-option-image>`;
+  return `<img src="${escapeHtml(src)}" alt="" width="64" height="64" loading="lazy" class="h-16 w-16 shrink-0 rounded-md object-contain" data-poll-option-image>`;
 }
 
 function choiceOption(
