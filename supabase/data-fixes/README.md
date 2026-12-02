@@ -43,3 +43,4 @@ These four fixes predate the naming rule and keep their old names. They are exem
 | `0107_link_atc18_ctmp_round_to_round_5.sql`             | before 2026-10-19 | by hand                     |
 | `20261019_link_atc18_road_america_round_to_round_6.sql` | 2026-10-19        | owner                       |
 | `20261123_set_layout_categories.sql`                    | 2026-11-27        | Claude, with the owner's OK |
+| `20261202_atc10_atc11_old_points_rulesets.sql`          | 2026-12-02        | Claude, owner OK |
