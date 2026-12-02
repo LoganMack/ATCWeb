@@ -1,6 +1,8 @@
 // "Detect corners from image" for the layout map editor: finds the corner-number glyph groups beside the
-// track line and reads them with OCR (tesseract.js, loaded from a CDN only when the admin presses the
-// button). Everything below `findNumberClusters` is pure; only `readClusters` touches the DOM/OCR.
+// track line and reads them with OCR (tesseract.js, loaded only when the admin presses the button).
+// The library and its worker are bundled and served from the site itself because the site's security
+// policy only allows same-origin scripts. Everything below `findNumberClusters` is pure; only
+// `readClusters` touches the DOM/OCR.
 
 export interface Cluster {
   /** Pixel bounding box in the square detection canvas. */
@@ -23,7 +25,14 @@ export interface DetectedCorner {
 /** Side of the square canvas the map is drawn on for detection. */
 export const DETECT_SIDE = 1000;
 const LABEL_RE = /^\d{1,2}[a-d]?$/;
-const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js';
+
+/** The OCR reader could not be loaded or started (as opposed to failing on an image). */
+export class OcrLoadError extends Error {
+  constructor(cause: unknown) {
+    super('The number reader could not load.', { cause });
+    this.name = 'OcrLoadError';
+  }
+}
 
 /** Binary mask (1 = white-ish foreground) from RGBA pixels drawn on black; flips itself if the image turned out dark-on-light. */
 export function foregroundMask(rgba: Uint8ClampedArray, width: number, height: number): Uint8Array {
@@ -193,9 +202,35 @@ function cropForOcr(mask: Uint8Array, width: number, c: Cluster): HTMLCanvasElem
   return big;
 }
 
-interface OcrWorker {
-  recognize: (img: HTMLCanvasElement) => Promise<{ data: { text: string } }>;
-  terminate: () => Promise<unknown>;
+type OcrWorker = Awaited<ReturnType<typeof import('tesseract.js/dist/tesseract.esm.min.js').createWorker>>;
+
+/** Loads the bundled reader and starts a worker set up for corner numbers; any failure is an OcrLoadError. */
+async function loadOcr(): Promise<OcrWorker> {
+  try {
+    const [imported, workerUrl] = await Promise.all([
+      import('tesseract.js/dist/tesseract.esm.min.js'),
+      import('tesseract.js/dist/worker.min.js?url'),
+    ]);
+    // The ESM build only has a default export (the whole library); fall back to named in case that changes.
+    const lib = imported.default;
+    const mod = lib?.createWorker ? lib : imported;
+    // A blob: worker would need `blob:` in script-src; the same-origin file is already allowed by 'self'.
+    const worker = await mod.createWorker(
+      'eng',
+      1,
+      { workerPath: workerUrl.default, workerBlobURL: false, logger: () => undefined },
+      { load_system_dawg: '0', load_freq_dawg: '0' },
+    );
+    try {
+      await worker.setParameters({ tessedit_char_whitelist: '0123456789abcd', tessedit_pageseg_mode: '7' });
+    } catch (err) {
+      await worker.terminate().catch(() => undefined);
+      throw err;
+    }
+    return worker;
+  } catch (err) {
+    throw new OcrLoadError(err);
+  }
 }
 
 /** Reads every group with OCR. Returns the groups that are numbers ("7", "11a"), plus doubtful ones flagged `uncertain`. */
@@ -206,27 +241,8 @@ export async function readClusters(
   clusters: Cluster[],
   onProgress?: (done: number, total: number) => void,
 ): Promise<DetectedCorner[]> {
-  type TesseractApi = {
-    createWorker: (
-      lang: string,
-      oem: number,
-      opts: Record<string, unknown>,
-      config: Record<string, unknown>,
-    ) => Promise<OcrWorker & { setParameters: (p: Record<string, string>) => Promise<unknown> }>;
-  };
-  // The ESM build only has a default export (the whole library); fall back to named in case that changes.
-  const imported = (await import(/* @vite-ignore */ TESSERACT_URL)) as TesseractApi & {
-    default?: TesseractApi;
-  };
-  const mod: TesseractApi = imported.default?.createWorker ? imported.default : imported;
-  const worker = await mod.createWorker(
-    'eng',
-    1,
-    { logger: () => undefined },
-    { load_system_dawg: '0', load_freq_dawg: '0' },
-  );
+  const worker = await loadOcr();
   try {
-    await worker.setParameters({ tessedit_char_whitelist: '0123456789abcd', tessedit_pageseg_mode: '7' });
     const out: DetectedCorner[] = [];
     for (let i = 0; i < clusters.length; i++) {
       const c = clusters[i];

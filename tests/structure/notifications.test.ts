@@ -117,7 +117,8 @@ describe('email notifications: the Worker entry (BR10.16, NFR8.3)', () => {
     const fromSource = Object.fromEntries(
       Object.entries({ ...SRC, ...TESTS }).filter(([p]) => p !== '/src/worker/entry.ts'),
     );
-    expect(filesImporting(fromSource, /(^|\/)dist\//)).toEqual([]);
+    // The site's own build output only; a package's dist/ folder (tesseract.js) is an ordinary dependency.
+    expect(filesImporting(fromSource, /^(?:\.{1,2}\/)*\/?dist\//)).toEqual([]);
     const library = Object.fromEntries(
       Object.entries(SRC).filter(([p]) => p.startsWith('/src/lib/notifications/')),
     );
