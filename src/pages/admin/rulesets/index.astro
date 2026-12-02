@@ -110,15 +110,15 @@ const {
 } = rulesTemplate;
 const advancedTemplateJson = JSON.stringify(advancedTemplate, null, 2);
 
-/** Every bonus's config shape, keyed exactly as it appears in rules.bonuses. `perOptions` is null for a bonus whose scope isn't admin-configurable (sublime_finesse/class_pole/naked_aggression keep their existing hardcoded per/source), and an array of race/round options for the two new top_x bonuses that Logan asked to support both scopes. */
+/** Every bonus's config shape, keyed exactly as it appears in rules.bonuses. `hasPer` shows a Race/Round select (a once-per-round award is paid on the driver's first race of the round); `hasScope` shows the pole's class/whole-field select. */
 const BONUS_DEFS = [
-  { key: 'sublime_finesse', label: 'Sublime Finesse', hasTopX: false, hasPer: false, hasPoints: false, help: '3-or-fewer-incidents bonus, awarded per race.' },
-  { key: 'class_pole', label: 'Class Pole', hasTopX: false, hasPer: false, hasPoints: false, help: "Fastest qualifier in each class, awarded once per round." },
-  { key: 'naked_aggression', label: 'Naked Aggression', hasTopX: false, hasPer: false, hasPoints: false, help: 'Most net positions gained, awarded per race.' },
-  { key: 'lap_led', label: 'Lap Led', hasTopX: false, hasPer: false, hasPoints: false, help: 'Awarded to any driver who led at least one lap that race.' },
-  { key: 'fewest_incidents', label: 'Fewest Incidents', hasTopX: true, hasPer: true, hasPoints: false, help: 'Fewest incidents among drivers finishing in the top X.' },
-  { key: 'fastest_lap', label: 'Fastest Lap', hasTopX: true, hasPer: true, hasPoints: false, help: 'Fastest single lap among drivers finishing in the top X.' },
-  { key: 'sprint_sweep', label: 'Sprint Sweep', hasTopX: false, hasPer: false, hasPoints: true, help: 'Awarded once when a driver wins every race of a multi-race sprint round.' },
+  { key: 'sublime_finesse', label: 'Sublime Finesse', hasTopX: false, hasPer: true, hasScope: false, hasPoints: false, help: 'Max incidents or fewer, in a race or across the whole round (classified in every race).' },
+  { key: 'class_pole', label: 'Pole', hasTopX: false, hasPer: false, hasScope: true, hasPoints: false, help: 'Fastest qualifier in each class, or of the whole field, awarded once per round.' },
+  { key: 'naked_aggression', label: 'Naked Aggression', hasTopX: false, hasPer: true, hasScope: false, hasPoints: false, help: 'Most net positions gained, in a race or summed over the round.' },
+  { key: 'lap_led', label: 'Lap Led', hasTopX: false, hasPer: true, hasScope: false, hasPoints: false, help: 'Led at least one lap, in a race or in any race of the round.' },
+  { key: 'fewest_incidents', label: 'Fewest Incidents', hasTopX: true, hasPer: true, hasScope: false, hasPoints: false, help: 'Fewest incidents among drivers finishing in the top X.' },
+  { key: 'fastest_lap', label: 'Fastest Lap', hasTopX: true, hasPer: true, hasScope: false, hasPoints: false, help: 'Fastest single lap among drivers finishing in the top X.' },
+  { key: 'sprint_sweep', label: 'Sprint Sweep', hasTopX: false, hasPer: false, hasScope: false, hasPoints: true, help: 'Awarded once when a driver wins every race of a multi-race sprint round.' },
 ] as const;
 
 /** A parsed `rules` value's fields split the same way as advancedTemplate above — used to prefill the Edit dialog for an existing ruleset. Guards against a corrupted (non-object) `rules` value, e.g. the jsonb-string-scalar bug documented on ScoringRuleset.rules — editing and re-saving through this form always writes back a proper object. */
@@ -290,10 +290,11 @@ if (Astro.request.method === 'POST') {
         if (roundIncidentLimitEndurance !== undefined) roundIncidentLimit.endurance = roundIncidentLimitEndurance;
 
         // Every bonus needs an explicit enabled flag (0067), or it scores zero.
+        const perOf = (field: string) => (String(form.get(field) ?? 'race') === 'round' ? 'round' : 'race');
         const bonuses: Record<string, unknown> = {
           sublime_finesse: {
             enabled: form.get('bonus_sublime_finesse_enabled') === 'on',
-            per: 'race',
+            per: perOf('bonus_sublime_finesse_per'),
             requires_classified: true,
             max_incidents: parseIntOrZero(form.get('bonus_sublime_finesse_max_incidents'), 'Sublime Finesse — Max incidents'),
             sprint: parseIntOrZero(form.get('bonus_sublime_finesse_sprint'), 'Sublime Finesse — Sprint'),
@@ -302,31 +303,33 @@ if (Astro.request.method === 'POST') {
           class_pole: {
             enabled: form.get('bonus_class_pole_enabled') === 'on',
             per: 'round',
+            scope: String(form.get('bonus_class_pole_scope') ?? 'class') === 'overall' ? 'overall' : 'class',
             source: 'qualifying',
             sprint: parseIntOrZero(form.get('bonus_class_pole_sprint'), 'Class Pole — Sprint'),
             endurance: parseIntOrZero(form.get('bonus_class_pole_endurance'), 'Class Pole — Endurance'),
           },
           naked_aggression: {
             enabled: form.get('bonus_naked_aggression_enabled') === 'on',
-            per: 'race',
+            per: perOf('bonus_naked_aggression_per'),
             sprint: parseIntOrZero(form.get('bonus_naked_aggression_sprint'), 'Naked Aggression — Sprint'),
             endurance: parseIntOrZero(form.get('bonus_naked_aggression_endurance'), 'Naked Aggression — Endurance'),
           },
           lap_led: {
             enabled: form.get('bonus_lap_led_enabled') === 'on',
+            per: perOf('bonus_lap_led_per'),
             sprint: parseIntOrZero(form.get('bonus_lap_led_sprint'), 'Lap Led — Sprint'),
             endurance: parseIntOrZero(form.get('bonus_lap_led_endurance'), 'Lap Led — Endurance'),
           },
           fewest_incidents: {
             enabled: form.get('bonus_fewest_incidents_enabled') === 'on',
-            per: String(form.get('bonus_fewest_incidents_per') ?? 'race') === 'round' ? 'round' : 'race',
+            per: perOf('bonus_fewest_incidents_per'),
             top_x: parseIntOrZero(form.get('bonus_fewest_incidents_top_x'), 'Fewest Incidents — Top X'),
             sprint: parseIntOrZero(form.get('bonus_fewest_incidents_sprint'), 'Fewest Incidents — Sprint'),
             endurance: parseIntOrZero(form.get('bonus_fewest_incidents_endurance'), 'Fewest Incidents — Endurance'),
           },
           fastest_lap: {
             enabled: form.get('bonus_fastest_lap_enabled') === 'on',
-            per: String(form.get('bonus_fastest_lap_per') ?? 'race') === 'round' ? 'round' : 'race',
+            per: perOf('bonus_fastest_lap_per'),
             top_x: parseIntOrZero(form.get('bonus_fastest_lap_top_x'), 'Fastest Lap — Top X'),
             sprint: parseIntOrZero(form.get('bonus_fastest_lap_sprint'), 'Fastest Lap — Sprint'),
             endurance: parseIntOrZero(form.get('bonus_fastest_lap_endurance'), 'Fastest Lap — Endurance'),
@@ -416,15 +419,19 @@ const rulesetDialogData = rulesets.map((r) => {
     bonus_sublime_finesse_sprint: b('sublime_finesse').sprint ?? 2,
     bonus_sublime_finesse_endurance: b('sublime_finesse').endurance ?? 4,
     bonus_sublime_finesse_max_incidents: b('sublime_finesse').max_incidents ?? 3,
+    bonus_sublime_finesse_per: b('sublime_finesse').per === 'round' ? 'round' : 'race',
+    bonus_class_pole_scope: b('class_pole').scope === 'overall' ? 'overall' : 'class',
     bonus_class_pole_enabled: !!b('class_pole').enabled,
     bonus_class_pole_sprint: b('class_pole').sprint ?? 4,
     bonus_class_pole_endurance: b('class_pole').endurance ?? 4,
     bonus_naked_aggression_enabled: !!b('naked_aggression').enabled,
     bonus_naked_aggression_sprint: b('naked_aggression').sprint ?? 2,
     bonus_naked_aggression_endurance: b('naked_aggression').endurance ?? 4,
+    bonus_naked_aggression_per: b('naked_aggression').per === 'round' ? 'round' : 'race',
     bonus_lap_led_enabled: !!b('lap_led').enabled,
     bonus_lap_led_sprint: b('lap_led').sprint ?? 1,
     bonus_lap_led_endurance: b('lap_led').endurance ?? 2,
+    bonus_lap_led_per: b('lap_led').per === 'round' ? 'round' : 'race',
     bonus_fewest_incidents_enabled: !!b('fewest_incidents').enabled,
     bonus_fewest_incidents_per: b('fewest_incidents').per === 'round' ? 'round' : 'race',
     bonus_fewest_incidents_top_x: b('fewest_incidents').top_x ?? 10,
@@ -464,15 +471,19 @@ const newRulesetTemplateData = {
   bonus_sublime_finesse_sprint: 2,
   bonus_sublime_finesse_endurance: 4,
   bonus_sublime_finesse_max_incidents: 3,
+  bonus_sublime_finesse_per: 'race',
   bonus_class_pole_enabled: false,
+  bonus_class_pole_scope: 'class',
   bonus_class_pole_sprint: 4,
   bonus_class_pole_endurance: 4,
   bonus_naked_aggression_enabled: false,
   bonus_naked_aggression_sprint: 2,
   bonus_naked_aggression_endurance: 4,
+  bonus_naked_aggression_per: 'race',
   bonus_lap_led_enabled: false,
   bonus_lap_led_sprint: 1,
   bonus_lap_led_endurance: 2,
+  bonus_lap_led_per: 'race',
   bonus_fewest_incidents_enabled: false,
   bonus_fewest_incidents_per: 'race',
   bonus_fewest_incidents_top_x: 10,
@@ -731,6 +742,15 @@ const newRulesetTemplateData = {
                     </select>
                   </label>
                 )}
+                {def.hasScope && (
+                  <label class="flex flex-col gap-1 text-[11px] text-white/50">
+                    Pole for
+                    <select name={`bonus_${def.key}_scope`} class="rounded-md border border-white/15 bg-white/5 px-2 py-1.5 text-sm text-white outline-none focus:border-brand-primary">
+                      <option value="class" class="bg-brand-ink text-white">Each class</option>
+                      <option value="overall" class="bg-brand-ink text-white">Whole field</option>
+                    </select>
+                  </label>
+                )}
                 {def.hasTopX && (
                   <label class="flex flex-col gap-1 text-[11px] text-white/50">
                     Top X finishers
@@ -830,10 +850,10 @@ const newRulesetTemplateData = {
     // list of 20+ field names.
     const BONUS_KEYS = ['sublime_finesse', 'class_pole', 'naked_aggression', 'lap_led', 'fewest_incidents', 'fastest_lap', 'sprint_sweep'];
     const BONUS_SUBFIELDS: Record<string, string[]> = {
-      sublime_finesse: ['sprint', 'endurance', 'max_incidents'],
-      class_pole: ['sprint', 'endurance'],
-      naked_aggression: ['sprint', 'endurance'],
-      lap_led: ['sprint', 'endurance'],
+      sublime_finesse: ['per', 'sprint', 'endurance', 'max_incidents'],
+      class_pole: ['scope', 'sprint', 'endurance'],
+      naked_aggression: ['per', 'sprint', 'endurance'],
+      lap_led: ['per', 'sprint', 'endurance'],
       fewest_incidents: ['per', 'top_x', 'sprint', 'endurance'],
       fastest_lap: ['per', 'top_x', 'sprint', 'endurance'],
       sprint_sweep: ['points'],

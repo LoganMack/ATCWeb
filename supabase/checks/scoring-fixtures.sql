@@ -2,7 +2,8 @@
 -- race_score_results_public (unit scoring-ownership, BR1.3, BR2.1-BR2.6, BR3.1-BR3.7, BR4.1, BR4.2),
 -- the contract step's rewritten functions (C39-C43: submit_kudos, sync_results_with_roster,
 -- recalculate_season_scores; BR3.4, BR6.4), and the retired TypeScript engine's penalty fixtures
--- (C44-C51, from tests/fixtures/penalties/), each with the value the database now gives.
+-- (C44-C51, from tests/fixtures/penalties/), each with the value the database now gives, and the
+-- round-scoped bonuses and overall pole of 20261202120000 (C52).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/scoring-fixtures.sql
@@ -1573,6 +1574,81 @@ begin
   perform scoring_fixture.expect('C51 b and c', scoring_fixture.by_code(2603, 'r.final_class_position || ''/'' || r.final_class_total'),
     'A1=1/100 G1=2/92 G2=1/99');
   raise notice 'ok C51 season class adjustments';
+end $$;
+rollback to savepoint fixture;
+
+-- C52 Round-scoped bonuses and an overall pole (20261202120000) ------------------------------
+-- A two-race sprint round, two classes. Qualifying order A, G, B, H; nobody DSQ'd.
+--   race 1: A 1st (start 1, 2 inc, led 15)  G 2nd (start 4, 0 inc)        B 3rd (start 2, 1 inc)  H 4th (start 3, 3 inc)
+--   race 2: G 1st (start 2, 0 inc, led 20)  A 2nd (start 1, 2 inc)        B 3rd (start 3, 1 inc)  H 4th, 5 laps (unclassified)
+-- Net gains: A 0/-1, G 2/1, B -1/0, H -1/-. Round incidents: A 4, G 0, B 2, H 3 (unclassified in race 2).
+insert into public.scoring_rulesets (id, name, rules) values
+  ('aaaaaaaa-0000-0000-0000-000000000052', 'Fixture round bonuses', '{
+    "base_points": {"sprint": [10, 8, 6, 4], "sprint_race2": [10, 8, 6, 4]},
+    "classified_minimum": {"sprint": 1, "endurance": 1},
+    "bonuses": {
+      "class_pole": {"enabled": true, "scope": "overall", "sprint": 1, "endurance": 1},
+      "sublime_finesse": {"enabled": true, "per": "round", "max_incidents": 3, "sprint": 1, "endurance": 1},
+      "lap_led": {"enabled": true, "per": "round", "sprint": 1, "endurance": 1},
+      "naked_aggression": {"enabled": true, "per": "round", "sprint": 1, "endurance": 1}
+    }
+  }');
+insert into public.seasons (id, number, name, scoring_ruleset_id, gamma_enabled, delta_enabled) values
+  ('bbbbbbbb-0000-0000-0000-000000000052', 9052, 'Fixture Season 52', 'aaaaaaaa-0000-0000-0000-000000000052', true, true);
+insert into scoring_fixture.entrant (subsession_id, race_number, code, class_id, finish_position, laps, interval_tt, avg_lap_tt, pole) values
+  (2701, 1, 'A', 1, 1, 20, 0, 1000000, true), (2701, 1, 'G', 2, 2, 20, 20000, 1001000, true),
+  (2701, 1, 'B', 1, 3, 20, 40000, 1002000, true), (2701, 1, 'H', 2, 4, 20, 60000, 1003000, true),
+  (2701, 2, 'G', 2, 1, 20, 0, 1000000, false), (2701, 2, 'A', 1, 2, 20, 20000, 1001000, false),
+  (2701, 2, 'B', 1, 3, 20, 40000, 1002000, false), (2701, 2, 'H', 2, 4, 5, -1, 1003000, false);
+select scoring_fixture.load('bbbbbbbb-0000-0000-0000-000000000052', 'sprint');
+update public.curated_race_results rr
+   set starting_position = v.start, incidents = v.inc, laps_led = v.led
+  from (values
+    (1, 'A', 1, 2, 15), (1, 'G', 4, 0, 0), (1, 'B', 2, 1, 0), (1, 'H', 3, 3, 0),
+    (2, 'G', 2, 0, 20), (2, 'A', 1, 2, 0), (2, 'B', 3, 1, 0), (2, 'H', 4, 0, 0)
+  ) v(race, code, start, inc, led)
+  join scoring_fixture.driver_code m on m.code = v.code
+ where rr.subsession_id = 2701 and rr.race_number = v.race and rr.cust_id = m.cust_id;
+do $$
+begin
+  perform public.score_round(2701);
+  perform scoring_fixture.expect('C52 overall pole: A only, not the Gamma pole-sitter G',
+    scoring_fixture.by_code(2701, 'r.final_pole_bonus'), 'A=1 B=0 G=0 H=0');
+  -- B (2) and G (0) are within 3 over the round; A has 4; H has 3 but was unclassified in race 2.
+  perform scoring_fixture.expect('C52 round finesse paid on race 1',
+    scoring_fixture.by_code(2701, 'r.final_finesse_bonus'), 'A=0 B=1 G=1 H=0');
+  perform scoring_fixture.expect('C52 round finesse not paid again on race 2',
+    scoring_fixture.by_code(2701, 'r.final_finesse_bonus', 2), 'A=0 B=0 G=0 H=0');
+  -- G led only in race 2, and is paid once, on its first race.
+  perform scoring_fixture.expect('C52 round lap led, race 1',
+    scoring_fixture.by_code(2701, 'r.final_lap_led_bonus'), 'A=1 B=0 G=1 H=0');
+  perform scoring_fixture.expect('C52 round lap led, race 2',
+    scoring_fixture.by_code(2701, 'r.final_lap_led_bonus', 2), 'A=0 B=0 G=0 H=0');
+  perform scoring_fixture.expect('C52 round aggression: G gained 3 over the round',
+    scoring_fixture.by_code(2701, 'r.final_aggression_bonus') || ' / ' || scoring_fixture.by_code(2701, 'r.final_aggression_bonus', 2),
+    'A=0 B=0 G=1 H=0 / A=0 B=0 G=0 H=0');
+  perform scoring_fixture.expect('C52 bonuses are in the totals (race 1)',
+    scoring_fixture.by_code(2701, 'r.final_overall_total'), 'A=12 B=7 G=11 H=4');
+
+  -- The defaults: pole per class, the other three per race.
+  update public.scoring_rulesets
+     set rules = rules
+       #- '{bonuses,class_pole,scope}' #- '{bonuses,sublime_finesse,per}'
+       #- '{bonuses,lap_led,per}' #- '{bonuses,naked_aggression,per}'
+   where id = 'aaaaaaaa-0000-0000-0000-000000000052';
+  perform public.score_round(2701);
+  perform scoring_fixture.expect('C52 default: class pole',
+    scoring_fixture.by_code(2701, 'r.final_pole_bonus'), 'A=1 B=0 G=1 H=0');
+  perform scoring_fixture.expect('C52 default: finesse per race',
+    scoring_fixture.by_code(2701, 'r.final_finesse_bonus') || ' / ' || scoring_fixture.by_code(2701, 'r.final_finesse_bonus', 2),
+    'A=1 B=1 G=1 H=1 / A=1 B=1 G=1 H=0');
+  perform scoring_fixture.expect('C52 default: lap led per race',
+    scoring_fixture.by_code(2701, 'r.final_lap_led_bonus') || ' / ' || scoring_fixture.by_code(2701, 'r.final_lap_led_bonus', 2),
+    'A=1 B=0 G=0 H=0 / A=0 B=0 G=1 H=0');
+  perform scoring_fixture.expect('C52 default: aggression per race',
+    scoring_fixture.by_code(2701, 'r.final_aggression_bonus') || ' / ' || scoring_fixture.by_code(2701, 'r.final_aggression_bonus', 2),
+    'A=0 B=0 G=1 H=0 / A=0 B=0 G=1 H=0');
+  raise notice 'ok C52 round-scoped bonuses and an overall pole';
 end $$;
 rollback to savepoint fixture;
 
