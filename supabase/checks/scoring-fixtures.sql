@@ -430,6 +430,7 @@ rollback to savepoint fixture;
 
 -- C09 Mixed touched and untouched laps-down group pins the placement; the TypeScript order ----
 -- (reorder-tie-break off) leaves the penalised row where it was. Round 1002, leader 100.0000 s.
+-- Since 20261203120000 a penalised row never passes an unpenalised row that finished ahead of it.
 insert into public.curated_rounds (subsession_id, start_time, track_name, season_id, format) values
   (1002, '2026-01-08 18:00+00', 'Fixture Park', 'bbbbbbbb-0000-0000-0000-000000000001', 'endurance');
 insert into public.curated_race_results
@@ -445,10 +446,12 @@ values (1002, 1, 'dddddddd-0000-0000-0000-000000000004', 20);
 do $$
 begin
   -- Estimated gaps: A 300500, B 100700 (untouched, raw order kept), T 800 + 200000 = 200800.
+  -- T's estimate beats A's, but A finished ahead of T on the road, so T stays 4th (before
+  -- 20261203120000 it was placed 2nd).
   perform scoring_fixture.expect('C09 deterministic placement', scoring_fixture.col(1002, 'r.final_position'),
-    '101=1 102=3 103=4 104=2');
+    '101=1 102=2 103=3 104=4');
   perform scoring_fixture.expect('C09 finish points follow it', scoring_fixture.col(1002, 'r.final_finish_points'),
-    '101=100 102=60 103=40 104=80');
+    '101=100 102=80 103=60 104=40');
   perform scoring_fixture.expect('C09 reorder-tie-break off (V8 order)',
     scoring_fixture.preview_col(1002, '{"reorder-tie-break": false}', 'r.final_position'),
     '101=1 102=2 103=3 104=4');
@@ -1573,6 +1576,40 @@ begin
   perform scoring_fixture.expect('C51 b and c', scoring_fixture.by_code(2603, 'r.final_class_position || ''/'' || r.final_class_total'),
     'A1=1/100 G1=2/92 G2=1/99');
   raise notice 'ok C51 season class adjustments';
+end $$;
+rollback to savepoint fixture;
+
+-- C52 A time penalty never moves a lapped car forward (20261203120000) -------------------------
+-- Leader A: 20 laps of 100.0000 s. B to F finished a lap down, in that order on the road. Their
+-- gaps are estimates (laps x average lap): B -81.0 s, C -79.1 s, D -69.6 s, E -90.5 s, F -62.0 s,
+-- so E, who crossed the line 5th, has the best estimate of all of them (as in ATC6 Round 1).
+insert into scoring_fixture.entrant (subsession_id, race_number, code, class_id, finish_position, laps, interval_tt, avg_lap_tt)
+select s.sid, 1, e.code, 2, e.pos, e.laps, e.interval_tt, e.avg_lap_tt
+from (values (2701), (2702)) s(sid)
+cross join (values
+  ('A', 1, 20, 0::bigint, 1000000::bigint),
+  ('B', 2, 19, -1, 1010000),
+  ('C', 3, 19, -1, 1011000),
+  ('D', 4, 19, -1, 1016000),
+  ('E', 5, 19, -1, 1005000),
+  ('F', 6, 19, -1, 1020000)
+) e(code, pos, laps, interval_tt, avg_lap_tt);
+insert into scoring_fixture.penalty (subsession_id, race_number, session_type, code, time_s) values
+  (2701, 1, 'race', 'E', 20),   -- a: -70.5 s beats D's estimate, but D finished ahead
+  (2702, 1, 'race', 'E', 60);   -- b: -30.5 s, behind F as well
+select scoring_fixture.load('bbbbbbbb-0000-0000-0000-000000000004', 'sprint');
+do $$
+begin
+  -- a: before 20261203120000 E took D's slot and finished 4th. Now E keeps 5th, ahead of F
+  -- (-62.0 s), the only unpenalised car behind it.
+  perform scoring_fixture.expect('C52 a position', scoring_fixture.by_code(2701, 'r.final_position'),
+    'A=1 B=2 C=3 D=4 E=5 F=6');
+  perform scoring_fixture.expect('C52 a finish points kept', scoring_fixture.by_code(2701, '(r.final_finish_points = r.raw_finish_points)::text'),
+    'A=true B=true C=true D=true E=true F=true');
+  -- b: with 60 s E's estimate is behind F's, so E drops to 6th.
+  perform scoring_fixture.expect('C52 b position', scoring_fixture.by_code(2702, 'r.final_position'),
+    'A=1 B=2 C=3 D=4 E=6 F=5');
+  raise notice 'ok C52 a time penalty never moves a lapped car forward';
 end $$;
 rollback to savepoint fixture;
 
