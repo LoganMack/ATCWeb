@@ -3,7 +3,7 @@
 -- the contract step's rewritten functions (C39-C43: submit_kudos, sync_results_with_roster,
 -- recalculate_season_scores; BR3.4, BR6.4), and the retired TypeScript engine's penalty fixtures
 -- (C44-C51, from tests/fixtures/penalties/), each with the value the database now gives, and the
--- round-scoped bonuses and overall pole of 20261202120000 (C52).
+-- round-scoped bonuses and overall pole of 20261203130000 (C52).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/scoring-fixtures.sql
@@ -1580,7 +1580,7 @@ begin
 end $$;
 rollback to savepoint fixture;
 
--- C52 Round-scoped bonuses and an overall pole (20261202120000) ------------------------------
+-- C52 Round-scoped bonuses and an overall pole (20261203130000) ------------------------------
 -- A two-race sprint round, two classes. Qualifying order A, G, B, H; nobody DSQ'd.
 --   race 1: A 1st (start 1, 2 inc, led 15)  G 2nd (start 4, 0 inc)        B 3rd (start 2, 1 inc)  H 4th (start 3, 3 inc)
 --   race 2: G 1st (start 2, 0 inc, led 20)  A 2nd (start 1, 2 inc)        B 3rd (start 3, 1 inc)  H 4th, 5 laps (unclassified)

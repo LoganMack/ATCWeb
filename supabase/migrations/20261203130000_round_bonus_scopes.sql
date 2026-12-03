@@ -1,34 +1,25 @@
--- Down script for 20261202120000_round_bonus_scopes.sql.
+-- Round-scoped bonuses and an overall pole (ATC9-ATC11 bonus rules).
 --
--- Restores private.scoring_compute() exactly as 20261022120000_scoring_preview_switch_fixes.sql
--- created it: class_pole.scope, and per = 'round' on sublime_finesse, lap_led and
--- naked_aggression, are ignored again (pole per class, the others per race). Stored scores are not
--- changed by this script; a season whose ruleset uses those keys keeps its scores until re-scored.
+-- What: replaces private.scoring_compute() with four new ruleset settings, each off by default:
+--   * bonuses.class_pole.scope = 'overall': one pole for the fastest qualifier of the whole field
+--     instead of one per class ('class', the default and today's behaviour).
+--   * bonuses.sublime_finesse.per = 'round': one award for a driver whose incidents across the
+--     whole round are within max_incidents, and who was classified (at least 50% of the leader's
+--     laps) and not disqualified in every race of the round they ran.
+--   * bonuses.lap_led.per = 'round': one award for leading at least one lap in any race of the round.
+--   * bonuses.naked_aggression.per = 'round': one award for the most net positions gained summed
+--     over the round's races (ties share it; a best of 0 or less pays nobody).
+-- A round award is paid on the driver's first scored race of the round. 'race' (the default) keeps
+-- today's per-race behaviour, so no ruleset scores differently until it sets one of these keys.
+--
+-- Why: ATC9's rulebook awarded Sublime Finesse, One Lap Led and Naked Aggression once per round,
+-- and ATC9-ATC11 gave pole to the overall pole-sitter while those seasons ran two classes. Old
+-- seasons are re-scored only when a data fix sets these keys on their rulesets.
+--
+-- Undo: supabase/down/20261203130000_round_bonus_scopes.down.sql restores scoring_compute as
+-- 20261203120000_penalty_never_moves_forward.sql left it. Undo the data fix that sets the new
+-- keys first, or the seasons using them keep their current stored scores until re-scored.
 
--- The calculation shared by score_round and score_round_preview (W1 steps 5-9). Returns the rows
--- for a scorable round; the callers check private.scoring_unscorable_reason first.
---
--- Switches (BR6.2); a missing key means true. false restores today's behaviour for that cause:
---   deduction-sign          false: a non-DSQ row's deduction has no effect (today the database
---                           adds it and the page subtracts it again).
---   bonus-after-reorder     false: aggression, fewest incidents, fastest lap and sprint sweep in
---                           the final set are priced from the raw positions.
---   cross-class-ripple      false: a row whose class position did not move keeps its raw finish
---                           points, even when other drivers' penalties moved it overall (today's
---                           Per Class view and class standings).
---   per-class-pricing       false: a row whose class position moved is priced from its class
---                           position (today's Per Class view).
---   overall-formula         false: overall total = finish + finesse + pole - deduction, plus the
---                           aggression bonus on a row with a penalty of its own or whose overall
---                           position moved (today's overall standings).
---   short-points-table      false: inside position 40 but past a short table scores 0.
---   non-race-penalty        false: qualifying and practice penalties are ignored.
---   dsq-flat-penalty        false: a DSQ'd driver's points penalty is dropped.
---   class-position-ranking  false: class position counts classified rows only, DSQ included.
---   reorder-tie-break       false: the TypeScript comparator's order (scoring_ts_order), with
---                           class positions from a class-only reorder, as the site does.
---   unclassified-position   false: an unclassified row keeps its raw position and raw class
---                           position in the final set (today's results page).
 create or replace function private.scoring_compute(p_subsession_id bigint, p_switches jsonb)
   returns setof public.race_score_results
   language plpgsql
@@ -64,6 +55,10 @@ declare
   b_fastest_top_x integer;
   b_fastest_per text;
   b_sweep boolean;
+  b_pole_overall boolean;
+  b_finesse_per text;
+  b_aggression_per text;
+  b_lap_led_per text;
 begin
   select * into v_round from public.curated_rounds where subsession_id = p_subsession_id;
   if not found then
@@ -96,6 +91,10 @@ begin
   b_fastest_top_x := coalesce((v_rules -> 'bonuses' -> 'fastest_lap' ->> 'top_x')::integer, 0);
   b_fastest_per := coalesce(v_rules -> 'bonuses' -> 'fastest_lap' ->> 'per', 'race');
   b_sweep := coalesce((v_rules -> 'bonuses' -> 'sprint_sweep' ->> 'enabled')::boolean, false);
+  b_pole_overall := coalesce(v_rules -> 'bonuses' -> 'class_pole' ->> 'scope', 'class') = 'overall';
+  b_finesse_per := coalesce(v_rules -> 'bonuses' -> 'sublime_finesse' ->> 'per', 'race');
+  b_aggression_per := coalesce(v_rules -> 'bonuses' -> 'naked_aggression' ->> 'per', 'race');
+  b_lap_led_per := coalesce(v_rules -> 'bonuses' -> 'lap_led' ->> 'per', 'race');
 
   select dc.id into v_fallback_class_id
   from public.driver_classes dc
@@ -238,7 +237,9 @@ begin
     group by rk.race_number
   ),
   -- Deterministic placement (BR2.3): untouched rows numbered within their laps-down group in raw
-  -- order; a touched row takes the slot of the first untouched row it beats.
+  -- order; a touched row takes the slot of the first untouched row behind it on the road that it
+  -- beats. A time penalty only adds time, so it never moves a driver ahead of an unpenalised
+  -- driver who finished ahead of them (a lapped car's gap is only an estimate).
   untouched as (
     select rk.race_number, rk.cust_id, rk.ld, rk.gap, rk.pos,
       row_number() over (partition by rk.race_number, rk.ld order by rk.pos, rk.cust_id) as u_rank
@@ -250,7 +251,8 @@ begin
         when rk.touched then coalesce((
           select min(u.u_rank) from untouched u
           where u.race_number = rk.race_number and u.ld = rk.ld
-            and case when rk.gap is null or u.gap is null then u.pos > rk.pos else u.gap > rk.gap end
+            and u.pos > rk.pos
+            and (rk.gap is null or u.gap is null or u.gap > rk.gap)
         ), 2147483647)
         else (select u.u_rank from untouched u where u.race_number = rk.race_number and u.cust_id = rk.cust_id)
       end as slot
@@ -403,7 +405,8 @@ begin
   pole as (
     select q.cust_id
     from (
-      select qe.cust_id, row_number() over (partition by qe.class_id order by qe.qual_position) as rn
+      select qe.cust_id, row_number() over (
+        partition by case when b_pole_overall then 0 else qe.class_id end order by qe.qual_position) as rn
       from qual_entrant qe
     ) q
     where q.rn = 1
@@ -475,6 +478,39 @@ begin
       and (select count(distinct en.race_number) from entrant en) > 1
       and count(*) = (select count(distinct en.race_number) from entrant en)
   ),
+  -- per = 'round' for Sublime Finesse, Naked Aggression and lap led: one award per round, paid on
+  -- the driver's first scored race of the round.
+  round_first as (
+    select el.set_name, el.cust_id, min(el.race_number) as race_number
+    from eligible el
+    group by el.set_name, el.cust_id
+  ),
+  -- Incidents over the whole round, classified and not DSQ'd in every race the driver ran.
+  finesse_round as (
+    select s.set_name, s.cust_id
+    from sets s
+    group by s.set_name, s.cust_id
+    having bool_and(s.classified and not s.is_dsq)
+      and sum(coalesce(s.incidents, 0))
+          <= coalesce((v_rules -> 'bonuses' -> 'sublime_finesse' ->> 'max_incidents')::integer, 0)
+  ),
+  lap_led_round as (
+    select el.set_name, el.cust_id
+    from eligible el
+    group by el.set_name, el.cust_id
+    having sum(coalesce(el.laps_led, 0)) > 0
+  ),
+  -- Net positions gained summed over the round's races; ties share it, and nobody wins on 0.
+  aggression_round as (
+    select g.set_name, g.cust_id
+    from (
+      select ng.set_name, ng.cust_id, sum(ng.gain) as gain,
+        max(sum(ng.gain)) over (partition by ng.set_name) as best
+      from net_gain ng
+      group by ng.set_name, ng.cust_id
+    ) g
+    where g.best > 0 and g.gain = g.best
+  ),
   priced as (
     select s.set_name, s.race_number, s.cust_id, s.driver_id, s.is_dsq, s.p, s.cp,
       case
@@ -496,6 +532,11 @@ begin
       end as class_points,
       case
         when s.is_dsq or not s.classified or not b_finesse then 0
+        when b_finesse_per = 'round' then
+          case when exists (select 1 from round_first rf where rf.set_name = s.set_name and rf.cust_id = s.cust_id and rf.race_number = s.race_number)
+                    and exists (select 1 from finesse_round f where f.set_name = s.set_name and f.cust_id = s.cust_id)
+               then coalesce((v_rules -> 'bonuses' -> 'sublime_finesse' ->> v_round.format)::integer, 0)
+               else 0 end
         when coalesce(s.incidents, 0) <= coalesce((v_rules -> 'bonuses' -> 'sublime_finesse' ->> 'max_incidents')::integer, 0)
           then coalesce((v_rules -> 'bonuses' -> 'sublime_finesse' ->> v_round.format)::integer, 0)
         else 0
@@ -508,12 +549,22 @@ begin
       end as pole_bonus,
       case
         when s.is_dsq or not s.classified or not b_aggression then 0
+        when b_aggression_per = 'round' then
+          case when exists (select 1 from round_first rf where rf.set_name = s.set_name and rf.cust_id = s.cust_id and rf.race_number = s.race_number)
+                    and exists (select 1 from aggression_round a where a.set_name = s.set_name and a.cust_id = s.cust_id)
+               then coalesce((v_rules -> 'bonuses' -> 'naked_aggression' ->> v_round.format)::integer, 0)
+               else 0 end
         when exists (select 1 from aggression a where a.set_name = s.set_name and a.race_number = s.race_number and a.cust_id = s.cust_id)
           then coalesce((v_rules -> 'bonuses' -> 'naked_aggression' ->> v_round.format)::integer, 0)
         else 0
       end as aggression_bonus,
       case
         when s.is_dsq or not s.classified or not b_lap_led then 0
+        when b_lap_led_per = 'round' then
+          case when exists (select 1 from round_first rf where rf.set_name = s.set_name and rf.cust_id = s.cust_id and rf.race_number = s.race_number)
+                    and exists (select 1 from lap_led_round l where l.set_name = s.set_name and l.cust_id = s.cust_id)
+               then coalesce((v_rules -> 'bonuses' -> 'lap_led' ->> v_round.format)::integer, 0)
+               else 0 end
         when coalesce(s.laps_led, 0) > 0
           then coalesce((v_rules -> 'bonuses' -> 'lap_led' ->> v_round.format)::integer, 0)
         else 0

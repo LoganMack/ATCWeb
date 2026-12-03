@@ -1,6 +1,6 @@
 -- Turn on the ATC9, ATC10 and ATC11 bonus points, 1 point each, as their rulebooks set them.
 --
--- Needs migration 20261202120000_round_bonus_scopes.sql on production first (it adds the
+-- Needs migration 20261203130000_round_bonus_scopes.sql on production first (it adds the
 -- class_pole "scope" setting and per-round Sublime Finesse, lap led and Naked Aggression). Before
 -- that migration the new keys are ignored.
 --
