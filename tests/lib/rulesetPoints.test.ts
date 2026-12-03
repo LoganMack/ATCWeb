@@ -85,6 +85,16 @@ describe('bonusCaps and roundCaps', () => {
     expect(bonusCaps(RULES, 'sprint', 1).perRound).toBe(2 + 5);
   });
 
+  it('counts Sublime Finesse, Naked Aggression and lap led once per round when they are per round', () => {
+    const bonuses = {
+      sublime_finesse: { enabled: true, per: 'round', sprint: 1, endurance: 1 },
+      naked_aggression: { enabled: true, per: 'round', sprint: 1, endurance: 1 },
+      lap_led: { enabled: true, per: 'race', sprint: 1, endurance: 1 },
+      class_pole: { enabled: true, scope: 'overall', sprint: 1, endurance: 1 },
+    };
+    expect(bonusCaps({ bonuses }, 'sprint', 2)).toEqual({ perRace: 1, perRound: 3 });
+  });
+
   it('adds every bonus to the driver and team best cases (BR3.4, BR3.5)', () => {
     const caps = roundCaps(RULES, 'endurance', 1, { className: null });
     expect(caps.bestCase).toBe(100 + 6 + 9);
