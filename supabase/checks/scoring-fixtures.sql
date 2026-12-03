@@ -431,6 +431,7 @@ rollback to savepoint fixture;
 
 -- C09 Mixed touched and untouched laps-down group pins the placement; the TypeScript order ----
 -- (reorder-tie-break off) leaves the penalised row where it was. Round 1002, leader 100.0000 s.
+-- Since 20261203120000 a penalised row never passes an unpenalised row that finished ahead of it.
 insert into public.curated_rounds (subsession_id, start_time, track_name, season_id, format) values
   (1002, '2026-01-08 18:00+00', 'Fixture Park', 'bbbbbbbb-0000-0000-0000-000000000001', 'endurance');
 insert into public.curated_race_results
@@ -446,10 +447,12 @@ values (1002, 1, 'dddddddd-0000-0000-0000-000000000004', 20);
 do $$
 begin
   -- Estimated gaps: A 300500, B 100700 (untouched, raw order kept), T 800 + 200000 = 200800.
+  -- T's estimate beats A's, but A finished ahead of T on the road, so T stays 4th (before
+  -- 20261203120000 it was placed 2nd).
   perform scoring_fixture.expect('C09 deterministic placement', scoring_fixture.col(1002, 'r.final_position'),
-    '101=1 102=3 103=4 104=2');
+    '101=1 102=2 103=3 104=4');
   perform scoring_fixture.expect('C09 finish points follow it', scoring_fixture.col(1002, 'r.final_finish_points'),
-    '101=100 102=60 103=40 104=80');
+    '101=100 102=80 103=60 104=40');
   perform scoring_fixture.expect('C09 reorder-tie-break off (V8 order)',
     scoring_fixture.preview_col(1002, '{"reorder-tie-break": false}', 'r.final_position'),
     '101=1 102=2 103=3 104=4');
