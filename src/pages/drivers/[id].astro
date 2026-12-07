@@ -48,6 +48,8 @@ import {
   type OwnerProfileData,
   type ProfileEditingState,
 } from '../../lib/driverAccount';
+import { botCheckSiteKey } from '../../lib/auth';
+import { resolveAuthAttemptEnv } from '../../lib/authAttempts';
 import { displayDriverName } from '../../lib/db/circuits';
 import { driverInitialBadge, driverPhoto, isProfilePrivate } from '../../lib/privacy';
 import PrivateProfileNotice from '../../components/PrivateProfileNotice.astro';
@@ -66,6 +68,7 @@ import {
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 const driverId = String(Astro.params.id ?? '');
+const turnstileSiteKey = botCheckSiteKey(Astro.locals);
 
 // A user linked to this driver can edit their own photo and bio
 // (supabase/migrations/archive/0105_driver_self_service_profile.sql). Signed-in responses are never
@@ -86,6 +89,12 @@ if (Astro.request.method === 'POST') {
     origin: Astro.url.origin,
     json: wantsJson(Astro.request.headers.get('accept')),
     form: await Astro.request.formData(),
+    // Reset password's bot check and hourly reset limit (sign-up abuse WF4).
+    resetGuard: {
+      siteKey: turnstileSiteKey,
+      attempts: resolveAuthAttemptEnv(Astro.locals),
+      request: Astro.request,
+    },
   });
   if (outcome.kind === 'redirect') return Astro.redirect(outcome.location, 303);
   if (outcome.kind === 'json') {
@@ -402,6 +411,7 @@ if (loadError || isOwner) markUncacheable(Astro);
             saveError={editingState?.error ?? null}
             emailNotice={actionNotices.email}
             passwordNotice={actionNotices.password}
+            botCheckSiteKey={turnstileSiteKey}
             incidents={{
               view: incidentData?.view ?? null,
               viewableIds: incidentData?.detailRows.map((row) => row.id) ?? [],
@@ -443,6 +453,8 @@ if (loadError || isOwner) markUncacheable(Astro);
     import { bindFragment, loadFragment } from '../../scripts/fragmentLoader';
     // Own-profile editing: editing mode, the tabs, Save Profile / Cancel and the in-place email actions.
     import '../../scripts/profileEditing';
+    // Reset password's bot check widget (sign-up abuse WF4); inert unless the owner's tabs render it.
+    import '../../scripts/botCheck';
     // The Incident Management tab's popups (U5) and its View Incident details popup.
     import '../../scripts/incidentManagement';
     import '../../scripts/incidentDetails';

@@ -58,6 +58,10 @@
   // do not change it while emails are queued or sending (the admin home shows the queue). EMAIL_DAILY_CAP
   // matches the Resend plan (free tier: 100 a day); EMAIL_BATCH_SIZE (1-100) is lowered if runs near the CPU
   // limit.
+  //
+  // PUBLIC_TURNSTILE_SITE_KEY is Cloudflare Turnstile's public site key for the bot check on sign-up,
+  // sign-in and password reset (meant to be public). Empty means no bot check: the forms work without it and
+  // Turnstile is never loaded. Its secret key goes only into Supabase Auth's CAPTCHA setting, never here.
   "vars": {
     "PUBLIC_DISCORD_URL": "https://discord.com/invite/TXa3nnUYzJ",
     "PUBLIC_REDBUBBLE_URL": "https://www.redbubble.com/people/Bot14/shop?asc=u",
@@ -67,5 +71,6 @@
     "EMAIL_DAILY_CAP": "100",
     "EMAIL_BATCH_SIZE": "50",
     "SITE_URL": "https://alphatouringchallenge.com",
+    "PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGlCzHnvJ6IwyQ8T",
   },
 }

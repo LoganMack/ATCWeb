@@ -787,6 +787,8 @@ begin
       'score_round_preview', 'sync_results_with_roster', 'edit_incident_report_submission',
       'incident_report_order', 'set_round_incident_posted', 'set_incident_report_video', 'set_incident_video',
       'incident_appeal_comments_for_round',
+      -- Refuse callers who are not admins or staff (is_admin()); returns two counts, no names:
+      'signup_activity',
       -- Refuse callers who are not full admins (is_full_admin() check in the body); returns counts only:
       'set_race_incidents',
       -- Refuse callers who are not full admins (is_full_admin() check in the body):

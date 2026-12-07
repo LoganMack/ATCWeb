@@ -8,6 +8,7 @@ import type { IncidentManagementView } from '../lib/incidents';
 import IncidentManagementPanel from './IncidentManagementPanel.astro';
 import InterviewsPanel from './InterviewsPanel.astro';
 import LiveriesPanel from './LiveriesPanel.astro';
+import BotCheck from './BotCheck.astro';
 import type { MyInterviewRow } from '../lib/raceInterviews';
 import type { LiveriesPanelData } from '../lib/liveries';
 
@@ -41,6 +42,8 @@ interface Props {
   /** The no-JavaScript fallback's result of an email change or password reset. */
   emailNotice: InPlaceResult | null;
   passwordNotice: InPlaceResult | null;
+  /** The Turnstile site key for the Reset password bot check; '' shows none (sign-up abuse WF4). */
+  botCheckSiteKey: string;
 }
 
 const {
@@ -51,6 +54,7 @@ const {
   saveError,
   emailNotice,
   passwordNotice,
+  botCheckSiteKey,
   incidents,
   interviews,
   liveries,
@@ -175,7 +179,9 @@ const noticeClass = (notice: InPlaceResult | null) =>
 
       <section class="flex min-w-0 flex-col gap-2">
         <h2 class="font-display text-2xl">Password</h2>
-        <div data-in-place="reset-password">
+        <div data-in-place="reset-password" class="flex flex-col items-start gap-2">
+          {/* Inside the in-place section, so the widget's token is posted with the button (WF4). */}
+          <BotCheck siteKey={botCheckSiteKey} action="reset" />
           <button
             type="submit"
             name="intent"

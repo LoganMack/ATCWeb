@@ -1,5 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { requireAdmin, requireAdminSession, requireFullAdmin, setBroadcaster } from '../../src/lib/auth';
+import {
+  AuthError,
+  AuthRequestError,
+  botCheckSiteKey,
+  isCaptchaFailure,
+  readBotCheckToken,
+  requestPasswordReset,
+  requireAdmin,
+  requireAdminSession,
+  requireFullAdmin,
+  setBroadcaster,
+  signInWithPassword,
+} from '../../src/lib/auth';
 
 type Locals = App.Locals;
 
@@ -163,5 +175,109 @@ describe('requireAdminSession', () => {
 
   it('returns null for a null profile', () => {
     expect(requireAdminSession(localsWith(noProfileSession))).toBeNull();
+  });
+});
+
+// --- The bot check (intent 261207-signup-abuse; BR1.1, BR1.4, FR1.3) -----------------------------------
+
+describe('bot-check token on the Auth calls', () => {
+  const env = { url: 'https://project.example.test', anonKey: 'anon-key' };
+  const tokenBody = {
+    access_token: 'at',
+    refresh_token: 'rt',
+    expires_in: 3600,
+    user: { id: 'u-1', email: 'member@example.test' },
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  function sentBody(fetchMock: ReturnType<typeof vi.fn>) {
+    return JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+  }
+
+  it('sends the token on sign-in as gotrue_meta_security.captcha_token, and nothing without one', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(tokenBody), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await signInWithPassword(env, 'member@example.test', 'pw-123456', 'token-abc');
+    expect(sentBody(fetchMock).gotrue_meta_security).toEqual({ captcha_token: 'token-abc' });
+
+    fetchMock.mockClear();
+    await signInWithPassword(env, 'member@example.test', 'pw-123456');
+    expect(sentBody(fetchMock)).toEqual({ email: 'member@example.test', password: 'pw-123456' });
+  });
+
+  it('sends the token on a password reset, and nothing without one', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await requestPasswordReset(env, 'member@example.test', 'https://site.test/reset-password', 'token-r');
+    expect(sentBody(fetchMock)).toEqual({
+      email: 'member@example.test',
+      gotrue_meta_security: { captcha_token: 'token-r' },
+    });
+    fetchMock.mockClear();
+    await requestPasswordReset(env, 'member@example.test', 'https://site.test/reset-password', '');
+    expect(sentBody(fetchMock)).toEqual({ email: 'member@example.test' });
+  });
+
+  it('throws an AuthError with the status and GoTrue error code', async () => {
+    const refusal = { error_code: 'captcha_failed', msg: 'captcha protection: request disallowed' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(refusal), { status: 400 })),
+    );
+    const err = await signInWithPassword(env, 'member@example.test', 'pw', 'bad').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AuthError);
+    expect(err).toBeInstanceOf(AuthRequestError);
+    expect(err).toMatchObject({ status: 400, errorCode: 'captcha_failed' });
+    expect(isCaptchaFailure(err)).toBe(true);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"error_code":"over_email_send_rate_limit"}', { status: 429 })),
+    );
+    const limited = await requestPasswordReset(env, 'member@example.test', 'https://site.test/r').catch(
+      (e: unknown) => e,
+    );
+    expect(limited).toMatchObject({ status: 429, errorCode: 'over_email_send_rate_limit' });
+    expect(isCaptchaFailure(limited)).toBe(false);
+  });
+});
+
+describe('isCaptchaFailure', () => {
+  it('is true for the captcha_failed code and, without a code, for a message naming the captcha', () => {
+    expect(isCaptchaFailure(new AuthError(400, 'whatever', 'captcha_failed'))).toBe(true);
+    expect(isCaptchaFailure(new AuthError(400, 'CAPTCHA protection: request disallowed'))).toBe(true);
+  });
+
+  it('is false for other Auth errors and for anything that is not an AuthError', () => {
+    expect(isCaptchaFailure(new AuthError(400, 'Invalid login credentials', 'invalid_credentials'))).toBe(
+      false,
+    );
+    expect(isCaptchaFailure(new Error('captcha'))).toBe(false);
+    expect(isCaptchaFailure('captcha')).toBe(false);
+    expect(isCaptchaFailure(null)).toBe(false);
+  });
+});
+
+describe('readBotCheckToken and botCheckSiteKey', () => {
+  it('reads the Turnstile field trimmed, and treats a missing or over-long token as empty', () => {
+    const form = new FormData();
+    expect(readBotCheckToken(form)).toBe('');
+    form.set('cf-turnstile-response', '  tok  ');
+    expect(readBotCheckToken(form)).toBe('tok');
+    form.set('cf-turnstile-response', 'x'.repeat(2048));
+    expect(readBotCheckToken(form)).toHaveLength(2048);
+    form.set('cf-turnstile-response', 'x'.repeat(2049));
+    expect(readBotCheckToken(form)).toBe('');
+  });
+
+  it('reads the site key from the runtime vars, empty when unset', () => {
+    const withKey = {
+      runtime: { env: { PUBLIC_TURNSTILE_SITE_KEY: ' 0x4AAA-test ' } },
+    } as unknown as App.Locals;
+    expect(botCheckSiteKey(withKey)).toBe('0x4AAA-test');
+    expect(
+      botCheckSiteKey({ runtime: { env: { PUBLIC_TURNSTILE_SITE_KEY: '' } } } as unknown as App.Locals),
+    ).toBe('');
+    expect(botCheckSiteKey(undefined)).toBe('');
   });
 });

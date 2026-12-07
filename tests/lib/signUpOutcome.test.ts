@@ -3,7 +3,7 @@
  * BR1.4, BR1.6) and what signUp() sends (BR1.1, NFR3.3). Synthetic GoTrue bodies only; fetch is stubbed.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { classifySignUpResponse, signUp } from '../../src/lib/auth';
+import { AuthError, classifySignUpResponse, isCaptchaFailure, signUp } from '../../src/lib/auth';
 
 const env = { url: 'https://project.example.test', anonKey: 'anon-key' } as Parameters<typeof signUp>[0];
 
@@ -110,5 +110,43 @@ describe('signUp', () => {
       vi.fn(async () => new Response(json({ error_code: 'user_already_exists' }), { status: 422 })),
     );
     await expect(signUp(env, 'taken@example.test', 'pw-123456')).resolves.toEqual({ kind: 'email-in-use' });
+  });
+});
+
+describe('signUp with the bot check (intent 261207-signup-abuse; BR1.1, BR1.4)', () => {
+  it('adds the token as gotrue_meta_security.captcha_token only when given', async () => {
+    const fetchMock = vi.fn(async () => new Response(json(newUserBody), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await signUp(env, 'new@example.test', 'pw-123456', undefined, undefined, 'tok-1');
+    await signUp(env, 'new@example.test', 'pw-123456');
+
+    const bodies = fetchMock.mock.calls.map((c) =>
+      JSON.parse(String((c as unknown as [URL, RequestInit])[1].body)),
+    );
+    expect(bodies[0].gotrue_meta_security).toEqual({ captcha_token: 'tok-1' });
+    expect(bodies[1]).not.toHaveProperty('gotrue_meta_security');
+  });
+
+  it('throws a CAPTCHA refusal as an AuthError, never as email-in-use', () => {
+    const body = json({ error_code: 'captcha_failed', msg: 'captcha protection: request disallowed' });
+    let thrown: unknown;
+    try {
+      classifySignUpResponse(400, body);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(AuthError);
+    expect(isCaptchaFailure(thrown)).toBe(true);
+  });
+
+  it('keeps the existing outcomes', () => {
+    expect(classifySignUpResponse(422, json({ error_code: 'user_already_exists' }))).toEqual({
+      kind: 'email-in-use',
+    });
+    expect(classifySignUpResponse(200, json(newUserBody))).toEqual({ kind: 'confirm-email' });
+    expect(() => classifySignUpResponse(500, json({ msg: 'Database error saving new user' }))).toThrow(
+      AuthError,
+    );
   });
 });

@@ -2,16 +2,19 @@
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
+import BotCheck from '../components/BotCheck.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { safeNext } from '../lib/security';
 import { resolveSiteLinks } from '../lib/links';
 import {
-  signInWithPassword,
   hasPanelAccess,
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   authCookieOptions,
+  botCheckSiteKey,
+  readBotCheckToken,
 } from '../lib/auth';
+import { runLogin } from '../lib/authForms';
 
 // The one sign-in page for every account; middleware checks profiles.role on /admin, so there's no separate
 // admin login.
@@ -29,33 +32,30 @@ if (session && !needsPromotion) {
   return Astro.redirect(next, 302);
 }
 
+const siteKey = botCheckSiteKey(Astro.locals);
 let error: string | null = null;
-const LOGIN_FAILED_MESSAGE = "Email or password is incorrect, or the account isn't confirmed yet.";
+let submittedEmail = '';
 
+// One message for every failure except a failed bot check (src/lib/authForms.ts runLogin, WF2), so the page
+// never reveals whether an email has an account or is unconfirmed.
 if (!needsPromotion && Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const email = String(form.get('email') ?? '').trim();
-  const password = String(form.get('password') ?? '');
-
-  if (!email || !password) {
-    error = 'Enter both an email and a password.';
-  } else {
-    try {
-      const newSession = await signInWithPassword(supabaseEnv, email, password);
-      const cookieOptions = authCookieOptions(Astro.url);
-      Astro.cookies.set(ACCESS_TOKEN_COOKIE, newSession.accessToken, { ...cookieOptions, maxAge: 60 * 60 });
-      Astro.cookies.set(REFRESH_TOKEN_COOKIE, newSession.refreshToken, {
-        ...cookieOptions,
-        maxAge: 60 * 60 * 24 * 30,
-      });
-      return Astro.redirect(next, 302);
-    } catch (err) {
-      // One message for every failure, so the page never reveals whether an
-      // email has an account or is unconfirmed. The real reason goes to the log.
-      console.error('Login failed:', err);
-      error = LOGIN_FAILED_MESSAGE;
-    }
+  submittedEmail = email.slice(0, 254);
+  const outcome = await runLogin(
+    { email, password: String(form.get('password') ?? ''), token: readBotCheckToken(form) },
+    { supabase: supabaseEnv, siteKey },
+  );
+  if (outcome.kind === 'session') {
+    const cookieOptions = authCookieOptions(Astro.url);
+    Astro.cookies.set(ACCESS_TOKEN_COOKIE, outcome.session.accessToken, { ...cookieOptions, maxAge: 60 * 60 });
+    Astro.cookies.set(REFRESH_TOKEN_COOKIE, outcome.session.refreshToken, {
+      ...cookieOptions,
+      maxAge: 60 * 60 * 24 * 30,
+    });
+    return Astro.redirect(next, 302);
   }
+  error = outcome.message;
 }
 ---
 
@@ -64,7 +64,7 @@ if (!needsPromotion && Astro.request.method === 'POST') {
     <h1 class="reveal font-display text-lg sm:text-4xl">Sign In</h1>
 
     {error && (
-      <p class="reveal mt-6 break-words rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-4 text-sm text-white/80">{error}</p>
+      <p role="alert" class="reveal mt-6 break-words rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-4 text-sm text-white/80" data-testid="login-error">{error}</p>
     )}
 
     {needsPromotion && session && (
@@ -93,6 +93,7 @@ if (!needsPromotion && Astro.request.method === 'POST') {
             name="email"
             required
             autocomplete="email"
+            value={submittedEmail}
             class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
           />
         </label>
@@ -109,6 +110,7 @@ if (!needsPromotion && Astro.request.method === 'POST') {
             class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
           />
         </label>
+        <BotCheck siteKey={siteKey} action="login" />
         <button
           type="submit"
           class="btn btn-primary btn-lg mt-2"
@@ -130,3 +132,9 @@ if (!needsPromotion && Astro.request.method === 'POST') {
     )}
   </section>
 </Layout>
+
+<script>
+  // The bot check widget (BR1.1, BR1.5). Inert without a BotCheck container, so with no site key nothing loads
+  // Turnstile (BR1.3).
+  import '../scripts/botCheck';
+</script>
