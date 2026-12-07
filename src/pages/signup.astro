@@ -2,11 +2,13 @@
 export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
+import BotCheck from '../components/BotCheck.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
-import { signUp, ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, authCookieOptions } from '../lib/auth';
-import { validatePassword, PASSWORD_MIN_CHARS, PASSWORD_MAX_BYTES } from '../lib/password';
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, authCookieOptions, botCheckSiteKey } from '../lib/auth';
+import { resolveAuthAttemptEnv } from '../lib/authAttempts';
+import { readSignupForm, runSignup } from '../lib/authForms';
+import { PASSWORD_MIN_CHARS, PASSWORD_MAX_BYTES } from '../lib/password';
 
-const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 const session = Astro.locals.session;
 
 // Already signed in? Nothing more to do here.
@@ -14,71 +16,41 @@ if (session) {
   return Astro.redirect('/', 302);
 }
 
+const siteKey = botCheckSiteKey(Astro.locals);
 let error: string | null = null;
 let checkEmail = false;
-let emailInUse = false;
 let submittedEmail = '';
 let submittedName = '';
 
+// Fields, bot check, the hourly limit, then Supabase (src/lib/authForms.ts runSignup, WF1). Everyone who gets
+// that far sees the same "Check your email" answer, whether or not the address already has an account.
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
-  const email = String(form.get('email') ?? '').trim();
-  const password = String(form.get('password') ?? '');
-  const confirmPassword = String(form.get('confirm_password') ?? '');
-  // Control characters stripped and length capped — this value is stored in
-  // the profile and shown on the site, so it should never be unbounded.
-  // eslint-disable-next-line no-control-regex
-  const displayName = String(form.get('display_name') ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
-  // Honeypot: a hidden field real people never see or fill in. Bots that
-  // auto-fill every input trip it; they get the same "check your email"
-  // screen as everyone else, but no account is created.
-  const honeypot = String(form.get('website') ?? '').trim();
-  submittedEmail = email.slice(0, 254);
-  submittedName = displayName;
-  const passwordProblem = validatePassword(password);
-
-  if (honeypot) {
-    checkEmail = true;
-  } else if (!email || !password) {
-    error = 'Enter an email and a password.';
-  } else if (email.length > 254) {
-    error = 'That email address is too long.';
-  } else if (passwordProblem) {
-    error = passwordProblem;
-  } else if (password !== confirmPassword) {
-    error = "Passwords don't match.";
-  } else {
-    try {
-      const result = await signUp(
-        supabaseEnv,
-        email,
-        password,
-        displayName || undefined,
-        `${Astro.url.origin}/login`
-      );
-      if (result.kind === 'session') {
-        // No email confirmation required — sign them in immediately, same
-        // cookies as the admin login flow.
-        const cookieOptions = authCookieOptions(Astro.url);
-        Astro.cookies.set(ACCESS_TOKEN_COOKIE, result.session.accessToken, { ...cookieOptions, maxAge: 60 * 60 });
-        Astro.cookies.set(REFRESH_TOKEN_COOKIE, result.session.refreshToken, {
-          ...cookieOptions,
-          maxAge: 60 * 60 * 24 * 30,
-        });
-        // The "user added" activity row is written by the handle_new_user() trigger (0088), which also covers
-        // the email-confirmation path this page can't reach.
-        return Astro.redirect('/', 302);
-      }
-      if (result.kind === 'email-in-use') {
-        emailInUse = true;
-      } else {
-        checkEmail = true;
-      }
-    } catch (err) {
-      console.error('Sign-up failed:', err);
-      error = "Sign-up didn't go through. Check your details and try again.";
-    }
+  const input = readSignupForm(await Astro.request.formData());
+  submittedEmail = input.email.slice(0, 254);
+  submittedName = input.displayName;
+  const outcome = await runSignup(
+    input,
+    {
+      supabase: resolveSupabaseEnv(Astro.locals),
+      attempts: resolveAuthAttemptEnv(Astro.locals),
+      request: Astro.request,
+      siteKey,
+    },
+    `${Astro.url.origin}/login`,
+  );
+  if (outcome.kind === 'session') {
+    // No email confirmation required — sign them in immediately, same cookies as the login page. The "user
+    // added" activity row is written by the handle_new_user() trigger (0088).
+    const cookieOptions = authCookieOptions(Astro.url);
+    Astro.cookies.set(ACCESS_TOKEN_COOKIE, outcome.session.accessToken, { ...cookieOptions, maxAge: 60 * 60 });
+    Astro.cookies.set(REFRESH_TOKEN_COOKIE, outcome.session.refreshToken, {
+      ...cookieOptions,
+      maxAge: 60 * 60 * 24 * 30,
+    });
+    return Astro.redirect('/', 302);
   }
+  if (outcome.kind === 'check-email') checkEmail = true;
+  else error = outcome.message;
 }
 ---
 
@@ -90,31 +62,19 @@ if (Astro.request.method === 'POST') {
     </p>
 
     {error && (
-      <p class="reveal mt-6 break-words rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-4 text-sm text-white/80">{error}</p>
-    )}
-
-    {emailInUse && (
-      <div role="alert" class="reveal mt-6 flex gap-3 rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-4 text-sm text-white/80" data-testid="signup-email-in-use">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 h-4 w-4 shrink-0 text-brand-pink" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="8" x2="12" y2="12" />
-          <line x1="12" y1="16" x2="12.01" y2="16" />
-        </svg>
-        <div>
-          <p>An account with this email already exists.</p>
-          <p class="mt-2">
-            <a href="/login" class="text-brand-primary hover:underline" data-testid="signup-email-in-use-login">Log in</a>
-            <span class="text-white/40" aria-hidden="true"> · </span>
-            <a href="/forgot-password" class="text-brand-primary hover:underline" data-testid="signup-email-in-use-forgot">Forgot password?</a>
-          </p>
-        </div>
-      </div>
+      <p role="alert" class="reveal mt-6 break-words rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-4 text-sm text-white/80" data-testid="signup-error">{error}</p>
     )}
 
     {checkEmail && (
-      <p class="reveal mt-6 rounded-lg border border-brand-primary/30 bg-brand-primary/10 p-4 text-sm text-white/80" data-signup-done>
-        Check your email to confirm your account.
-      </p>
+      <div class="reveal mt-6 rounded-lg border border-brand-primary/30 bg-brand-primary/10 p-4 text-sm text-white/80" data-signup-done data-testid="signup-check-email">
+        <p>Check your email to confirm your account.</p>
+        <p class="mt-2">
+          Already have an account?
+          <a href="/login" class="text-brand-primary hover:underline" data-testid="signup-check-email-login">Sign in</a>
+          or use
+          <a href="/forgot-password" class="text-brand-primary hover:underline" data-testid="signup-check-email-forgot">Forgot password</a>.
+        </p>
+      </div>
     )}
 
     {!checkEmail && (
@@ -167,6 +127,7 @@ if (Astro.request.method === 'POST') {
             class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
           />
         </label>
+        <BotCheck siteKey={siteKey} action="signup" />
         <button
           type="submit"
           class="btn btn-primary btn-lg mt-2"
@@ -180,3 +141,9 @@ if (Astro.request.method === 'POST') {
     )}
   </section>
 </Layout>
+
+<script>
+  // The bot check widget (BR1.1, BR1.5). Inert without a BotCheck container, so with no site key nothing loads
+  // Turnstile (BR1.3).
+  import '../scripts/botCheck';
+</script>

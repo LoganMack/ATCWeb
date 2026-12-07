@@ -1,0 +1,27 @@
+---
+// The bot check (Cloudflare Turnstile) inside a protected form (intent 261207-signup-abuse; BR1.1, BR1.3,
+// BR1.5; NFR6). Renders nothing without a site key. src/scripts/botCheck.ts, imported by the page that renders
+// this, loads Turnstile and renders the widget here; Turnstile adds the `cf-turnstile-response` field the
+// server reads. The live region and Try again stay hidden until the widget fails to load.
+interface Props {
+  siteKey: string;
+  action: 'signup' | 'login' | 'reset';
+}
+
+const { siteKey, action } = Astro.props;
+---
+
+{siteKey && (
+  <div class="flex flex-col gap-2" data-bot-check data-testid={`bot-check-${action}`}>
+    <div data-turnstile data-sitekey={siteKey} data-action={action} data-testid={`bot-check-${action}-widget`}></div>
+    <div role="status" aria-live="polite" class="hidden flex-col gap-2 text-sm text-brand-pink" data-bot-check-failed data-testid={`bot-check-${action}-failed`}>
+      <p>
+        The security check could not load. Try again, or try another browser. If it still fails, contact an admin
+        on the league Discord.
+      </p>
+      <button type="button" class="btn btn-neutral self-start" data-bot-check-retry data-testid={`bot-check-${action}-retry`}>
+        Try again
+      </button>
+    </div>
+  </div>
+)}

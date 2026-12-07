@@ -107,6 +107,16 @@ The site reads four runtime variables. All are public values and are safe to com
 
 Locally they come from `.env`. In production they come from the `vars` block in `wrangler.jsonc`.
 
+**Bot check (optional).** `PUBLIC_TURNSTILE_SITE_KEY` holds a Cloudflare Turnstile site key (public). When it is set, the sign-up, sign-in, forgot-password and profile password reset forms show a Turnstile check, and the page CSP allows `https://challenges.cloudflare.com` on those pages only. When it is empty (the default), the forms work without it and Turnstile is never loaded. To turn it on:
+
+1. In Cloudflare, create a Turnstile widget for the site's hostname and copy its site key and secret key.
+2. In Supabase, open Authentication → Attack Protection, enable CAPTCHA protection with provider Turnstile and paste the **secret** key there. It is never committed and never set on the Worker.
+3. Put the **site** key in `PUBLIC_TURNSTILE_SITE_KEY` in `wrangler.jsonc` (and `.env` for local runs) and deploy.
+
+Do steps 2 and 3 together: once Supabase requires CAPTCHA, a form without the widget can no longer sign in or sign up.
+
+Sign-ups and password resets are also limited per hour in the database (3 sign-ups and 5 resets per IP, 20 sign-ups site-wide; `src/lib/authAttempts.ts`). The Worker hashes the IP with a key derived from `SUPABASE_SERVICE_ROLE_KEY` (a Cloudflare secret) before it reaches the database, and the 15-minute cron deletes accounts left unconfirmed for 7 days.
+
 **Never commit a Supabase service role key.** The site does not need one.
 
 Operational settings, such as the incident reporting window and the incident appeal window, are edited by admins in the browser under **Admin → Site Properties**, not in code.

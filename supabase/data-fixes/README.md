@@ -35,12 +35,15 @@ These four fixes predate the naming rule and keep their old names. They are exem
 
 ## Log
 
-| File                                                    | Applied           | By                          |
-| ------------------------------------------------------- | ----------------- | --------------------------- |
-| `00891_delete_atc18_oulton_abandoned_race.sql`          | before 2026-10-19 | by hand                     |
-| `00892_link_atc18_oulton_round_to_round_2.sql`          | before 2026-10-19 | by hand                     |
-| `00911_atc18_r3_layout_and_delete_bad_oulton_round.sql` | before 2026-10-19 | by hand                     |
-| `0107_link_atc18_ctmp_round_to_round_5.sql`             | before 2026-10-19 | by hand                     |
-| `20261019_link_atc18_road_america_round_to_round_6.sql` | 2026-10-19        | owner                       |
-| `20261123_set_layout_categories.sql`                    | 2026-11-27        | Claude, with the owner's OK |
-| `20261202_atc10_atc11_old_points_rulesets.sql`          | 2026-12-02        | Claude, with the owner's OK |
+| File                                                    | Applied                  | By                          |
+| ------------------------------------------------------- | ------------------------ | --------------------------- |
+| `00891_delete_atc18_oulton_abandoned_race.sql`          | before 2026-10-19        | by hand                     |
+| `00892_link_atc18_oulton_round_to_round_2.sql`          | before 2026-10-19        | by hand                     |
+| `00911_atc18_r3_layout_and_delete_bad_oulton_round.sql` | before 2026-10-19        | by hand                     |
+| `0107_link_atc18_ctmp_round_to_round_5.sql`             | before 2026-10-19        | by hand                     |
+| `20261019_link_atc18_road_america_round_to_round_6.sql` | 2026-10-19               | owner                       |
+| `20261123_set_layout_categories.sql`                    | 2026-11-27               | Claude, with the owner's OK |
+| `20261202_atc10_atc11_old_points_rulesets.sql`          | 2026-12-02               | Claude, with the owner's OK |
+| `20261207_delete_signup_abuse_accounts.sql`             | pending, not yet applied |                             |
+
+When the sign-up abuse fix is applied, record the date and how many accounts it removed, never an address.

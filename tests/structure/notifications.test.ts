@@ -71,14 +71,16 @@ const WRANGLER = parseJsonc(CONFIG['/wrangler.jsonc']) as {
 };
 
 describe('email notifications: secrets stay confined (NFR5.1)', () => {
-  it('references SUPABASE_SERVICE_ROLE_KEY only in signups.ts, src/lib/notifications and the env types', () => {
+  it('references SUPABASE_SERVICE_ROLE_KEY only in signups.ts, authAttempts.ts, src/lib/notifications and the env types', () => {
     const users = Object.entries(SRC)
       .filter(([, text]) => text.includes('SUPABASE_SERVICE_ROLE_KEY'))
       .map(([path]) => path);
     expect(users).toContain('/src/lib/signups.ts');
+    expect(users).toContain('/src/lib/authAttempts.ts');
     expect(users).toContain('/src/lib/notifications/db.ts');
     const allowed = (path: string) =>
       path === '/src/lib/signups.ts' ||
+      path === '/src/lib/authAttempts.ts' ||
       path === '/src/env.d.ts' ||
       path.startsWith('/src/lib/notifications/');
     expect(users.filter((path) => !allowed(path))).toEqual([]);

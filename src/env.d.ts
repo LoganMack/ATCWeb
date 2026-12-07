@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly PUBLIC_SUPABASE_ANON_KEY: string;
   readonly PUBLIC_DISCORD_URL: string;
   readonly PUBLIC_REDBUBBLE_URL: string;
+  /** Cloudflare Turnstile site key (public). Empty or unset: the forms render without the bot check. */
+  readonly PUBLIC_TURNSTILE_SITE_KEY?: string;
   /** Server-only secrets for the Discord bot API (src/lib/signups.ts). Optional: unset just disables those endpoints. */
   readonly BOT_API_TOKEN?: string;
   readonly SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -22,6 +24,8 @@ type CloudflareRuntimeEnv = {
   PUBLIC_SUPABASE_ANON_KEY: string;
   PUBLIC_DISCORD_URL: string;
   PUBLIC_REDBUBBLE_URL: string;
+  // The bot check on sign-up, sign-in and password resets; "" (no widget) until the owner sets the key.
+  PUBLIC_TURNSTILE_SITE_KEY: string;
   // Email notifications (src/lib/notifications); read by the scheduled run, not by pages.
   EMAIL_FROM: string;
   EMAIL_DAILY_CAP: string;

@@ -29,6 +29,7 @@ import {
   type EmailTemplateRow,
 } from '../../lib/notifications/emailTemplates';
 import { DEFAULT_TEMPLATE_TEXT, SETTING_NAMES, previewTemplate } from '../../lib/notifications/templates';
+import { getSignupActivity, signupSpikeBanner, type SignupActivity } from '../../lib/signupActivity';
 
 const admin = requireAdmin(Astro);
 if (admin instanceof Response) return admin;
@@ -59,6 +60,8 @@ let latestEvent = { state: 'error' } as LatestEventResult;
 let emailCounts = null as NotificationCounts | null;
 // Null when the templates could not be read; the editor then says so.
 let emailTemplateRows = null as EmailTemplateRow[] | null;
+// Null when the sign-up counts could not be read; the spike banner then stays hidden (FR6).
+let signupActivity = null as SignupActivity | null;
 
 // Independent fetches run together; the counts with their own .catch are separate Promise.all entries.
 async function loadCounts() {
@@ -97,6 +100,7 @@ await Promise.all([
     now,
   ).then((result) => (latestEvent = result)),
   getNotificationCounts(supabaseEnv, accessToken).then((counts) => (emailCounts = counts)),
+  getSignupActivity(supabaseEnv, accessToken).then((activity) => (signupActivity = activity)),
   getEmailTemplates(supabaseEnv, accessToken)
     .then((rows) => (emailTemplateRows = rows))
     .catch((err) => console.error('Failed to load email templates:', err)),
@@ -254,8 +258,22 @@ const allTools: DashboardCard[] = [
 ];
 const tools = adminToolsFor(allTools, admin.profile);
 
+const spikeBanner = signupSpikeBanner(signupActivity);
+
 // No Cache-Control: per-admin data, like every /admin page.
 ---
+
+{spikeBanner && (
+  <p
+    role="alert"
+    class="mb-8 rounded-lg border border-brand-gold/30 bg-brand-gold/10 p-4 text-sm text-white/80"
+    data-testid="signup-spike-banner"
+  >
+    {spikeBanner.accountsLastHour} accounts were created in the last hour.
+    {spikeBanner.paused && <span data-testid="signup-spike-paused"> New sign-ups are paused by the hourly limit.</span>}
+    {' '}Check them in <a href="/admin/users" class="font-semibold text-brand-primary underline">Admin &gt; Users</a>.
+  </p>
+)}
 
 <section>
   <h2 class="font-display text-2xl uppercase tracking-widest text-white/50">Notifications</h2>

@@ -23,10 +23,11 @@ import {
   hasPanelAccess,
   isFullAdmin,
   isStaffRestrictedPath,
+  botCheckSiteKey,
   normalisePath,
   refreshSession,
 } from './lib/auth';
-import { contentSecurityPolicy, newCspNonce } from './lib/csp';
+import { contentSecurityPolicy, isBotCheckPath, newCspNonce } from './lib/csp';
 import {
   REFRESH_MARKER_TTL_SECONDS,
   cacheKeyUrl,
@@ -88,8 +89,12 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
 };
 
-function withSecurityHeaders(response: Response): Response {
-  const headers = { ...SECURITY_HEADERS, 'Content-Security-Policy': contentSecurityPolicy(newCspNonce()) };
+/** `turnstile`: this is a bot-check page and a site key is set, so the CSP allows Turnstile (BR1.6). */
+function withSecurityHeaders(response: Response, turnstile: boolean): Response {
+  const headers = {
+    ...SECURITY_HEADERS,
+    'Content-Security-Policy': contentSecurityPolicy(newCspNonce(), { turnstile }),
+  };
   try {
     for (const [k, v] of Object.entries(headers)) response.headers.set(k, v);
   } catch {
@@ -217,6 +222,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const cache = context.locals.runtime?.caches?.default;
   const cacheEligible = Boolean(cache) && context.request.method === 'GET' && cacheAnonymous;
   const cacheKey = cacheKeyUrl(context.url);
+  const allowTurnstile = isBotCheckPath(context.url.pathname) && botCheckSiteKey(context.locals) !== '';
 
   // --- Edge cache read ------------------------------------------------------
   // fresh: HIT. stale: STALE now, and the page renders again in the background (one refresh per key at a
@@ -232,7 +238,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         if (state === 'stale' && refreshGuard.tryStart(cacheKey)) {
           context.locals.runtime.ctx.waitUntil(refreshStaleCopy(context, next, cache, cacheKey));
         }
-        return withSecurityHeaders(forBrowser(hit));
+        return withSecurityHeaders(forBrowser(hit), allowTurnstile);
       }
     }
   }
@@ -344,7 +350,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (context.locals.broadcasterMode) response.headers.set('Cache-Control', 'private, no-store');
 
   forBrowser(response);
-  response = withSecurityHeaders(response);
+  response = withSecurityHeaders(response, allowTurnstile);
 
   // --- Site analytics (page_views via record_page_view, 0114): one row per real public page hit (GET; not
   // /admin, /api, fragments or admins; 200s and errors only). Worker only, never from localhost, so dev runs
