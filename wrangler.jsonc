@@ -71,6 +71,6 @@
     "EMAIL_DAILY_CAP": "100",
     "EMAIL_BATCH_SIZE": "50",
     "SITE_URL": "https://alphatouringchallenge.com",
-    "PUBLIC_TURNSTILE_SITE_KEY": "",
+    "PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGlCzHnvJ6IwyQ8T",
   },
 }
