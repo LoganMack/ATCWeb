@@ -45,5 +45,11 @@ These four fixes predate the naming rule and keep their old names. They are exem
 | `20261123_set_layout_categories.sql`                    | 2026-11-27                | Claude, with the owner's OK |
 | `20261202_atc10_atc11_old_points_rulesets.sql`          | 2026-12-02                | Claude, with the owner's OK |
 | `20261207_delete_signup_abuse_accounts.sql`             | 2026-12-07 (167 accounts) | Claude, with the owner's OK |
+| `20261208_atc1_incident_backfill.sql`                   | 2026-12-08                | Claude, with the owner's OK |
+| `20261208_atc2_atc4_incident_backfill.sql`             | 2026-12-08                | Claude, with the owner's OK |
 
 The sign-up abuse fix removed 167 accounts and their 167 "user added" Activity Log entries; no addresses were kept. Re-run it if more accounts with those usernames appear before CAPTCHA is on.
+
+The ATC1 incident backfill added 95 incidents (17 penalties) from the old Discord steward posts; the rescore moved finishing positions at Summit Point, Phoenix, Tsukuba and the Road Atlanta feature.
+
+The ATC2–ATC4 incident backfill added 229 incidents (113 penalties, including two appeals and one qualifying penalty) from the same Discord posts, using each post's own time and penalty points; the rescore moved finishing positions in most ATC3 and ATC4 rounds.
