@@ -176,6 +176,28 @@
   .rulebook-prose :where(tbody tr:last-child td) {
     border-bottom-width: 0;
   }
+
+  /*
+   * Driver rows that would wrap (src/scripts/fitDriverNames.ts sets data-fit): "short" swaps in "F. Lastname",
+   * "clip" also keeps the row on one line and hides the flag/car/team logos (tags such as NC stay), so the logos
+   * give way rather than the name. Hiding them, not shrinking the name, keeps the auto-width column from growing past the
+   * table's frame. The attribute selectors outrank the sm:inline / sm:hidden / sm:flex utilities they override.
+   */
+  [data-fit-name][data-fit] [data-name-full] {
+    display: none;
+  }
+  [data-fit-name][data-fit] [data-name-short] {
+    display: inline;
+  }
+  [data-fit-name][data-fit='clip'] {
+    flex-wrap: nowrap;
+  }
+  [data-fit-name][data-fit='clip'] > * {
+    flex-shrink: 0;
+  }
+  [data-fit-name][data-fit='clip'] [data-fit-badges] [data-fit-logo] {
+    display: none;
+  }
 }
 
 /*
