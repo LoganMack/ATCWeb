@@ -19,6 +19,7 @@ import {
 } from './rows';
 import { getRoundBySubsessionId } from './rounds';
 import { formatMargin } from './format';
+import { loadSeasonNumberBookFor, roundParticipantIds, withSeasonNumbers } from '../seasonCarNumbers';
 import {
   fillUnrosteredPositions,
   formatRaceTime,
@@ -152,6 +153,7 @@ export interface RoundResults {
  * finishing order; a moved row shows its new position beside the struck-through old one.
  */
 export async function getRoundResults(env: SupabaseEnv, subsessionId: number): Promise<RoundResults> {
+  const roundRead = getRoundBySubsessionId(env, subsessionId);
   const [
     scores,
     rawResults,
@@ -163,20 +165,31 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
     lapStats,
     displayNames,
     penalties,
+    book,
   ] = await Promise.all([
     getRaceScoresForSubsession(env, subsessionId),
     getCuratedRaceResultsForSubsessions(env, [subsessionId]),
     driversSelect(env, { includeAi: true }),
     getTeamsBasic(env),
     getCarLogos(env),
-    getRoundBySubsessionId(env, subsessionId),
+    roundRead,
     getAllTeamSeasonLogosSafe(env),
     getLapStatsForSubsessions(env, [subsessionId]),
     getDisplayNamesForSubsessions(env, [subsessionId]),
     getPenaltiesForSubsession(env, subsessionId),
+    // Started once the round's season is known; a round with no season reads nothing (BR1.4).
+    roundRead.then((r) => loadSeasonNumberBookFor(env, r?.season_id)),
   ]);
 
-  const driverById = new Map(drivers.map((d) => [d.id, d]));
+  // Every row, label and sort built below reads the number the driver had in this round's season (FR2).
+  const participants = roundParticipantIds(
+    scores.map((s) => s.driver_id),
+    rawResults.map((r) => r.cust_id),
+    drivers,
+  );
+  const driverById = new Map(
+    withSeasonNumbers(drivers, round?.season_id, book, participants).map((d) => [d.id, d]),
+  );
   const custIdByDriverId = new Map(
     drivers.filter((d) => d.iracing_cust_id != null).map((d) => [d.id, d.iracing_cust_id as number]),
   );

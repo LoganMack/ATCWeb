@@ -47,6 +47,12 @@ import { formatDistanceKm } from '../../lib/results/format';
 import { formatCpi } from '../../lib/results/cpi';
 import { classTagFull } from '../../lib/classColors';
 import { slugify } from '../../lib/slug';
+import {
+  EMPTY_SEASON_NUMBER_BOOK,
+  loadSeasonNumberBook,
+  withSeasonNumbersOnRows,
+  type SeasonNumberBook,
+} from '../../lib/seasonCarNumbers';
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 const championshipParam: 'drivers' | 'teams' = Astro.url.searchParams.get('championship') === 'teams' ? 'teams' : 'drivers';
@@ -65,9 +71,11 @@ let viewRefs: StandingsViewRefs | null = null;
 let headerCircuits: Circuit[] = [];
 let headerLogoBackgrounds: Record<string, LogoBackground> = {};
 let loadError: string | null = null;
+// Saved season numbers: every standings row's driver shows their number for the selected season (FR3.1).
+let seasonNumbers: SeasonNumberBook = EMPTY_SEASON_NUMBER_BOOK;
 try {
   const forDrivers = championshipParam === 'drivers';
-  const [classList, seasonList, drivers, excludedIds, rulesets, circuits, layouts, logoBackgrounds, teams, carLogos, seasonLogoRows] =
+  const [classList, seasonList, drivers, excludedIds, rulesets, circuits, layouts, logoBackgrounds, teams, carLogos, seasonLogoRows, book] =
     await Promise.all([
       getDriverClasses(supabaseEnv),
       getSeasons(supabaseEnv),
@@ -80,7 +88,9 @@ try {
       forDrivers ? getTeamsBasic(supabaseEnv) : Promise.resolve([]),
       forDrivers ? getCarLogos(supabaseEnv) : Promise.resolve([]),
       forDrivers ? getAllTeamSeasonLogosSafe(supabaseEnv) : Promise.resolve([]),
+      loadSeasonNumberBook(supabaseEnv),
     ]);
+  seasonNumbers = book;
   classes = classList;
   seasons = seasonList;
   headerCircuits = circuits;
@@ -171,7 +181,7 @@ if (!loadError && viewRefs && activeSeason && championship === 'drivers') {
   try {
     // Stages 2 and 3: the season's stored round stats (live path if incomplete), then the penalty summaries.
     const driverView = await loadDriverStandingsView(supabaseEnv, activeSeason, view === 'class' && activeClass ? activeClass.id : undefined, viewRefs);
-    standings = driverView.standings;
+    standings = withSeasonNumbersOnRows(driverView.standings, activeSeason.id, seasonNumbers);
     extrasByDriverId = driverView.extras;
     for (const e of driverView.extras.values()) {
       maxTeamSlots = Math.max(maxTeamSlots, e.teams.length);
@@ -206,7 +216,9 @@ if (!loadError && viewRefs && activeSeason && championship === 'teams' && !delta
       computeOverallSeasonStandings(supabaseEnv, activeSeason, driversBasic, exhibitionRoundIds, overallContext, viewRefs.rulesets),
     ]);
     teamStandings = teamResult;
-    overallStandingByDriverId = new Map(overallStandings.map((s) => [s.driver.id, s]));
+    overallStandingByDriverId = new Map(
+      withSeasonNumbersOnRows(overallStandings, activeSeason.id, seasonNumbers).map((s) => [s.driver.id, s]),
+    );
 
     const matrixSubsessionIds = new Set(
       (teamView === 'delta' && deltaClassId !== undefined

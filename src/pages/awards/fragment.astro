@@ -17,6 +17,12 @@ import {
 } from '../../lib/results/awards';
 import { driversSelect, type DriverBasic } from '../../lib/results/rows';
 import { awardValueText, type AwardCategory } from '../../lib/results/awardMetrics';
+import {
+  EMPTY_SEASON_NUMBER_BOOK,
+  loadSeasonNumberBook,
+  shownCarNumber,
+  type SeasonNumberBook,
+} from '../../lib/seasonCarNumbers';
 
 /**
  * The twelve awards as a fragment for the awards.astro shell, since computeSeasonAwardsHistory
@@ -60,12 +66,15 @@ interface AwardSection {
   rows: AwardRow[];
 }
 
-function winnerDisplay(driver: DriverBasic, link?: { href: string; label: string }): WinnerDisplay {
+// Saved season numbers; each award row's winners show their number for that row's season (FR3.3).
+let seasonNumbers: SeasonNumberBook = EMPTY_SEASON_NUMBER_BOOK;
+
+function winnerDisplay(driver: DriverBasic, seasonId: string, link?: { href: string; label: string }): WinnerDisplay {
   return {
     driverId: driver.id,
     driverName: displayDriverName(driver.name),
     driverHidden: driver.is_hidden,
-    carNumber: driver.car_number,
+    carNumber: shownCarNumber(driver, seasonId, seasonNumbers, true),
     nationality1: driver.nationality_1,
     nationality2: driver.nationality_2,
     link,
@@ -83,7 +92,7 @@ function row(season: Season, winners: WinnerDisplay[], valueText: string | null)
 
 /** Builds a row for a plain (non-margin) award, whose ties are simply "multiple drivers, same one value" — every award except Dominator/Defender. */
 function simpleRow(season: Season, winner: SeasonAwardWinner | null, valueText: string | null): AwardRow {
-  return row(season, winner ? winner.drivers.map((d) => winnerDisplay(d)) : [], valueText);
+  return row(season, winner ? winner.drivers.map((d) => winnerDisplay(d, season.id)) : [], valueText);
 }
 
 /**
@@ -95,7 +104,7 @@ function marginRow(season: Season, winner: SeasonMarginAwardWinner | null, value
     season,
     winner
       ? winner.entries.map((e) =>
-          winnerDisplay(e.driver, {
+          winnerDisplay(e.driver, season.id, {
             href: `/results/${e.subsessionId}`,
             label: `${e.trackName}${e.raceNumber > 1 ? ` — Race ${e.raceNumber}` : ''}`,
           })
@@ -111,14 +120,20 @@ function manualAwardRow(season: Season, entries: ManualAward[], driverById: Map<
     .map((e) => driverById.get(e.driver_id))
     .filter((d): d is DriverBasic => d !== undefined)
     .sort((a, b) => displayDriverName(a.name).localeCompare(displayDriverName(b.name)))
-    .map((d) => winnerDisplay(d));
+    .map((d) => winnerDisplay(d, season.id));
   return row(season, winners, null);
 }
 
 let sections: AwardSection[] = [];
 let loadError: string | null = null;
 try {
-  const [seasons, manualAwards, drivers] = await Promise.all([getSeasons(supabaseEnv), getManualAwards(supabaseEnv), driversSelect(supabaseEnv)]);
+  const [seasons, manualAwards, drivers, book] = await Promise.all([
+    getSeasons(supabaseEnv),
+    getManualAwards(supabaseEnv),
+    driversSelect(supabaseEnv),
+    loadSeasonNumberBook(supabaseEnv),
+  ]);
+  seasonNumbers = book;
   const seasonAwardsList = await computeSeasonAwardsHistory(supabaseEnv, seasons);
 
   const driverById = new Map(drivers.map((d) => [d.id, d]));

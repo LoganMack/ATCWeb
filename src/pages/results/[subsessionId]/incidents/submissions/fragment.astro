@@ -14,6 +14,7 @@ import {
   buildIncidentSubmissionsView,
   getIncidentSubmissions,
   getViewerCarNumber,
+  withSeasonInvolvedCars,
   type IncidentSubmissionDbRow,
 } from '../../../../../lib/incidentSubmissions';
 
@@ -42,18 +43,26 @@ if (Number.isFinite(subsessionId)) {
     console.error('Failed to load incident submissions:', err);
     loadError = err instanceof Error ? err.message : String(err);
   }
-  // Only for the comment buttons: a failure leaves the list without them.
-  if (!loadError && !posted && session && myDriverId && submissions.length > 0) {
-    const [mineResult, car] = await Promise.all([
-      getMyIncidents(supabaseEnv, session.accessToken).catch((err) => {
-        console.error('Failed to load the viewer’s incidents:', err instanceof Error ? err.message : 'unknown');
-        return null;
-      }),
-      getViewerCarNumber(supabaseEnv, myDriverId),
-    ]);
-    mine = mineResult?.rows ?? null;
-    viewerCar = car;
-  }
+  const seasonId = round?.season_id ?? null;
+  await Promise.all([
+    // Involved cars in the round's season numbers (FR2.3); never throws.
+    (async () => {
+      if (!loadError) submissions = await withSeasonInvolvedCars(supabaseEnv, submissions, seasonId);
+    })(),
+    // Only for the comment buttons: a failure leaves the list without them.
+    (async () => {
+      if (loadError || posted || !session || !myDriverId || submissions.length === 0) return;
+      const [mineResult, car] = await Promise.all([
+        getMyIncidents(supabaseEnv, session.accessToken).catch((err) => {
+          console.error('Failed to load the viewer’s incidents:', err instanceof Error ? err.message : 'unknown');
+          return null;
+        }),
+        getViewerCarNumber(supabaseEnv, myDriverId, seasonId),
+      ]);
+      mine = mineResult?.rows ?? null;
+      viewerCar = car;
+    })(),
+  ]);
 }
 
 if (!loadError && !round) {

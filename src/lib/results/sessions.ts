@@ -1,6 +1,35 @@
 import { restGet, type SupabaseEnv } from '../db/client';
 import { formatLapTime } from '../db/circuits';
 import { driversSelect, type DriverBasic } from './rows';
+import {
+  loadSeasonNumberBookFor,
+  roundParticipantIds,
+  withSeasonNumbers,
+  type SeasonNumberBook,
+} from '../seasonCarNumbers';
+
+/**
+ * cust_id -> rostered driver for one session. Everyone in the session or scored in the round took part, so
+ * shows their number for the round's season (BR2.1).
+ */
+function sessionDriversByCustId(
+  drivers: readonly DriverBasic[],
+  seasonId: string | null | undefined,
+  book: SeasonNumberBook,
+  classScores: readonly { driver_id: string }[],
+  sessionRows: readonly { cust_id: number }[],
+): Map<number, DriverBasic> {
+  const participants = roundParticipantIds(
+    classScores.map((s) => s.driver_id),
+    sessionRows.map((r) => r.cust_id),
+    drivers,
+  );
+  return new Map(
+    withSeasonNumbers(drivers, seasonId, book, participants)
+      .filter((d) => d.iracing_cust_id != null)
+      .map((d) => [d.iracing_cust_id as number, d]),
+  );
+}
 
 export interface QualifyingRow {
   driver: DriverBasic;
@@ -30,8 +59,10 @@ interface CuratedQualifyingRow {
 export async function getQualifyingForSubsession(
   env: SupabaseEnv,
   subsessionId: number,
+  /** The round's season: drivers then show their number for it (FR2.1); omitted, the primary number. */
+  seasonId?: string | null,
 ): Promise<{ overall: QualifyingRow[]; byClass: Map<number, QualifyingRow[]> }> {
-  const [qualRows, drivers, classScores] = await Promise.all([
+  const [qualRows, drivers, classScores, book] = await Promise.all([
     restGet<CuratedQualifyingRow[]>(
       env,
       `curated_qualifying_shown?select=subsession_id,cust_id,display_name,car_class_name,qual_position,best_lap_ten_thousandths&subsession_id=eq.${subsessionId}`,
@@ -41,11 +72,10 @@ export async function getQualifyingForSubsession(
       env,
       `race_score_results_public?select=driver_id,class_id&subsession_id=eq.${subsessionId}`,
     ),
+    loadSeasonNumberBookFor(env, seasonId),
   ]);
 
-  const driverByCustId = new Map(
-    drivers.filter((d) => d.iracing_cust_id != null).map((d) => [d.iracing_cust_id as number, d]),
-  );
+  const driverByCustId = sessionDriversByCustId(drivers, seasonId, book, classScores, qualRows);
   // First class_id seen per driver in this round — a driver's class doesn't
   // change race-to-race within one round, so any race_score_results row for them
   // here is as good as another.
@@ -135,8 +165,10 @@ interface CuratedPracticeRow {
 export async function getPracticeForSubsession(
   env: SupabaseEnv,
   subsessionId: number,
+  /** As getQualifyingForSubsession's `seasonId`. */
+  seasonId?: string | null,
 ): Promise<{ overall: PracticeRow[]; byClass: Map<number, PracticeRow[]> }> {
-  const [practiceRows, drivers, classScores] = await Promise.all([
+  const [practiceRows, drivers, classScores, book] = await Promise.all([
     restGet<CuratedPracticeRow[]>(
       env,
       `curated_practice_results_shown?select=subsession_id,cust_id,display_name,car_class_name,best_lap_ten_thousandths,laps&subsession_id=eq.${subsessionId}`,
@@ -146,11 +178,10 @@ export async function getPracticeForSubsession(
       env,
       `race_score_results_public?select=driver_id,class_id&subsession_id=eq.${subsessionId}`,
     ),
+    loadSeasonNumberBookFor(env, seasonId),
   ]);
 
-  const driverByCustId = new Map(
-    drivers.filter((d) => d.iracing_cust_id != null).map((d) => [d.iracing_cust_id as number, d]),
-  );
+  const driverByCustId = sessionDriversByCustId(drivers, seasonId, book, classScores, practiceRows);
   // First class_id seen per driver in this round — same reasoning as
   // getQualifyingForSubsession's identical block.
   const classIdByDriverId = new Map<string, number>();

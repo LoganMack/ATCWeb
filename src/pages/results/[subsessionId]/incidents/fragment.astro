@@ -31,6 +31,7 @@ import { getRoundResults, type RaceResultRow, type RoundResults } from '../../..
 import { getRoundLayoutsForSubsessions } from '../../../../lib/results/layoutLaps';
 import { resolveLayout } from '../../../../lib/results/layouts';
 import type { DriverBasic } from '../../../../lib/results/rows';
+import { loadSeasonNumberBookFor, withSeasonNumbersById } from '../../../../lib/seasonCarNumbers';
 import { matchCorners, turnLabelsFrom, type MapCorner } from '../../../../lib/turnMatch';
 import {
   effectiveIsWarning,
@@ -126,6 +127,7 @@ import {
   buildIncidentSubmissionsView,
   getIncidentSubmissions,
   getViewerCarNumber,
+  withSeasonInvolvedCars,
   type IncidentSubmissionSession,
 } from '../../../../lib/incidentSubmissions';
 import { getMyIncidents, type IncidentManagementRow } from '../../../../lib/incidents';
@@ -337,8 +339,9 @@ const adminCommentAction = adminDriverId ? `/drivers/${encodeURIComponent(adminD
 if (adminSession && round && !postedFlag) {
   try {
     const publicEnv = resolveSupabaseEnv(Astro.locals);
+    const seasonId = round.season_id;
     const [submissions, mine, viewerCar] = await Promise.all([
-      getIncidentSubmissions(publicEnv, subsessionId),
+      getIncidentSubmissions(publicEnv, subsessionId).then((rows) => withSeasonInvolvedCars(publicEnv, rows, seasonId)),
       adminDriverId
         ? getMyIncidents(publicEnv, adminSession.accessToken)
             .then((r): IncidentManagementRow[] | null => r.rows)
@@ -347,7 +350,7 @@ if (adminSession && round && !postedFlag) {
               return null;
             })
         : Promise.resolve(null),
-      adminDriverId ? getViewerCarNumber(publicEnv, adminDriverId) : Promise.resolve(null),
+      adminDriverId ? getViewerCarNumber(publicEnv, adminDriverId, seasonId) : Promise.resolve(null),
     ]);
     adminSubmissionSessions = buildIncidentSubmissionsView(submissions, mine, viewerCar);
   } catch (err) {
@@ -867,14 +870,21 @@ const [roundPenaltyData, , displayRoundNumber, reportingWindow] = await Promise.
   (async () => {
     if (!round || (roundPenaltiesByDriver.size === 0 && !isAdmin)) return;
     try {
-      const [seasonRounds, drivers, events] = await Promise.all([
+      const [seasonRounds, drivers, events, seasonNumbers] = await Promise.all([
         seasonRoundsPromise ?? Promise.resolve([]),
         getDrivers(supabaseEnv),
         getEvents(supabaseEnv),
+        loadSeasonNumberBookFor(supabaseEnv, round.season_id),
       ]);
       const roundStart = new Date(round.start_time).getTime();
       const earlierIds = seasonRounds.filter((r) => new Date(r.start_time).getTime() < roundStart).map((r) => r.subsession_id);
-      seasonDriverById = new Map(drivers.map((d) => [d.id, d]));
+      // Only this round's drivers show their season number; anyone else on the roster keeps the primary one (BR1.2).
+      seasonDriverById = withSeasonNumbersById(
+        new Map(drivers.map((d) => [d.id, d])),
+        round.season_id,
+        seasonNumbers,
+        new Set(driverById.keys()),
+      );
       seasonEvents = events;
       if (roundPenaltiesByDriver.size > 0) earlierSeasonPenalties = await getPenaltiesForSubsessions(supabaseEnv, earlierIds);
       seasonContextLoaded = true;
