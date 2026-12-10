@@ -14,8 +14,10 @@ import * as atc17 from './awardsFixture';
 const env = { url: 'https://db.example.test', anonKey: 'anon' } as SupabaseEnv;
 const LIMIT_MS = 5;
 
+// Skipped on CI by the owner's decision (2026-12-09): a GitHub runner timed this at 8.66 ms against about
+// 2.3 ms locally, so runner speed swamps the measurement. The 5 ms limit still holds on developer machines.
 describe('Season Leaders CPU guard', () => {
-  it(`computes and serialises a full season in under ${LIMIT_MS} ms (best of 10 after 5 warm-ups)`, async () => {
+  it.skipIf(Boolean(process.env.CI))(`computes and serialises a full season in under ${LIMIT_MS} ms (best of 10 after 5 warm-ups)`, async () => {
     const context = atc17.buildContext();
     const refs = {
       season: atc17.season,
