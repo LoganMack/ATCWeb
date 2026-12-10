@@ -1,7 +1,16 @@
 import { uploadToStorage } from './assets';
 import { formatDate } from './circuits';
-import { restDelete, restGet, restPatch, restPost, writeHeaders, type SupabaseEnv } from './client';
+import {
+  restDelete,
+  restGet,
+  restGetAll,
+  restPatch,
+  restPost,
+  writeHeaders,
+  type SupabaseEnv,
+} from './client';
 import privacyReads from '../privacyReads.json';
+import { participationKey } from '../admin/driverSeasonEdit';
 
 // --- Drivers (admin — raw FK columns, not the embedded/joined shape) -------
 
@@ -394,6 +403,74 @@ export function deleteDriverSeasonCarNumber(
     accessToken,
     `driver_season_car_numbers?driver_id=eq.${encodeURIComponent(driverId)}&season_id=eq.${encodeURIComponent(seasonId)}`,
   );
+}
+
+/** Every driver's number override in these seasons only, for the editor's free-number check (BR2.3). */
+export function getDriverSeasonCarNumbersForSeasons(env: SupabaseEnv, seasonIds: readonly string[]) {
+  const unique = [...new Set(seasonIds)];
+  if (unique.length === 0) return Promise.resolve([] as DriverSeasonCarNumber[]);
+  const list = unique.map((id) => encodeURIComponent(id)).join(',');
+  return restGet<DriverSeasonCarNumber[]>(
+    env,
+    `driver_season_car_numbers?select=${DRIVER_SEASON_CAR_NUMBER_SELECT}&season_id=in.(${list})`,
+  );
+}
+
+/**
+ * Whether a failed number write was refused by the one-number-per-season constraint (PostgREST answers a
+ * unique violation with 409 and code 23505), so the editor can show the clash message instead (BR3.5).
+ */
+export function isUniqueViolation(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  // Only the code: a 409 also covers foreign-key violations (23503), which are not a number clash.
+  return /\b23505\b/.test(message);
+}
+
+// --- Season participation (BR1.1) ---------------------------------------
+
+interface ParticipationRow {
+  driver_id: string;
+  season_id: string;
+  subsession_id: number;
+}
+
+/**
+ * The seasons this driver took part in: at least one scored result in a round that is not exhibition or
+ * test (BR1.1). One narrow read of the driver's own score rows; paged in a stable order.
+ */
+export async function getDriverParticipatedSeasonIds(
+  env: SupabaseEnv,
+  driverId: string,
+  excludedRoundIds: ReadonlySet<number>,
+): Promise<Set<string>> {
+  const rows = await restGetAll<ParticipationRow>(
+    env,
+    `race_score_results_public?select=driver_id,season_id,subsession_id&driver_id=eq.${encodeURIComponent(driverId)}&order=subsession_id.asc,race_number.asc`,
+  );
+  return new Set(rows.filter((r) => !excludedRoundIds.has(r.subsession_id)).map((r) => r.season_id));
+}
+
+/**
+ * Every (driver, season) pair that took part in these seasons only (BR1.1), as `participationKey` strings.
+ * Never a whole-history read: no seasons means no request.
+ */
+export async function getSeasonParticipants(
+  env: SupabaseEnv,
+  seasonIds: readonly string[],
+  excludedRoundIds: ReadonlySet<number>,
+): Promise<Set<string>> {
+  const unique = [...new Set(seasonIds)];
+  if (unique.length === 0) return new Set();
+  const list = unique.map((id) => encodeURIComponent(id)).join(',');
+  const rows = await restGetAll<ParticipationRow>(
+    env,
+    `race_score_results_public?select=driver_id,season_id,subsession_id&season_id=in.(${list})&order=subsession_id.asc,race_number.asc,driver_id.asc`,
+  );
+  const keys = new Set<string>();
+  for (const r of rows) {
+    if (!excludedRoundIds.has(r.subsession_id)) keys.add(participationKey(r.driver_id, r.season_id));
+  }
+  return keys;
 }
 
 export interface DriverOption {

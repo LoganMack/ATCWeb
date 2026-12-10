@@ -34,14 +34,17 @@ export interface RoundWithLayout extends RoundSummary {
 
 /**
  * Every round of these seasons with its layout, newest first: one read where the live path needs the
- * season's rounds and getRoundLayoutsForSubsessions.
+ * season's rounds and getRoundLayoutsForSubsessions. Memoized, so the homepage's standings and Season
+ * Leaders cards share one read of the current season.
  */
 export function getRoundsWithLayoutsForSeasons(env: SupabaseEnv, seasonIds: string[]) {
   if (seasonIds.length === 0) return Promise.resolve([] as RoundWithLayout[]);
   const ids = seasonIds.map((id) => encodeURIComponent(id)).join(',');
-  return restGetAll<RoundWithLayout>(
-    env,
-    `curated_rounds?select=${ROUND_SUMMARY_SELECT},layout&season_id=in.(${ids})&order=start_time.desc,subsession_id.asc`,
+  return memoized(env, 'getRoundsWithLayoutsForSeasons', [ids], () =>
+    restGetAll<RoundWithLayout>(
+      env,
+      `curated_rounds?select=${ROUND_SUMMARY_SELECT},layout&season_id=in.(${ids})&order=start_time.desc,subsession_id.asc`,
+    ),
   );
 }
 

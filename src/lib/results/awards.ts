@@ -10,33 +10,34 @@ import {
   type CircuitLayout,
 } from '../db/circuits';
 import { isDecidedChampionshipSeason } from './shared';
-import {
-  driversSelect,
-  getRaceScoresForSeasonsBulk,
-  resultKey,
-  type DriverBasic,
-  type ScoreRow,
-} from './rows';
-import { buildSeasonOverallContext, type SeasonOverallContext } from './seasonContext';
+import { driversSelect, getRaceScoresForSeasonsBulk, type DriverBasic } from './rows';
+import { buildSeasonOverallContext } from './seasonContext';
 import { computeOverallSeasonStandings } from './standings';
 import {
   getCuratedRaceResultsWithLapStatsBulk,
   getSeasonDriverExtendedStats,
   type DriverSeasonExtendedStats,
 } from './extendedStats';
-import { resolveLayout } from './layouts';
 import { getRoundLayoutsForSubsessions } from './layoutLaps';
-import { penalisedGaps, timePenaltiesByRaceDriver, type LeaderLap } from './raceDisplay';
 import { getAllRounds } from './rounds';
+import {
+  averageFinish,
+  computeMarginObservations,
+  computeMaxPossibleDistanceKm,
+  fastestLapCounts,
+  passesAttendanceGate,
+  roundsRun,
+  specialistPoints,
+} from './awardMetrics';
 
 // Season awards (History > Awards): twelve season-scoped honors, rules confirmed with Logan.
 // - Every award pools the whole field (classes are skill tiers, not car tiers), so points awards use the
 //   class-blind `overall_total`; Dominator/Defender alone rank within each class, per race.
 // - Rookie eligibility is rebuilt per season the way `sync_rookie_status()` works (no earlier season with
 //   3+ appearances), not read from today's `is_rookie`.
-// - Ironman's possible distance sums, per race, the most laps any entrant completed times the layout
-//   length.
+// - Ironman's possible distance sums, per race, the most laps any entrant completed times the layout length.
 // - Ties are shared: each award takes the best value and credits every driver (or race) that hit it.
+// The per-category calculations live in awardMetrics.ts, shared with the homepage Season Leaders card.
 
 /** One or more drivers, tied for this award's value — see this section's own doc comment on why ties are shared rather than arbitrarily broken. */
 export interface SeasonAwardWinner {
@@ -131,56 +132,6 @@ function pickBestFromValueMap(
   return bestValue === null
     ? null
     : { drivers: sortDriversByName(bestDriverIds, driverById), value: bestValue };
-}
-
-/**
- * Per race, the most laps any entrant completed times the layout length, summed over the season: the "max
- * distance possible" for Ironman.
- */
-function computeMaxPossibleDistanceKm(
-  overallContext: SeasonOverallContext,
-  circuits: Circuit[],
-  layouts: CircuitLayout[],
-  roundLayouts: Map<number, string | null>,
-): number {
-  const trackNameBySubsession = new Map(
-    overallContext.seasonRounds.map((r) => [r.subsession_id, r.track_name]),
-  );
-  const maxLapsByRace = new Map<string, number>();
-  for (const s of overallContext.overallScores) {
-    const custId = overallContext.custIdByDriverId.get(s.driver_id);
-    const raw =
-      custId != null
-        ? overallContext.rawByKey.get(resultKey(s.subsession_id, s.race_number, custId))
-        : undefined;
-    const laps = raw?.laps_complete ?? 0;
-    const key = `${s.subsession_id}:${s.race_number}`;
-    if (laps > (maxLapsByRace.get(key) ?? 0)) maxLapsByRace.set(key, laps);
-  }
-  let total = 0;
-  for (const [key, maxLaps] of maxLapsByRace) {
-    const subsessionId = Number(key.split(':')[0]);
-    const trackName = trackNameBySubsession.get(subsessionId);
-    if (!trackName) continue;
-    const layout = resolveLayout(trackName, roundLayouts.get(subsessionId) ?? null, circuits, layouts);
-    if (layout?.length_km) total += maxLaps * layout.length_km;
-  }
-  return total;
-}
-
-/**
- * A round's Endurance/Sprint Specialist class: its `curated_rounds.format`, or for a special-event round, one
- * race = endurance and more = sprint (Logan's rule).
- */
-function classifyRoundForSpecialistAwards(
-  subsessionId: number,
-  overallContext: SeasonOverallContext,
-  raceNumbersBySubsession: Map<number, Set<number>>,
-): 'endurance' | 'sprint' {
-  const explicit = overallContext.formatBySubsession.get(subsessionId);
-  if (explicit === 'endurance' || explicit === 'sprint') return explicit;
-  const raceCount = raceNumbersBySubsession.get(subsessionId)?.size ?? 1;
-  return raceCount > 1 ? 'sprint' : 'endurance';
 }
 
 /**
@@ -309,16 +260,15 @@ export async function computeSeasonAwardsHistory(
 
       // Sublime Finesse — corners per incident, minimum 50% of the season's
       // rounds attended (by appearances).
-      const maxAppearances = new Set(overallContext.overallScores.map((s) => s.subsession_id)).size;
+      const maxAppearances = roundsRun(overallContext.overallScores);
       const appearancesByDriverId = new Map(overallStandings.map((s) => [s.driver.id, s.appearances]));
+      const attends = (driverId: string) =>
+        passesAttendanceGate(appearancesByDriverId.get(driverId) ?? 0, maxAppearances);
       const sublimeFinesse = pickBestFromExtendedStats(
         extendedStats,
         driverById,
         (s) => s.cornersPerIncident,
-        (driverId) => {
-          const appearances = appearancesByDriverId.get(driverId) ?? 0;
-          return maxAppearances > 0 && appearances * 2 >= maxAppearances;
-        },
+        attends,
       );
 
       const leader = pickBestFromExtendedStats(extendedStats, driverById, (s) => s.lapsLed);
@@ -339,184 +289,19 @@ export async function computeSeasonAwardsHistory(
 
       // Consistency: best average overall finish, with the same 50%-of-rounds attendance gate as Sublime
       // Finesse so one great race can't win it.
-      const consistencyAccum = new Map<string, { sum: number; count: number }>();
-      for (const s of overallContext.overallScores) {
-        if (s.dsq) continue;
-        const position = s.position;
-        if (position === null) continue;
-        const a = consistencyAccum.get(s.driver_id) ?? { sum: 0, count: 0 };
-        a.sum += position;
-        a.count += 1;
-        consistencyAccum.set(s.driver_id, a);
-      }
-      const consistencyAverages = new Map<string, number>();
-      for (const [driverId, a] of consistencyAccum) {
-        if (a.count === 0) continue;
-        const appearances = appearancesByDriverId.get(driverId) ?? 0;
-        if (maxAppearances > 0 && appearances * 2 >= maxAppearances) {
-          consistencyAverages.set(driverId, a.sum / a.count);
-        }
-      }
+      const consistencyAverages = new Map(
+        [...averageFinish(overallContext.overallScores, 'position')].filter(([driverId]) =>
+          attends(driverId),
+        ),
+      );
       const consistency = pickBestFromValueMap(consistencyAverages, driverById, 'min');
 
       // Speed Demon — most races with the single fastest lap of the whole
       // field (every class together — see this section's doc comment).
-      const raceGroupsAll = new Map<string, ScoreRow[]>();
-      for (const s of overallContext.overallScores) {
-        const key = `${s.subsession_id}:${s.race_number}`;
-        if (!raceGroupsAll.has(key)) raceGroupsAll.set(key, []);
-        raceGroupsAll.get(key)!.push(s);
-      }
-      const fastestLapCounts = new Map<string, number>();
-      for (const group of raceGroupsAll.values()) {
-        let bestTime: number | null = null;
-        let bestDriverIds: string[] = [];
-        for (const s of group) {
-          if (s.dsq) continue;
-          const custId = overallContext.custIdByDriverId.get(s.driver_id);
-          const lapStatsRow =
-            custId != null
-              ? overallContext.lapStatsByKey.get(resultKey(s.subsession_id, s.race_number, custId))
-              : undefined;
-          const t = lapStatsRow?.best_lap_ten_thousandths ?? null;
-          if (t === null) continue;
-          if (bestTime === null || t < bestTime) {
-            bestTime = t;
-            bestDriverIds = [s.driver_id];
-          } else if (t === bestTime) {
-            bestDriverIds.push(s.driver_id);
-          }
-        }
-        for (const driverId of bestDriverIds) {
-          fastestLapCounts.set(driverId, (fastestLapCounts.get(driverId) ?? 0) + 1);
-        }
-      }
-      const speedDemon = pickBestFromValueMap(fastestLapCounts, driverById, 'max');
+      const speedDemon = pickBestFromValueMap(fastestLapCounts(overallContext), driverById, 'max');
 
-      // Dominator/Defender: biggest/smallest class-winning margin of a single race. When a penalty touched
-      // this class in a race, the gaps include time penalties re-zeroed to the new winner, as on the results
-      // page (raceDisplay.ts).
-      const classRaceGroups = new Map<string, ScoreRow[]>();
-      for (const s of overallContext.overallScores) {
-        const key = `${s.subsession_id}:${s.race_number}:${s.class_id}`;
-        if (!classRaceGroups.has(key)) classRaceGroups.set(key, []);
-        classRaceGroups.get(key)!.push(s);
-      }
-      const trackNameBySubsession = new Map(
-        overallContext.seasonRounds.map((r) => [r.subsession_id, r.track_name]),
-      );
-      // The race's on-track leader (finish_position 1), the reference laps down are counted from.
-      const leaderByRace = new Map<string, LeaderLap>();
-      for (const raw of overallContext.rawByKey.values()) {
-        if (raw.finish_position !== 1) continue;
-        leaderByRace.set(`${raw.subsession_id}:${raw.race_number}`, {
-          lapsComplete: raw.laps_complete,
-          averageLapTenThousandths:
-            overallContext.lapStatsByKey.get(resultKey(raw.subsession_id, raw.race_number, raw.cust_id))
-              ?.average_lap_ten_thousandths ?? null,
-        });
-      }
-      // subsession -> race:driver -> effective time penalty, from the penalties this reader may see.
-      const penaltiesBySubsession = new Map<number, Map<string, number>>();
-      const penaltyListBySubsession = new Map<number, typeof overallContext.penalties>();
-      for (const p of overallContext.penalties) {
-        if (!penaltyListBySubsession.has(p.subsession_id)) penaltyListBySubsession.set(p.subsession_id, []);
-        penaltyListBySubsession.get(p.subsession_id)!.push(p);
-      }
-      for (const [id, list] of penaltyListBySubsession)
-        penaltiesBySubsession.set(id, timePenaltiesByRaceDriver(list));
-
-      interface MarginObservation {
-        driverId: string;
-        margin: number;
-        subsessionId: number;
-        raceNumber: number;
-        trackName: string;
-      }
-      const marginObservations: MarginObservation[] = [];
-      for (const [key, group] of classRaceGroups) {
-        const [subsessionIdStr, raceNumberStr] = key.split(':');
-        const subsessionId = Number(subsessionIdStr);
-        const raceNumber = Number(raceNumberStr);
-
-        const field = group
-          .filter((s) => !s.dsq)
-          .map((s) => {
-            const custId = overallContext.custIdByDriverId.get(s.driver_id);
-            const raw =
-              custId != null
-                ? overallContext.rawByKey.get(resultKey(subsessionId, raceNumber, custId))
-                : undefined;
-            const lapStatsRow =
-              custId != null
-                ? overallContext.lapStatsByKey.get(resultKey(subsessionId, raceNumber, custId))
-                : undefined;
-            return {
-              id: s.driver_id,
-              position: raw?.adjusted_position ?? raw?.finish_position ?? null,
-              intervalTenThousandths: raw?.interval_ten_thousandths ?? null,
-              lapsComplete: raw?.laps_complete ?? null,
-              averageLapTenThousandths: lapStatsRow?.average_lap_ten_thousandths ?? null,
-            };
-          })
-          .filter((r) => r.position !== null);
-        if (field.length < 2) continue;
-
-        const racePenalties = penaltiesBySubsession.get(subsessionId) ?? new Map<string, number>();
-        const penaltyOf = (id: string) => racePenalties.get(`${raceNumber}:${id}`);
-        const touched = field.some((r) => penaltyOf(r.id) !== undefined);
-
-        let p1DriverId: string | null = null;
-        let margin: number | null = null;
-
-        if (touched) {
-          const gaps = penalisedGaps(
-            field,
-            (id) => (penaltyOf(id) ?? 0) * 10000,
-            leaderByRace.get(`${subsessionId}:${raceNumber}`) ?? {
-              lapsComplete: null,
-              averageLapTenThousandths: null,
-            },
-          );
-          // Only the lead-lap group has a real, comparable time gap; the class
-          // winner reads exactly 0 after re-zeroing.
-          const leadLap = [...gaps.entries()]
-            .filter(([, g]) => g.lapsDown === 0 && g.gapTenThousandths !== null)
-            .sort((a, b) => (a[1].gapTenThousandths as number) - (b[1].gapTenThousandths as number));
-          if (leadLap.length >= 2) {
-            const [[id1, g1], [, g2]] = leadLap;
-            p1DriverId = id1;
-            margin = (g2.gapTenThousandths as number) - (g1.gapTenThousandths as number);
-          }
-        } else {
-          const ranked = [...field].sort((a, b) => (a.position as number) - (b.position as number));
-          const [rp1, rp2] = ranked;
-          // Only a real, usable time gap for both (a negative interval means
-          // "a lap or more down," not a real gap — see `formatMargin`) counts
-          // as a margin here; anything else is skipped rather than guessed at.
-          if (
-            rp1.intervalTenThousandths !== null &&
-            rp2.intervalTenThousandths !== null &&
-            rp1.intervalTenThousandths >= 0 &&
-            rp2.intervalTenThousandths >= 0
-          ) {
-            const m = rp2.intervalTenThousandths - rp1.intervalTenThousandths;
-            if (m >= 0) {
-              p1DriverId = rp1.id;
-              margin = m;
-            }
-          }
-        }
-
-        if (p1DriverId === null || margin === null || margin < 0 || !driverById.has(p1DriverId)) continue;
-        marginObservations.push({
-          driverId: p1DriverId,
-          margin,
-          subsessionId,
-          raceNumber,
-          trackName: trackNameBySubsession.get(subsessionId) ?? 'Unknown',
-        });
-      }
+      // Dominator/Defender: biggest/smallest class-winning margin of a single race.
+      const marginObservations = computeMarginObservations(overallContext, (id) => driverById.has(id));
       // Ties are shared, and can span races and drivers, so every observation matching the best margin is
       // kept.
       let dominator: SeasonMarginAwardWinner | null = null;
@@ -541,25 +326,9 @@ export async function computeSeasonAwardsHistory(
       // Endurance/Sprint Specialist — class-blind points, restricted to one
       // round type, no drop weeks at all (unlike every other points-based
       // figure on this page).
-      const raceNumbersBySubsession = new Map<number, Set<number>>();
-      for (const s of overallContext.overallScores) {
-        if (!raceNumbersBySubsession.has(s.subsession_id))
-          raceNumbersBySubsession.set(s.subsession_id, new Set());
-        raceNumbersBySubsession.get(s.subsession_id)!.add(s.race_number);
-      }
-      const endurancePoints = new Map<string, number>();
-      const sprintPoints = new Map<string, number>();
-      for (const s of overallContext.overallScores) {
-        const points = s.overall_total;
-        const bucket =
-          classifyRoundForSpecialistAwards(s.subsession_id, overallContext, raceNumbersBySubsession) ===
-          'endurance'
-            ? endurancePoints
-            : sprintPoints;
-        bucket.set(s.driver_id, (bucket.get(s.driver_id) ?? 0) + points);
-      }
-      const enduranceSpecialist = pickBestFromValueMap(endurancePoints, driverById, 'max');
-      const sprintSpecialist = pickBestFromValueMap(sprintPoints, driverById, 'max');
+      const specialist = specialistPoints(overallContext);
+      const enduranceSpecialist = pickBestFromValueMap(specialist.endurance, driverById, 'max');
+      const sprintSpecialist = pickBestFromValueMap(specialist.sprint, driverById, 'max');
 
       const awards: SeasonAwards = {
         season,

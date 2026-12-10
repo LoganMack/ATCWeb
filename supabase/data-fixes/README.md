@@ -45,5 +45,6 @@ These four fixes predate the naming rule and keep their old names. They are exem
 | `20261123_set_layout_categories.sql`                    | 2026-11-27                | Claude, with the owner's OK |
 | `20261202_atc10_atc11_old_points_rulesets.sql`          | 2026-12-02                | Claude, with the owner's OK |
 | `20261207_delete_signup_abuse_accounts.sql`             | 2026-12-07 (167 accounts) | Claude, with the owner's OK |
+| `20261209_remove_stale_season_car_numbers.sql`          | to apply after merge      | not yet applied             |
 
 The sign-up abuse fix removed 167 accounts and their 167 "user added" Activity Log entries; no addresses were kept. Re-run it if more accounts with those usernames appear before CAPTCHA is on.

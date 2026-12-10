@@ -444,19 +444,25 @@ describe('resolveDriverByCarNumberForSeason', () => {
     ['a:s16', 9],
     ['c:s16', 4],
   ]);
+  // All three raced ATC16; ATC17 is the current season (BR2.1).
+  const eligibility = { currentSeasonId: 's17', participants: new Set(['a:s16', 'b:s16', 'c:s16']) };
 
   it('resolves the same number to different drivers per season', () => {
-    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's16', 9)).toBe(alice);
-    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's17', 9)).toBe(bob);
+    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's16', 9, eligibility)).toBe(alice);
+    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's17', 9, eligibility)).toBe(bob);
   });
 
   it('does not fall back to the current number of a driver with an override for that season', () => {
-    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's16', 3)).toBeUndefined();
-    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's16', 4)).toBe(carol);
+    expect(
+      resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's16', 3, eligibility),
+    ).toBeUndefined();
+    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's16', 4, eligibility)).toBe(carol);
   });
 
   it('gives undefined for an unknown number', () => {
-    expect(resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's17', 42)).toBeUndefined();
+    expect(
+      resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, 's17', 42, eligibility),
+    ).toBeUndefined();
   });
 });
 
