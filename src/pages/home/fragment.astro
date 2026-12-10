@@ -28,12 +28,16 @@ import type { TeamSeasonStanding } from '../../lib/results/teamStandings';
 import type { DriverSeasonExtras } from '../../lib/results/seasonCarTeam';
 import { getTeamsBasic, getAllTeamSeasonLogosSafe, driversSelect } from '../../lib/results/rows';
 import { loadHomeStandings, type StandingsViewRefs } from '../../lib/results/standingsView';
-import { isChampionshipSeason } from '../../lib/results/shared';
+import { currentSeason } from '../../lib/results/shared';
+import { loadSeasonLeaders, type LeaderRow, type SeasonLeadersResult } from '../../lib/results/seasonLeaders';
+import { buildSeasonLeadersPayload, type SeasonLeadersPayload } from '../../lib/home/seasonLeadersPayload';
+import { CATEGORY_OPTIONS, CLASS_OPTIONS, DEFAULT_CATEGORY, DEFAULT_CLASS } from '../../lib/home/seasonLeadersSelect';
 import { getPreviousResultWidget } from '../../lib/results/previousResult';
 import { getAllBroadcastVideos, getBroadcastRoundDetails } from '../../lib/results/broadcasts';
 import type { DriverSeasonStanding } from '../../lib/results/standingsCore';
 import { youtubeEmbedUrl } from '../../lib/siteSettings';
 import { classTagFull } from '../../lib/classColors';
+import { safeJson } from '../../lib/security';
 import { getReportingWindowForRound, getReportingPeriodHours, isReportingOpen, isRoundPosted } from '../../lib/incidentReports';
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
@@ -216,9 +220,10 @@ let standingsTabs: StandingsTab[] = [];
 // Per-driver car/team logos for the driver-standings tabs (see
 // getSeasonCarTeamStats' own doc comment) — keyed by driver id.
 let carTeamExtrasByDriverId = new Map<string, DriverSeasonExtras>();
+// The full Overall table, which Season Leaders reuses for Rookie of the Season.
+let homeOverallStandings: DriverSeasonStanding[] | undefined;
 try {
-  const championshipSeasons = seasons.filter((s) => isChampionshipSeason(s.name));
-  const activeSeason = championshipSeasons.find((s) => s.is_current) ?? championshipSeasons[0];
+  const activeSeason = currentSeason(seasons);
 
   if (activeSeason && standingsRefs) {
     const refs: Omit<StandingsViewRefs, 'circuits' | 'layouts'> = standingsRefs;
@@ -237,6 +242,7 @@ try {
     // One stored read of the season feeds every tab (BR2.2).
     const home = await loadHomeStandings(supabaseEnv, activeSeason, teamTabDefs.map((t) => t.classId), refs);
     carTeamExtrasByDriverId = home.extras;
+    homeOverallStandings = home.overall;
 
     standingsTabs = [
       { key: 'overall', label: 'Overall', type: 'driver', rows: home.overall.slice(0, 5) },
@@ -257,6 +263,34 @@ try {
 } catch (err) {
   console.error('Failed to load homepage standings widget:', err);
 }
+
+// --- Season Leaders, below Standings (D3, D4): after the standings so it reuses their reads (BR9.3). With
+// no current season the card is not rendered; a failed load shows the unavailable line (BR9.4).
+const leadersSeason = currentSeason(seasons);
+let seasonLeaders: SeasonLeadersResult | null = null;
+let leadersPayload: SeasonLeadersPayload | null = null;
+let defaultLeaders: LeaderRow[] = [];
+const leadersDriverById = new Map((standingsRefs?.drivers ?? []).map((d) => [d.id, d]));
+if (leadersSeason) {
+  seasonLeaders = standingsRefs
+    ? await loadSeasonLeaders(supabaseEnv, {
+        ...standingsRefs,
+        season: leadersSeason,
+        overallStandings: homeOverallStandings,
+      })
+    : { status: 'unavailable' };
+  if (seasonLeaders.status === 'ok' && standingsRefs) {
+    leadersPayload = buildSeasonLeadersPayload(
+      seasonLeaders.lists,
+      standingsRefs.drivers,
+      carTeamExtrasByDriverId,
+      standingsRefs.classes.map((c) => c.name),
+    );
+    defaultLeaders =
+      seasonLeaders.lists.find((l) => l.category === DEFAULT_CATEGORY && l.leaderClass === DEFAULT_CLASS)?.rows ?? [];
+  }
+}
+const leadersReady = seasonLeaders?.status === 'ok';
 
 // Cache this on Cloudflare's edge for a minute so most visits are served
 // instantly, while still picking up Supabase edits within ~60s.
@@ -555,6 +589,107 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
         )}
 
         <a href="/standings" class="mt-4 inline-block text-sm text-white/60 hover:text-white">Full standings &rarr;</a>
+
+        {seasonLeaders && (
+          <div class="mt-12" data-season-leaders data-state={seasonLeaders.status}>
+            <!-- Same header, selects and row panel as Standings. The default list is HTML; other lists come
+                 from the data block below, drawn by src/scripts/seasonLeaders.ts (started from index.astro). -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 class="font-display text-3xl">Season Leaders</h2>
+              <div class="flex flex-wrap justify-end gap-2">
+                <select
+                  id="season-leaders-category"
+                  aria-label="Award category"
+                  disabled={!leadersReady}
+                  class="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white outline-none transition hover:bg-white/10 focus:border-brand-primary disabled:opacity-50"
+                >
+                  {CATEGORY_OPTIONS.map((o) => (
+                    <option
+                      value={o.value}
+                      selected={o.value === DEFAULT_CATEGORY}
+                      data-classes={o.classes.join(' ')}
+                      data-label={o.label}
+                      class="bg-brand-ink text-white"
+                    >
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  id="season-leaders-class"
+                  aria-label="Class"
+                  disabled={!leadersReady}
+                  class="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white outline-none transition hover:bg-white/10 focus:border-brand-primary disabled:opacity-50"
+                >
+                  {CLASS_OPTIONS.map((o) => (
+                    <option value={o.value} selected={o.value === DEFAULT_CLASS} class="bg-brand-ink text-white">
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div class="mt-4 overflow-hidden rounded-xl border border-white/10 bg-brand-ink">
+              <ol id="season-leaders-list" aria-live="polite" data-category={DEFAULT_CATEGORY} data-class={DEFAULT_CLASS}>
+                {seasonLeaders.status === 'unavailable' ? (
+                  <li class="p-4 text-sm text-white/50">Season Leaders is unavailable right now.</li>
+                ) : seasonLeaders.status === 'no-results' ? (
+                  <li class="p-4 text-sm text-white/50">No results yet this season.</li>
+                ) : defaultLeaders.length === 0 ? (
+                  <li class="p-4 text-sm text-white/50">No driver qualifies yet.</li>
+                ) : (
+                  defaultLeaders.map((row) => {
+                    const driver = leadersDriverById.get(row.driverId);
+                    const extras = carTeamExtrasByDriverId.get(row.driverId);
+                    const primaryTeam = extras?.teams[0];
+                    return (
+                      <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
+                        <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position}</span>
+                        <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">
+                          <DriverLink id={row.driverId} hidden={driver?.is_hidden}>{shortDriverName(driver?.name ?? '')}</DriverLink>
+                          {driver?.car_number != null && <span class="text-white/40"> #{driver.car_number}</span>}
+                        </span>
+                        <span class="hidden h-5 w-6 flex-none items-center justify-center sm:flex">
+                          <DriverFlag nationality1={driver?.nationality_1} nationality2={driver?.nationality_2} />
+                        </span>
+                        <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
+                          {extras && extras.cars.length > 0 && <CarLogos cars={extras.cars} size="h-5 w-5" />}
+                        </span>
+                        <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
+                          {primaryTeam && <TeamLogo name={primaryTeam.teamName} logoUrl={primaryTeam.logoUrl} size="h-5 w-5" />}
+                        </span>
+                        {row.className && <span class={classTagFull(row.className)}>{row.className}</span>}
+                        {row.roundLabel && <span class="flex-none text-xs text-white/40">{row.roundLabel}</span>}
+                        <span class="w-[8rem] flex-none text-right text-sm tabular-nums text-white/60">{row.valueText}</span>
+                      </li>
+                    );
+                  })
+                )}
+              </ol>
+            </div>
+
+            {leadersPayload && (
+              <>
+                <template id="season-leaders-row">
+                  <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
+                    <span data-slot="position" class="w-5 flex-none text-center font-display text-lg text-white/50"></span>
+                    <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">
+                      <a data-slot="link" class="driver-link" title="Click to view profile"></a><span data-slot="name"></span><span data-slot="number" class="text-white/40"></span>
+                    </span>
+                    <span data-slot="flag" class="hidden h-5 w-6 flex-none items-center justify-center sm:flex"></span>
+                    <span data-slot="car" class="hidden h-5 w-5 flex-none items-center justify-center sm:flex"></span>
+                    <span data-slot="team" class="hidden h-5 w-5 flex-none items-center justify-center sm:flex"></span>
+                    <span data-slot="class"></span>
+                    <span data-slot="round" class="flex-none text-xs text-white/40"></span>
+                    <span data-slot="value" class="w-[8rem] flex-none text-right text-sm tabular-nums text-white/60"></span>
+                  </li>
+                </template>
+                <script type="application/json" id="season-leaders-data" set:html={safeJson(leadersPayload)} />
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
     </div>

@@ -153,7 +153,8 @@ describe('per-page phone changes (BR4.1 to BR4.11)', () => {
     expect(text).toMatch(/<div class="hidden sm:block" data-testid="upcoming-event-later">\s*<UpcomingEventCard /);
     expect(text).toContain('class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-result-flag"');
     expect(text).toContain('class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-standings-flag"');
-    expect(text.match(/min-w-0 flex-1 truncate text-sm font-semibold sm:text-base/g)).toHaveLength(4);
+    // Six: the four result and standings rows, plus Season Leaders' default row and its row template.
+    expect(text.match(/min-w-0 flex-1 truncate text-sm font-semibold sm:text-base/g)).toHaveLength(6);
     expect(text).toContain('class="mb-6 mt-1 hidden text-sm text-white/50 sm:block" data-testid="broadcast-subtitle"');
     // The Previous Result podium tiles (only used on the home page) follow the same rule.
     const podium = SRC['/src/components/PodiumTile.astro'];

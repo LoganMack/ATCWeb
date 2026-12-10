@@ -56,7 +56,7 @@ import PrivateProfileNotice from '../../components/PrivateProfileNotice.astro';
 import { getSeasons } from '../../lib/db/seasons';
 import { getTeamRosterWithTeamsForSeason } from '../../lib/db/teams';
 import { getOfficialRoundStartTimes } from '../../lib/results/rounds';
-import { isOnProbationNow } from '../../lib/penalties/penaltyPoints';
+import { probationCountdown } from '../../lib/penalties/probationCountdown';
 import ClassBadge from '../../components/ClassBadge.astro';
 import {
   PROBATION_DAYS_KEY,
@@ -165,7 +165,8 @@ if (!loadError && !driver) {
 // other privileged viewers never get profile_private from drivers_shown.
 const privateProfile = !loadError && isProfilePrivate(driver);
 
-let onProbationNow = false;
+/** Set while the driver is on probation (probationCountdown agrees with isOnProbationNow). */
+let probation: { text: string } | null = null;
 let statusTooltip: string | undefined;
 
 if (!loadError && driver && !privateProfile) {
@@ -181,7 +182,8 @@ if (!loadError && driver && !privateProfile) {
     const probationRounds = siteSettingInt(settings, PROBATION_ROUNDS_KEY);
     const inactivityDays = siteSettingInt(settings, INACTIVITY_DAYS_KEY);
     const inactivityRounds = siteSettingInt(settings, INACTIVITY_ROUNDS_KEY);
-    onProbationNow = isOnProbationNow(driver, events, new Date(), probationDays, probationRounds);
+    const countdown = probationCountdown(driver, events, new Date(), probationDays, probationRounds);
+    probation = countdown ? { text: countdown.text } : null;
     statusTooltip =
       buildInactivityNote(
         driver.driver_statuses?.name ?? null,
@@ -280,11 +282,21 @@ if (loadError || isOwner) markUncacheable(Astro);
                (sm:pr-32). -->
           <div class="absolute right-6 top-6 hidden flex-col items-end gap-1 text-right sm:right-8 sm:top-8 sm:flex">
             <div class="flex flex-wrap items-center justify-end gap-2">
-              <span class="text-sm font-semibold text-white/90">{statusName}</span>
-              {onProbationNow && (
-                <span class="text-[10px] font-semibold uppercase tracking-wide text-brand-pink">Probation</span>
+              {probation ? (
+                <span
+                  class="text-sm font-semibold text-brand-pink"
+                  title={probation.text}
+                  aria-label={`${statusName}. ${probation.text}`}
+                  data-probation
+                >
+                  {statusName}
+                </span>
+              ) : (
+                <span class="text-sm font-semibold text-white/90">{statusName}</span>
               )}
             </div>
+            {/* Visible too, for touch and keyboard users who never see a tooltip (BR6.5). */}
+            {probation && <p class="max-w-[16rem] text-xs text-brand-pink">{probation.text}</p>}
             {statusTooltip && (
               // buildInactivityNote()'s shared "a; b; c" string (src/lib/db/drivers.ts), shown one segment
               // per line here only; other statuses have no semicolons and stay one line.

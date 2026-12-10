@@ -27,3 +27,20 @@ export function isChampionshipSeason(seasonName: string): boolean {
 export function isDecidedChampionshipSeason(season: Pick<Season, 'name' | 'is_current'>): boolean {
   return isChampionshipSeason(season.name) && !season.is_current;
 }
+
+/**
+ * The one "current season" (BR1.4): the championship season marked current, else the newest championship
+ * season; null when there is none. The homepage Standings card, the driver editor, the number readers and
+ * Season Leaders all use it, so they never disagree.
+ */
+export function currentSeason<S extends Pick<Season, 'name' | 'is_current' | 'number'>>(
+  seasons: readonly S[],
+): S | null {
+  const championship = seasons.filter((s) => isChampionshipSeason(s.name));
+  const marked = championship.find((s) => s.is_current);
+  if (marked) return marked;
+  return championship.reduce<S | null>(
+    (best, s) => (best === null || s.number > best.number ? s : best),
+    null,
+  );
+}

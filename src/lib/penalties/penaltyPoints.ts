@@ -5,6 +5,7 @@
  */
 
 import { effectiveIsWarning, effectivePenaltyPoints, type PenaltyLike, type WarningLike } from './effective';
+import { probationElapsedDays, probationRoundsElapsed } from './probationCountdown';
 
 // ---------------------------------------------------------------------------
 // Penalty points (PP), warnings & probation — rules 57-62
@@ -30,19 +31,13 @@ export function isOnProbationNow(
   probationRounds: number = 4,
 ): boolean {
   if (!driver.on_probation || !driver.probation_started_at) return false;
-  const start = new Date(`${driver.probation_started_at}T00:00:00`);
-  const daysElapsed = (today.getTime() - start.getTime()) / 86_400_000;
+  const daysElapsed = probationElapsedDays(driver.probation_started_at, today);
   // Probation that starts after `today` isn't in effect yet. computeSeasonPPState
   // seeds its replay with the driver's stored (latest) probation, so without
   // this every penalty logged before that probation began counted double.
   if (daysElapsed < 0) return false;
   if (daysElapsed < probationDays) return true;
-
-  const todayStr = today.toISOString().slice(0, 10);
-  const roundsElapsed = events.filter(
-    (e) => e.event_date > driver.probation_started_at! && e.event_date <= todayStr,
-  ).length;
-  return roundsElapsed < probationRounds;
+  return probationRoundsElapsed(driver.probation_started_at, events, today) < probationRounds;
 }
 
 export interface ApplyPPResult {

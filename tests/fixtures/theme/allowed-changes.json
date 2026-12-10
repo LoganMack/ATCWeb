@@ -108,5 +108,15 @@
     "file": "src/components/Nav.astro",
     "classes": ["-mt-1.5", "absolute", "duration-150", "group-data-[dismissed]/side:!invisible", "group-data-[dismissed]/side:!opacity-0", "group-data-[flip]/side:left-auto", "group-data-[flip]/side:pl-0", "group-data-[flip]/side:pr-1.5", "group-data-[flip]/side:right-full", "group-data-[open]/side:opacity-100", "group-data-[open]/side:visible", "group-hover/side:opacity-100", "group-hover/side:visible", "invisible", "left-full", "opacity-0", "pl-1.5", "top-0", "transition-[opacity,visibility]", "z-50"],
     "reason": "Desktop nav side menus: the side panel fades in (opacity 0 to 1) while its row is hovered or opened by keyboard or click, a new state with no colour change (nav-side-menus BR1.6, BR1.7)."
+  },
+  {
+    "file": "src/pages/admin/drivers/[id].astro",
+    "classes": ["flex", "flex-wrap", "gap-x-6", "gap-y-2", "items-center", "p-2", "ring-2", "ring-brand-pink", "rounded-md", "sm:col-span-2", "text-sm"],
+    "reason": "Driver editor: a probation pair stored or posted with only one half set opens with a brand pink ring around the pair (driver-edit-season-leaders BR4.5)."
+  },
+  {
+    "file": "src/pages/admin/drivers/[id].astro",
+    "classes": ["bg-brand-ink", "flex", "flex-wrap", "gap-3", "items-center", "px-3", "py-2", "ring-2", "ring-brand-pink", "rounded-md", "text-sm"],
+    "reason": "Driver editor: a season row the save refused (a taken number, another admin's change, an invalid value) gets a brand pink ring in place of the faint white one (driver-edit-season-leaders BR3.3, BR3.4)."
   }
 ]

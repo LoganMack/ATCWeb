@@ -276,6 +276,12 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/auth-attempt-limits-fixtures.sql
 
+      # Same convention: only a full Admin deletes a driver (Staff still edit one), and anon reads the
+      # prior-veteran ids for the homepage Season Leaders card, ids only.
+      - name: Driver delete and prior veterans fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/driver-delete-admin-only-fixtures.sql
+
       # Every select string the readers send through the masked views, called through the local PostgREST
       # as anon and as an admin (NFR8.6). It seeds and commits its own rows and removes them at the end.
       - name: Masked view embeds through PostgREST

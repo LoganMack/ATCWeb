@@ -17,12 +17,7 @@ import {
   roundsSinceDate,
   setDriverCarNumber,
   getDriverSeasonClassesForDriver,
-  upsertDriverSeasonClass,
-  deleteDriverSeasonClass,
   getDriverSeasonCarNumbersForDriver,
-  getDriverSeasonCarNumbersForSeason,
-  upsertDriverSeasonCarNumber,
-  deleteDriverSeasonCarNumber,
   type DriverRecord,
   type DriverSeasonClass,
   type DriverSeasonCarNumber,
@@ -32,10 +27,18 @@ import { getSiteSettings, uploadToStorage } from '../../../lib/db/assets';
 import { getSeasons, type Season } from '../../../lib/db/seasons';
 import { formatDate } from '../../../lib/db/circuits';
 import { getOfficialRoundStartTimes } from '../../../lib/results/rounds';
-import { getAllProfiles, requireAdmin } from '../../../lib/auth';
+import { getAllProfiles, isFullAdmin, requireAdmin } from '../../../lib/auth';
 import { COUNTRIES } from '../../../lib/countries';
 import { INACTIVITY_DAYS_KEY, INACTIVITY_ROUNDS_KEY, siteSettingInt } from '../../../lib/siteSettings';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
+import {
+  savedSectionMessage,
+  seasonFieldNames,
+  validateProbationPair,
+  type PostedSeasonRow,
+  type SectionKind,
+} from '../../../lib/admin/driverSeasonEdit';
+import { loadListedSeasons, saveSeasonSection, type ListedSeasons } from '../../../lib/admin/driverSeasonSave';
 
 const admin = requireAdmin(Astro);
 if (admin instanceof Response) return admin;
@@ -43,12 +46,23 @@ if (admin instanceof Response) return admin;
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 const accessToken = admin.accessToken;
 const actor = { id: admin.user.id, name: actorNameFor(admin) };
+const fullAdmin = isFullAdmin(admin.profile);
 const { id } = Astro.params;
 const isNew = id === 'new';
 
 let error: string | null = null;
-let seasonClassError: string | null = null;
-let seasonNumberError: string | null = null;
+/** The posted main-form values, shown again after a refusal so nothing typed is lost. */
+let postedMain: Partial<DriverRecord> | null = null;
+
+/** One season section's state after a post: its message, the rows to ring, and the typed values to keep. */
+interface SectionView {
+  notice: string | null;
+  error: string | null;
+  errorSeasonIds: Set<string>;
+  typed: Map<string, PostedSeasonRow> | null;
+}
+const emptySection = (): SectionView => ({ notice: null, error: null, errorSeasonIds: new Set(), typed: null });
+const sections: Record<SectionKind, SectionView> = { class: emptySection(), number: emptySection() };
 
 function extFromFile(file: File): string {
   const fromName = file.name.split('.').pop();
@@ -125,110 +139,95 @@ function classesForSeason(season: Season) {
   );
 }
 
+// The seasons the driver took part in, plus the current one (BR1.2); both sections list these only.
+let listed: ListedSeasons<Season> = { seasons: [], currentSeasonId: null };
+if (!isNew && id) {
+  try {
+    listed = await loadListedSeasons(supabaseEnv, id, seasons);
+  } catch (err) {
+    console.error('Failed to load the seasons this driver took part in:', err);
+    error = "Couldn't load this driver's seasons, so the season sections are hidden. Reload to try again.";
+  }
+}
+const seasonNameById = new Map(seasons.map((s) => [s.id, s.name]));
+const seasonName = (seasonId: string) => seasonNameById.get(seasonId) ?? seasonId;
+
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent') ?? 'save');
 
   if (intent === 'delete' && !isNew && id) {
+    // Staff never see the button; this refuses a hand-made request before the database is asked (BR5.2).
+    if (!fullAdmin) {
+      error = 'Only an Admin can delete drivers.';
+    } else {
+      try {
+        // driver (below) isn't loaded yet at this point — fetch fresh for the
+        // log entry's label.
+        const deletedName = (await getDriverById(supabaseEnv, id))?.name;
+        await deleteDriver(supabaseEnv, accessToken, id);
+        await logActivity(supabaseEnv, accessToken, actor, {
+          action: 'delete',
+          entity_type: 'driver',
+          entity_label: deletedName,
+          entity_id: id,
+        });
+        return Astro.redirect('/admin/drivers', 302);
+      } catch (err) {
+        console.error('Failed to delete driver:', err);
+        error = 'Failed to delete this driver.';
+      }
+    }
+  } else if ((intent === 'save-classes' || intent === 'save-numbers') && !isNew && id) {
+    const kind: SectionKind = intent === 'save-classes' ? 'class' : 'number';
+    const view = sections[kind];
     try {
-      // driver (below) isn't loaded yet at this point — fetch fresh for the
-      // log entry's label.
-      const deletedName = (await getDriverById(supabaseEnv, id))?.name;
-      await deleteDriver(supabaseEnv, accessToken, id);
-      await logActivity(supabaseEnv, accessToken, actor, {
-        action: 'delete',
-        entity_type: 'driver',
-        entity_label: deletedName,
-        entity_id: id,
-      });
-      return Astro.redirect('/admin/drivers', 302);
-    } catch (err) {
-      console.error('Failed to delete driver:', err);
-      error = 'Failed to delete this driver.';
-    }
-  } else if ((intent === 'set-season-class' || intent === 'clear-season-class') && !isNew && id) {
-    const seasonId = String(form.get('season_id') ?? '');
-    if (seasonId) {
-      try {
-        if (intent === 'clear-season-class') {
-          await deleteDriverSeasonClass(supabaseEnv, accessToken, id, seasonId);
-        } else {
-          const classId = Number(form.get('class_id'));
+      const current = await getDriverById(supabaseEnv, id);
+      if (!current) return Astro.redirect('/admin/drivers', 302);
+      const result = await saveSeasonSection(supabaseEnv, accessToken, {
+        kind,
+        driver: current,
+        listed,
+        form,
+        allowedClassIds: (seasonId) => {
           const season = seasons.find((s) => s.id === seasonId);
-          if (!season || !classesForSeason(season).some((c) => c.id === classId)) {
-            seasonClassError = "That class didn't exist in the selected season.";
-          } else {
-            await upsertDriverSeasonClass(supabaseEnv, accessToken, { driver_id: id, season_id: seasonId, class_id: classId });
-          }
-        }
-        if (!seasonClassError) {
-          await logActivity(supabaseEnv, accessToken, actor, {
-            action: 'edit',
-            entity_type: 'driver',
-            entity_label: `Season class override (${seasons.find((s) => s.id === seasonId)?.name ?? seasonId})`,
-            entity_id: id,
-          });
-          return Astro.redirect(`/admin/drivers/${id}`, 302);
-        }
-      } catch (err) {
-        console.error('Failed to update driver season class:', err);
-        seasonClassError = err instanceof Error ? err.message : "Failed to save that season's class.";
+          return new Set(season ? classesForSeason(season).map((c) => c.id) : []);
+        },
+        className: (classId) => classes.find((c) => c.id === classId)?.name ?? String(classId),
+      });
+      const log = (label: string) =>
+        logActivity(supabaseEnv, accessToken, actor, {
+          action: 'edit',
+          entity_type: 'driver',
+          entity_label: label,
+          entity_id: id,
+        });
+      if (result.status === 'saved') {
+        await log(result.logLabel);
+        const savedIds = result.changes.map((c) => c.seasonId).join(',');
+        return Astro.redirect(`/admin/drivers/${id}?saved=${kind}&seasons=${encodeURIComponent(savedIds)}`, 302);
       }
-    }
-  } else if ((intent === 'set-season-number' || intent === 'clear-season-number') && !isNew && id) {
-    const seasonId = String(form.get('season_id') ?? '');
-    if (seasonId) {
-      try {
-        if (intent === 'clear-season-number') {
-          await deleteDriverSeasonCarNumber(supabaseEnv, accessToken, id, seasonId);
-        } else {
-          const carNumberRaw = String(form.get('car_number') ?? '').trim();
-          const seasonCarNumber = Number(carNumberRaw);
-          if (!carNumberRaw || !Number.isFinite(seasonCarNumber) || seasonCarNumber < 0) {
-            seasonNumberError = 'Enter a valid car number.';
-          } else {
-            // Check against every other driver's effective number this season (override, else current number)
-            // for a readable error; unique(season_id, car_number) (0044) is the backstop.
-            const [allDriversBasic, seasonCarNumbers] = await Promise.all([
-              getDriversBasic(supabaseEnv),
-              getDriverSeasonCarNumbersForSeason(supabaseEnv, seasonId),
-            ]);
-            const overrideByDriverId = new Map(seasonCarNumbers.map((r) => [r.driver_id, r.car_number]));
-            const conflict = allDriversBasic.find((other) => {
-              if (other.id === id) return false;
-              const effectiveNumber = overrideByDriverId.get(other.id) ?? other.car_number;
-              return effectiveNumber === seasonCarNumber;
-            });
-            if (conflict) {
-              seasonNumberError = `Car #${seasonCarNumber} is already used by ${conflict.name} for this season.`;
-            } else {
-              await upsertDriverSeasonCarNumber(supabaseEnv, accessToken, {
-                driver_id: id,
-                season_id: seasonId,
-                car_number: seasonCarNumber,
-              });
-            }
-          }
-        }
-        if (!seasonNumberError) {
-          await logActivity(supabaseEnv, accessToken, actor, {
-            action: 'edit',
-            entity_type: 'driver',
-            entity_label: `Season car number override (${seasons.find((s) => s.id === seasonId)?.name ?? seasonId})`,
-            entity_id: id,
-          });
-          return Astro.redirect(`/admin/drivers/${id}`, 302);
-        }
-      } catch (err) {
-        console.error('Failed to update driver season car number:', err);
-        seasonNumberError = err instanceof Error ? err.message : "Failed to save that season's number.";
+      if (result.status === 'unchanged') {
+        view.notice = 'Nothing changed.';
+      } else {
+        if (result.partialLogLabel) await log(result.partialLogLabel);
+        view.error = result.errors.map((e) => e.message).join(' ');
+        view.errorSeasonIds = new Set(result.errors.map((e) => e.seasonId));
+        if (result.keepTyped) view.typed = new Map(result.rows.map((r) => [r.seasonId, r]));
       }
+    } catch (err) {
+      console.error(`Failed to save driver season ${kind === 'class' ? 'classes' : 'numbers'}:`, err);
+      view.error = `Failed to save the season ${kind === 'class' ? 'classes' : 'numbers'}. Nothing else changed; try again.`;
     }
   } else {
     const data = readForm(form);
     const carNumber = readCarNumber(form);
+    postedMain = { ...data, car_number: carNumber, sign_up_date: String(form.get('sign_up_date') ?? '').trim() || null };
+    const probationError = isNew ? null : validateProbationPair(!!data.on_probation, data.probation_started_at ?? null);
     if (!data.name) {
       error = 'Name is required.';
+    } else if (probationError) {
+      error = probationError;
     } else if (
       (await getDriversBasic(supabaseEnv)).some(
         (other) => other.name.trim().toLowerCase() === data.name!.toLowerCase() && other.id !== id
@@ -328,7 +327,20 @@ if (!error) {
   if (qsError) error = qsError;
 }
 
-const d: Partial<DriverRecord> = driver ?? {
+// The confirmation after a section save's redirect, rebuilt from season ids so the query carries no free text.
+const savedKind = Astro.url.searchParams.get('saved');
+if (Astro.request.method === 'GET' && (savedKind === 'class' || savedKind === 'number')) {
+  const savedIds = (Astro.url.searchParams.get('seasons') ?? '').split(',').filter((s) => seasonNameById.has(s));
+  if (savedIds.length > 0) {
+    sections[savedKind].notice = savedSectionMessage(
+      savedKind,
+      savedIds.map((seasonId) => ({ seasonId, original: null, target: null, typed: null })),
+      seasonName,
+    );
+  }
+}
+
+const stored: Partial<DriverRecord> = driver ?? {
   name: '',
   car_number: null,
   status_id: newStatusId,
@@ -336,11 +348,6 @@ const d: Partial<DriverRecord> = driver ?? {
   is_rookie: true,
   is_hall_of_fame: false,
   is_ai: false,
-  appearances: 0,
-  starts: 0,
-  seasons_count: 0,
-  penalty_points: 0,
-  penalty_points_max: 11,
   starting_irating: null,
   photo_url: '',
   bio: '',
@@ -349,34 +356,46 @@ const d: Partial<DriverRecord> = driver ?? {
   nationality_1: null,
   nationality_2: null,
 };
+const d: Partial<DriverRecord> = postedMain ? { ...stored, ...postedMain } : stored;
 
-const statusName = statuses.find((s) => s.id === d.status_id)?.name ?? null;
+// A driver stored with only one of the pair set opens with both fields enabled and ringed (BR4.5); a
+// refused save shows the typed pair the same way.
+const probationMismatch = !isNew && validateProbationPair(!!d.on_probation, d.probation_started_at ?? null) !== null;
 
-// Per-season class overrides — see driver_season_classes
-// (0037_class_and_scoring_fixes.sql). A season with no row here just falls
-// back to the driver's primary class (d.class_id) above.
+const statusName = statuses.find((s) => s.id === stored.status_id)?.name ?? null;
+
+// Per-season class overrides (driver_season_classes, 0037). A season with no row falls back to the primary class.
 let driverSeasonClasses: DriverSeasonClass[] = [];
-if (!isNew && id) {
-  try {
-    driverSeasonClasses = await getDriverSeasonClassesForDriver(supabaseEnv, id);
-  } catch (err) {
-    console.error('Failed to load driver season classes:', err);
-  }
-}
-const seasonClassOverrideBySeasonId = new Map(driverSeasonClasses.map((r) => [r.season_id, r.class_id]));
-
-// Per-season car number overrides — see driver_season_car_numbers
-// (0044_driver_season_car_numbers.sql). A season with no row here just
-// falls back to the driver's current number (d.car_number) above.
+// Per-season car number overrides (driver_season_car_numbers, 0044). No row means the current number.
 let driverSeasonCarNumbers: DriverSeasonCarNumber[] = [];
 if (!isNew && id) {
   try {
-    driverSeasonCarNumbers = await getDriverSeasonCarNumbersForDriver(supabaseEnv, id);
+    [driverSeasonClasses, driverSeasonCarNumbers] = await Promise.all([
+      getDriverSeasonClassesForDriver(supabaseEnv, id),
+      getDriverSeasonCarNumbersForDriver(supabaseEnv, id),
+    ]);
   } catch (err) {
-    console.error('Failed to load driver season car numbers:', err);
+    console.error('Failed to load driver season overrides:', err);
   }
 }
+const seasonClassOverrideBySeasonId = new Map(driverSeasonClasses.map((r) => [r.season_id, r.class_id]));
 const seasonNumberOverrideBySeasonId = new Map(driverSeasonCarNumbers.map((r) => [r.season_id, r.car_number]));
+
+/** A season row's shown value, Reset state and ring: the typed values after a refusal, else the stored ones. */
+function rowView(kind: SectionKind, seasonId: string) {
+  const overrides: Map<string, number> = kind === 'class' ? seasonClassOverrideBySeasonId : seasonNumberOverrideBySeasonId;
+  const primary = kind === 'class' ? (driver?.class_id ?? null) : (driver?.car_number ?? null);
+  const override = overrides.get(seasonId);
+  const typed = sections[kind].typed?.get(seasonId);
+  return {
+    hasOverride: override !== undefined,
+    original: override === undefined ? '' : String(override),
+    value: typed ? typed.value : String(override ?? primary ?? ''),
+    reset: typed?.reset ?? false,
+    ringed: sections[kind].errorSeasonIds.has(seasonId),
+  };
+}
+const seasonLabel = (season: Season) => (season.id === listed.currentSeasonId ? `${season.name} (current)` : season.name);
 
 // Inactivity threshold is admin-editable now (0041_driver_settings.sql) —
 // loaded here purely so this note can quote the real configured numbers
@@ -411,7 +430,7 @@ if (!isNew && driver) {
 }
 
 // Taken-number lookup fetched once and matched as the admin types, excluding this driver's own number.
-const numberLookup = (await getDriversForNumberCheck(supabaseEnv)).filter((r) => r.id !== d.id);
+const numberLookup = (await getDriversForNumberCheck(supabaseEnv)).filter((r) => r.id !== stored.id);
 
 let profileNameById = new Map<string, string>();
 if (!isNew && driver && (driver.created_by || driver.updated_by)) {
@@ -422,6 +441,10 @@ if (!isNew && driver && (driver.created_by || driver.updated_by)) {
     console.error('Failed to load profiles for driver audit info:', err);
   }
 }
+
+const rowClass = (ringed: boolean) =>
+  `flex flex-wrap items-center gap-3 rounded-md bg-brand-ink px-3 py-2 text-sm ${ringed ? 'ring-2 ring-brand-pink' : 'ring-1 ring-white/10'}`;
+const noSeasonsText = "No seasons to show: this driver hasn't raced yet and there is no current season.";
 ---
 
 <AdminLayout title={isNew ? 'New Driver' : d.name || 'Edit Driver'} heading={isNew ? 'New Driver' : d.name || 'Edit Driver'}>
@@ -566,7 +589,7 @@ if (!isNew && driver && (driver.created_by || driver.updated_by)) {
 
     {!isNew && (
       <>
-        <label class="flex flex-col gap-1.5 text-sm">
+        <label class="flex flex-col gap-1.5 text-sm sm:col-span-2 sm:max-w-[50%] sm:pr-2">
           <span class="text-white/70">Sign-up date</span>
           <input
             type="date"
@@ -576,39 +599,41 @@ if (!isNew && driver && (driver.created_by || driver.updated_by)) {
           />
         </label>
 
-        <label class="flex flex-col gap-1.5 text-sm">
-          <span class="text-white/70">Probation started</span>
-          <input
-            type="date"
-            name="probation_started_at"
-            value={d.probation_started_at ?? ''}
-            class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
-          />
-        </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="on_probation" checked={d.on_probation} />
-          <span class="text-white/70">On probation</span>
-        </label>
+        <div
+          class={`flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md text-sm sm:col-span-2 ${probationMismatch ? 'p-2 ring-2 ring-brand-pink' : ''}`}
+          data-probation-pair
+          data-mismatch={probationMismatch ? 'true' : undefined}
+        >
+          <label class="flex items-center gap-2">
+            <input type="checkbox" name="on_probation" id="on_probation_input" checked={d.on_probation} />
+            <span class="text-white/70">On Probation</span>
+          </label>
+          <label class="flex items-center gap-2">
+            <span class="text-white/70">Probation Started</span>
+            <input
+              type="date"
+              name="probation_started_at"
+              id="probation_started_input"
+              value={d.probation_started_at ?? ''}
+              class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary disabled:cursor-not-allowed disabled:opacity-50"
+            />
+          </label>
+          {probationMismatch && <span class="text-xs text-brand-pink">Fill both or clear both</span>}
+        </div>
 
-        <label class="flex items-center gap-2 text-sm">
+        <label class="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="is_hall_of_fame" checked={d.is_hall_of_fame} />
-          <span class="text-white/70">Hall of Fame member</span>
+          <span class="text-white/70">Hall of Fame</span>
         </label>
 
-        <label class="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="is_ai" checked={d.is_ai} />
-          <span class="text-white/70">AI driver (hidden from roster/standings/stats; visible only in the exhibition results they connect to)</span>
-        </label>
-
-        <div class="flex flex-col gap-1.5 text-sm sm:col-span-2">
-          <span class="text-white/70">Career stats</span>
-          <div class="grid grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-white/10 bg-brand-ink px-3 py-2 text-white/70 sm:grid-cols-5">
-            <div><span class="text-white/40">Appearances</span> <span class="font-semibold text-white/90">{d.appearances}</span></div>
-            <div><span class="text-white/40">Starts</span> <span class="font-semibold text-white/90">{d.starts}</span></div>
-            <div><span class="text-white/40">Seasons</span> <span class="font-semibold text-white/90">{d.seasons_count}</span></div>
-            <div><span class="text-white/40">PP (season)</span> <span class="font-semibold text-white/90">{d.penalty_points}</span></div>
-            <div><span class="text-white/40">PP max</span> <span class="font-semibold text-white/90">{d.penalty_points_max}</span></div>
-          </div>
+        <div class="flex flex-col gap-1 text-sm sm:col-span-2">
+          <label class="flex items-center gap-2">
+            <input type="checkbox" name="is_ai" checked={d.is_ai} />
+            <span class="text-white/70">AI Driver</span>
+          </label>
+          <span class="pl-6 text-xs text-white/40">
+            Hidden from the roster, standings and stats; shown only in the exhibition results they connect to.
+          </span>
         </div>
 
         {driver && (driver.created_by || driver.updated_by) && (
@@ -641,112 +666,120 @@ if (!isNew && driver && (driver.created_by || driver.updated_by)) {
 
   {!isNew && (
     <div class="reveal mt-10 max-w-2xl border-t border-white/10 pt-6" style="transition-delay: 90ms">
-      <h2 class="text-lg font-semibold">Driver Class by Season</h2>
+      <h2 class="text-lg font-semibold" id="season-classes-heading">Driver Class by Season</h2>
 
-      {seasonClassError && (
-        <p class="mt-4 rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-3 text-sm text-white/80">{seasonClassError}</p>
+      {sections.class.notice && <p class="mt-4 text-sm text-white/60" role="status">{sections.class.notice}</p>}
+      {sections.class.error && (
+        <p class="mt-4 rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-3 text-sm text-white/80" role="alert">{sections.class.error}</p>
       )}
 
-      {seasons.length === 0 ? (
-        <p class="mt-4 text-sm text-white/40">No seasons yet — add one under Seasons first.</p>
+      {listed.seasons.length === 0 ? (
+        <p class="mt-4 text-sm text-white/40">{noSeasonsText}</p>
       ) : (
-        <ul class="mt-4 flex flex-col gap-2">
-          {seasons
-            .slice()
-            .sort((a, b) => b.number - a.number)
-            .map((season) => {
-              const options = classesForSeason(season);
-              const hasOverride = seasonClassOverrideBySeasonId.has(season.id);
-              const effectiveClassId = seasonClassOverrideBySeasonId.get(season.id) ?? d.class_id;
-              return (
-                <li class="flex flex-wrap items-center gap-3 rounded-md bg-brand-ink px-3 py-2 text-sm ring-1 ring-white/10">
-                  <span class="min-w-[8rem] font-semibold">{season.name}</span>
-                  <form method="POST" data-astro-reload class="flex flex-wrap items-center gap-3">
-                    <input type="hidden" name="intent" value="set-season-class" />
-                    <input type="hidden" name="season_id" value={season.id} />
-                    {options.map((c) => (
-                      <label class="flex items-center gap-1.5 text-xs text-white/60">
-                        <input
-                          type="radio"
-                          name="class_id"
-                          value={c.id}
-                          checked={c.id === effectiveClassId}
-                          class="h-3.5 w-3.5 border-white/20 bg-white/5 accent-brand-primary"
-                        />
-                        {c.name}{!hasOverride && c.id === d.class_id ? ' (primary)' : ''}
+        <form method="POST" data-astro-reload class="mt-4" data-season-section="class">
+          <input type="hidden" name="intent" value="save-classes" />
+          <fieldset aria-labelledby="season-classes-heading">
+            <ul class="flex flex-col gap-2">
+              {listed.seasons.map((season) => {
+                const row = rowView('class', season.id);
+                const names = seasonFieldNames('class', season.id);
+                return (
+                  <li class={rowClass(row.ringed)} data-season-row>
+                    <span class="min-w-[8rem] font-semibold">{seasonLabel(season)}</span>
+                    <input type="hidden" name={names.original} value={row.original} />
+                    <span class={`flex flex-wrap items-center gap-3 ${row.reset ? 'opacity-50' : ''}`} data-season-input>
+                      {classesForSeason(season).map((c) => (
+                        <label class="flex items-center gap-1.5 text-xs text-white/60">
+                          <input
+                            type="radio"
+                            name={names.value}
+                            value={c.id}
+                            checked={String(c.id) === row.value}
+                            disabled={row.reset}
+                            class="h-3.5 w-3.5 border-white/20 bg-white/5 accent-brand-primary"
+                          />
+                          {c.name}{c.id === driver?.class_id ? ' (primary)' : ''}
+                        </label>
+                      ))}
+                    </span>
+                    {row.hasOverride && (
+                      <label class="ml-auto flex items-center gap-1.5 text-xs text-white/50">
+                        <input type="checkbox" name={names.reset} checked={row.reset} data-season-reset />
+                        Reset
                       </label>
-                    ))}
-                    <button type="submit" class="btn btn-neutral btn-sm">
-                      Save
-                    </button>
-                  </form>
-                  {hasOverride && (
-                    <form method="POST" data-astro-reload>
-                      <input type="hidden" name="intent" value="clear-season-class" />
-                      <input type="hidden" name="season_id" value={season.id} />
-                      <button type="submit" class="text-xs font-semibold text-white/40 transition hover:text-brand-pink">Reset to primary</button>
-                    </form>
-                  )}
-                </li>
-              );
-            })}
-        </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          <div class="mt-3 flex justify-end">
+            <button type="submit" class="btn btn-primary btn-sm">Save classes</button>
+          </div>
+        </form>
       )}
     </div>
   )}
 
   {!isNew && (
     <div class="reveal mt-10 max-w-2xl border-t border-white/10 pt-6" style="transition-delay: 95ms">
-      <h2 class="text-lg font-semibold">Driver Number by Season</h2>
+      <h2 class="text-lg font-semibold" id="season-numbers-heading">Driver Number by Season</h2>
 
-      {seasonNumberError && (
-        <p class="mt-4 rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-3 text-sm text-white/80">{seasonNumberError}</p>
+      {sections.number.notice && <p class="mt-4 text-sm text-white/60" role="status">{sections.number.notice}</p>}
+      {sections.number.error && (
+        <p class="mt-4 rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-3 text-sm text-white/80" role="alert">{sections.number.error}</p>
       )}
 
-      {seasons.length === 0 ? (
-        <p class="mt-4 text-sm text-white/40">No seasons yet — add one under Seasons first.</p>
+      {listed.seasons.length === 0 ? (
+        <p class="mt-4 text-sm text-white/40">{noSeasonsText}</p>
       ) : (
-        <ul class="mt-4 flex flex-col gap-2">
-          {seasons
-            .slice()
-            .sort((a, b) => b.number - a.number)
-            .map((season) => {
-              const hasOverride = seasonNumberOverrideBySeasonId.has(season.id);
-              const effectiveNumber = seasonNumberOverrideBySeasonId.get(season.id) ?? d.car_number ?? '';
-              return (
-                <li class="flex flex-wrap items-center gap-3 rounded-md bg-brand-ink px-3 py-2 text-sm ring-1 ring-white/10">
-                  <span class="min-w-[8rem] font-semibold">{season.name}</span>
-                  <form method="POST" data-astro-reload class="flex flex-wrap items-center gap-2">
-                    <input type="hidden" name="intent" value="set-season-number" />
-                    <input type="hidden" name="season_id" value={season.id} />
-                    <input
-                      type="number"
-                      name="car_number"
-                      min="0"
-                      value={effectiveNumber}
-                      class="w-20 rounded-md border border-white/15 bg-white/5 px-2 py-1 text-sm text-white outline-none focus:border-brand-primary"
-                    />
-                    <button type="submit" class="btn btn-neutral btn-sm">
-                      Save
-                    </button>
-                    {!hasOverride && d.car_number !== null && <span class="text-xs text-white/30">(current)</span>}
-                  </form>
-                  {hasOverride && (
-                    <form method="POST" data-astro-reload>
-                      <input type="hidden" name="intent" value="clear-season-number" />
-                      <input type="hidden" name="season_id" value={season.id} />
-                      <button type="submit" class="text-xs font-semibold text-white/40 transition hover:text-brand-pink">Reset to current</button>
-                    </form>
-                  )}
-                </li>
-              );
-            })}
-        </ul>
+        <form method="POST" data-astro-reload class="mt-4" data-season-section="number">
+          <input type="hidden" name="intent" value="save-numbers" />
+          <fieldset aria-labelledby="season-numbers-heading">
+            <ul class="flex flex-col gap-2">
+              {listed.seasons.map((season) => {
+                const row = rowView('number', season.id);
+                const names = seasonFieldNames('number', season.id);
+                return (
+                  <li class={rowClass(row.ringed)} data-season-row>
+                    <span class="min-w-[8rem] font-semibold">{seasonLabel(season)}</span>
+                    <input type="hidden" name={names.original} value={row.original} />
+                    <span class={`flex items-center gap-1 ${row.reset ? 'opacity-50' : ''}`} data-season-input>
+                      <span class="text-white/40">#</span>
+                      <input
+                        type="number"
+                        name={names.value}
+                        min="0"
+                        step="1"
+                        value={row.value}
+                        disabled={row.reset}
+                        aria-label={`${season.name} car number`}
+                        class="w-20 rounded-md border border-white/15 bg-white/5 px-2 py-1 text-sm text-white outline-none focus:border-brand-primary"
+                      />
+                    </span>
+                    {!row.hasOverride && driver?.car_number !== null && (
+                      <span class="text-xs text-white/30">(current number)</span>
+                    )}
+                    {row.hasOverride && (
+                      <label class="ml-auto flex items-center gap-1.5 text-xs text-white/50">
+                        <input type="checkbox" name={names.reset} checked={row.reset} data-season-reset />
+                        Reset
+                      </label>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          <div class="mt-3 flex justify-end">
+            <button type="submit" class="btn btn-primary btn-sm">Save numbers</button>
+          </div>
+        </form>
       )}
     </div>
   )}
 
-  {!isNew && (
+  {!isNew && fullAdmin && (
     <form method="POST" data-astro-reload class="reveal mt-10 max-w-2xl border-t border-white/10 pt-6" style="transition-delay: 100ms">
       <input type="hidden" name="intent" value="delete" />
       <button
@@ -762,48 +795,5 @@ if (!isNew && driver && (driver.created_by || driver.updated_by)) {
 
 <script type="application/json" id="car-number-lookup-data" set:html={safeJson(numberLookup)} />
 <script>
-  document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLButtonElement>('[data-confirm]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        if (!confirm(btn.dataset.confirm || 'Are you sure?')) e.preventDefault();
-      });
-    });
-
-    const input = document.getElementById('car_number_input') as HTMLInputElement | null;
-    const hint = document.getElementById('car_number_hint');
-    const dataEl = document.getElementById('car-number-lookup-data');
-    if (!input || !hint || !dataEl) return;
-    let lookup: { car_number: number; name: string; driver_statuses: { name: string } | null }[] = [];
-    try {
-      lookup = JSON.parse(dataEl.textContent || '[]');
-    } catch {
-      lookup = [];
-    }
-
-    function updateHint() {
-      const raw = input!.value.trim();
-      if (!raw) {
-        hint!.textContent = '';
-        return;
-      }
-      const num = Number(raw);
-      const match = lookup.find((d) => d.car_number === num);
-      if (!match) {
-        hint!.textContent = 'Available.';
-        hint!.className = 'text-xs text-brand-primary';
-        return;
-      }
-      const status = match.driver_statuses?.name ?? 'unknown status';
-      if (status === 'Inactive') {
-        hint!.textContent = `#${num} is in use by ${match.name} (Inactive)`;
-        hint!.className = 'text-xs text-brand-gold';
-      } else {
-        hint!.textContent = `#${num} is in use by ${match.name} (${status}).`;
-        hint!.className = 'text-xs text-brand-pink';
-      }
-    }
-
-    input.addEventListener('input', updateHint);
-    updateHint();
-  });
+  import '../../../scripts/adminDriverEdit';
 </script>

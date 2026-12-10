@@ -9,13 +9,13 @@ import { driverHref } from '../lib/privacy';
 interface Props {
   driver: Driver;
   index?: number;
-  /** Whether rulebook rules 57-62's probation window is currently active for this driver — computed once for the whole roster in roster.astro (see isOnProbationNow), not per-row, since it needs the full events calendar. Shown as a badge under the Status cell. */
-  onProbation?: boolean;
+  /** Set while the driver is on probation (probationCountdown, worked out once for the roster): the status turns pink and bold, and the sentence becomes its tooltip and accessible name (BR6.1, BR6.5). */
+  probation?: { text: string } | null;
   /** Hover text for the Status cell — the same buildInactivityNote() breakdown ("Last raced ...; N/M rounds absent; N/M days absent") the admin Drivers list shows, computed once for the whole roster in roster.astro. Undefined omits the title attribute entirely. */
   statusTooltip?: string;
 }
 
-const { driver, index = 0, onProbation = false, statusTooltip } = Astro.props;
+const { driver, index = 0, probation = null, statusTooltip } = Astro.props;
 
 const className = driver.driver_classes?.name ?? '';
 const statusName = driver.driver_statuses?.name ?? '';
@@ -83,11 +83,19 @@ const href = driverHref(driver);
       <span>{driver.teams?.name ?? '—'}</span>
     </div>
   </td>
-  <td class="hidden py-2.5 pr-3 text-white/60 md:table-cell" data-col="status" title={statusTooltip}>
-    <div class="flex flex-col">
+  <td class="hidden py-2.5 pr-3 text-white/60 md:table-cell" data-col="status" title={probation ? undefined : statusTooltip}>
+    {probation ? (
+      <span
+        class="font-semibold text-brand-pink"
+        title={probation.text}
+        aria-label={`${statusName}. ${probation.text}`}
+        data-probation
+      >
+        {statusName}
+      </span>
+    ) : (
       <span>{statusName}</span>
-      {onProbation && <span class="text-[10px] font-semibold uppercase tracking-wide text-brand-pink">Probation</span>}
-    </div>
+    )}
   </td>
   <td
     class="hidden py-2.5 pr-4 text-white/60 lg:table-cell"

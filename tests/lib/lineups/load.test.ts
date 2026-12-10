@@ -65,7 +65,7 @@ const TABLES = {
 };
 
 describe('loadLineups', () => {
-  it('reads seven times in two waves and masks names through drivers_shown only', async () => {
+  it('reads in two waves, adds the previous season’s participation, and masks names through drivers_shown only', async () => {
     const paths = stub(TABLES);
     const board = await loadLineups(env(), '18');
     expect(board.kind).toBe('board');
@@ -77,10 +77,16 @@ describe('loadLineups', () => {
       'driver_season_car_numbers',
       'driver_season_car_numbers',
       'drivers_shown',
+      // Who took part in ATC17, after the exhibition and test rounds it leaves out (BR2.1, D2).
+      'round_overrides',
+      'round_overrides',
+      'race_score_results_public',
     ]);
     expect(paths[4]).toContain('season_id=eq.s18');
     expect(paths[5]).toContain('season_id=eq.s17');
     expect(paths[6]).toBe('drivers_shown?select=id,name,car_number,is_hidden&id=in.(d-carter,d-ruiz)');
+    // The current season (ATC18) never needs a participation read.
+    expect(paths[9]).toContain('season_id=in.(s17)&');
     expect(paths.some((p) => /^drivers\?/.test(p))).toBe(false);
     if (board.kind === 'board') {
       expect(board.noChanges).toBeNull();
