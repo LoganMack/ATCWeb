@@ -11,6 +11,7 @@ import {
 } from './client';
 import privacyReads from '../privacyReads.json';
 import { participationKey } from '../admin/driverSeasonEdit';
+import { memoized } from '../requestMemo';
 
 // --- Drivers (admin — raw FK columns, not the embedded/joined shape) -------
 
@@ -366,11 +367,18 @@ export function getDriverSeasonCarNumbersForSeason(env: SupabaseEnv, seasonId: s
   );
 }
 
-/** Every driver_season_car_numbers row, across every season — the manual Race Results and Incident Report CSV importers fetch this once (rather than per-round-season) to resolve a CSV row's car number to a driver_id for that round's own season, before falling back to drivers.car_number. */
+/**
+ * Every driver_season_car_numbers row, across every season — the manual Race Results and Incident Report CSV
+ * importers fetch this once (rather than per-round-season) to resolve a CSV row's car number to a driver_id for
+ * that round's own season, before falling back to drivers.car_number. Public pages read it through
+ * src/lib/seasonCarNumbers.ts. Memoized per request, so every loader in one render shares one subrequest (BR4.1).
+ */
 export function getAllDriverSeasonCarNumbers(env: SupabaseEnv) {
-  return restGet<DriverSeasonCarNumber[]>(
-    env,
-    `driver_season_car_numbers?select=${DRIVER_SEASON_CAR_NUMBER_SELECT}`,
+  return memoized(env, 'allDriverSeasonCarNumbers', [], () =>
+    restGet<DriverSeasonCarNumber[]>(
+      env,
+      `driver_season_car_numbers?select=${DRIVER_SEASON_CAR_NUMBER_SELECT}`,
+    ),
   );
 }
 

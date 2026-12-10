@@ -13,6 +13,7 @@ import { listKey } from '../awardCategories';
 import type { DriverBasic } from '../results/rows';
 import type { DriverSeasonExtras } from '../results/seasonCarTeam';
 import type { LeaderList } from '../results/seasonLeaders';
+import { withSeasonNumbers, type SeasonNumberBook } from '../seasonCarNumbers';
 
 /** One logo slot: an image, or the initials tile TeamLogo draws when there is none. */
 export interface LeaderLogo {
@@ -92,6 +93,20 @@ function driverCell(driver: DriverBasic, extras: DriverSeasonExtras | undefined)
         }
       : null,
   };
+}
+
+/**
+ * The driver records Season Leaders shows, each leader with their number for the card's season (FR3.7): a
+ * driver in any list took part in it (BR2.1). Everyone else keeps the primary number.
+ */
+export function leaderDriversForSeason(
+  lists: readonly LeaderList[],
+  drivers: readonly DriverBasic[],
+  seasonId: string,
+  book: SeasonNumberBook,
+): DriverBasic[] {
+  const leaders = new Set(lists.flatMap((list) => list.rows.map((r) => r.driverId)));
+  return withSeasonNumbers(drivers, seasonId, book, leaders);
 }
 
 export function buildSeasonLeadersPayload(

@@ -30,7 +30,17 @@ import { getTeamsBasic, getAllTeamSeasonLogosSafe, driversSelect } from '../../l
 import { loadHomeStandings, type StandingsViewRefs } from '../../lib/results/standingsView';
 import { currentSeason } from '../../lib/results/shared';
 import { loadSeasonLeaders, type LeaderRow, type SeasonLeadersResult } from '../../lib/results/seasonLeaders';
-import { buildSeasonLeadersPayload, type SeasonLeadersPayload } from '../../lib/home/seasonLeadersPayload';
+import {
+  buildSeasonLeadersPayload,
+  leaderDriversForSeason,
+  type SeasonLeadersPayload,
+} from '../../lib/home/seasonLeadersPayload';
+import {
+  EMPTY_SEASON_NUMBER_BOOK,
+  loadSeasonNumberBook,
+  withSeasonNumbersOnRows,
+  type SeasonNumberBook,
+} from '../../lib/seasonCarNumbers';
 import { CATEGORY_OPTIONS, CLASS_OPTIONS, DEFAULT_CATEGORY, DEFAULT_CLASS } from '../../lib/home/seasonLeadersSelect';
 import { getPreviousResultWidget } from '../../lib/results/previousResult';
 import { getAllBroadcastVideos, getBroadcastRoundDetails } from '../../lib/results/broadcasts';
@@ -222,6 +232,7 @@ let standingsTabs: StandingsTab[] = [];
 let carTeamExtrasByDriverId = new Map<string, DriverSeasonExtras>();
 // The full Overall table, which Season Leaders reuses for Rookie of the Season.
 let homeOverallStandings: DriverSeasonStanding[] | undefined;
+let homeSeasonNumbers: SeasonNumberBook = EMPTY_SEASON_NUMBER_BOOK;
 try {
   const activeSeason = currentSeason(seasons);
 
@@ -243,14 +254,18 @@ try {
     const home = await loadHomeStandings(supabaseEnv, activeSeason, teamTabDefs.map((t) => t.classId), refs);
     carTeamExtrasByDriverId = home.extras;
     homeOverallStandings = home.overall;
+    // The request's one season-number read, already made by the Previous Result card (FR3.7, BR4.1).
+    homeSeasonNumbers = await loadSeasonNumberBook(supabaseEnv);
+    const shownRows = (rows: DriverSeasonStanding[]) =>
+      withSeasonNumbersOnRows(rows.slice(0, 5), activeSeason.id, homeSeasonNumbers);
 
     standingsTabs = [
-      { key: 'overall', label: 'Overall', type: 'driver', rows: home.overall.slice(0, 5) },
+      { key: 'overall', label: 'Overall', type: 'driver', rows: shownRows(home.overall) },
       ...classes.map((c) => ({
         key: c.name,
         label: c.name,
         type: 'driver' as const,
-        rows: (home.byClass.find((b) => b.classId === c.id)?.rows ?? []).slice(0, 5),
+        rows: shownRows(home.byClass.find((b) => b.classId === c.id)?.rows ?? []),
       })),
       ...teamTabDefs.map((t) => ({
         key: t.key,
@@ -270,7 +285,7 @@ const leadersSeason = currentSeason(seasons);
 let seasonLeaders: SeasonLeadersResult | null = null;
 let leadersPayload: SeasonLeadersPayload | null = null;
 let defaultLeaders: LeaderRow[] = [];
-const leadersDriverById = new Map((standingsRefs?.drivers ?? []).map((d) => [d.id, d]));
+let leadersDriverById = new Map((standingsRefs?.drivers ?? []).map((d) => [d.id, d]));
 if (leadersSeason) {
   seasonLeaders = standingsRefs
     ? await loadSeasonLeaders(supabaseEnv, {
@@ -280,9 +295,16 @@ if (leadersSeason) {
       })
     : { status: 'unavailable' };
   if (seasonLeaders.status === 'ok' && standingsRefs) {
-    leadersPayload = buildSeasonLeadersPayload(
+    const leaderDrivers = leaderDriversForSeason(
       seasonLeaders.lists,
       standingsRefs.drivers,
+      leadersSeason.id,
+      homeSeasonNumbers,
+    );
+    leadersDriverById = new Map(leaderDrivers.map((d) => [d.id, d]));
+    leadersPayload = buildSeasonLeadersPayload(
+      seasonLeaders.lists,
+      leaderDrivers,
       carTeamExtrasByDriverId,
       standingsRefs.classes.map((c) => c.name),
     );
