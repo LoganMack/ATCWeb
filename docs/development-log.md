@@ -639,6 +639,10 @@ This was scaffolded in a sandboxed session without access to the npm registry, P
 
 ## 2026-10-22: Results and standings
 
+- The Awards page used to list every category in collapsible sections, each showing only the season winners. Since December 2026 a Category select shows one category at a time and a Season select (All, then decided seasons newest first) shows that season's full ranking with the winners in gold; both live in the address. The rankings come from the same ranker that picks the winners, so the winners did not change. (`src/lib/results/awardRankings.ts`)
+- Stats gained a Numbers page in December 2026: one row per car number with the career totals of every driver who ran it, filed under the number each driver used that season (saved season numbers, else the current number). (`src/lib/results/numberStats.ts`)
+- Advanced Stats gained a Pace Analysis view in December 2026: per season and class, each driver's qualifying, best lap and average lap as a percentage of the fastest in the same race (qualifying once per round), averaged over the season, ranked only with laps in at least half the counted races, with a race-by-race chart and table per driver. It reads one season's rows only. (`src/lib/results/paceAnalysis.ts`)
+- Awards, Numbers, Pace Analysis and the incidents lists show each driver's number from that season. Seasons before the saved season numbers were filled in show the driver's current number, so older rows can still be wrong until those seasons' numbers are saved in the driver editor. (`src/lib/seasonCarNumbers.ts`)
 - `computeDriverCareerStats` once shared each season's context across that season's computations but still fetched it once per season; with more than a handful of seasons that exceeded the Cloudflare Workers subrequest limit ("Too many subrequests by single Worker invocation"), so it now bulk-fetches everything once and filters in memory. (`src/lib/results/careerStats.ts`)
 - The public Champions page used to call `getChampions()` and then `getSeasonCarTeamStats()` per champion, which tripped the Workers subrequest limit; `getChampionsWithExtras()` replaced that by reusing the per-season context. (`src/lib/results/champions.ts`)
 - `getChampions` used to call `computeSeasonStandings` once per season with nothing precomputed, so its queries multiplied by every season and broke Admin > Champions and the public Champions page with "Too many subrequests"; it now bulk-fetches once, like `computeDriverCareerStats`. (`src/lib/results/champions.ts`)
@@ -664,6 +668,7 @@ This was scaffolded in a sandboxed session without access to the npm registry, P
 
 ## 2026-10-22: Penalties and incidents
 
+- History > Incidents used to sort the Season column as text (ATC10 before ATC9) and the Involved column by the text of the car numbers; since December 2026 they sort by season number and by how many cars were involved. (`src/components/IncidentsAllTable.astro`)
 - Before v0.15, editing a penalty's PP or appeal did not change the driver's season PP tally; since then the results page recomputes `computeSeasonPPState` over the whole season after every change instead of patching a counter. (`src/lib/db/penalties.ts`)
 - ResultsTable.astro keeps a private copy of the penalty tag logic (`penaltyTagLabel`) because importing, aliasing or wrapping the shared `sharedPenaltyTagLabel` made `astro check` stop typing that file's `Astro.props`, cascading into implicit-any errors. It reproduced with a cleared type cache and bisection found no smaller trigger; `npm run build` was unaffected. (`src/lib/penalties/effective.ts`)
 - The penalty tag reads "XPP" and "Warning" rather than "Penalty (XPP)" and "Penalty (Warning)" (Logan), so badge styling keys off `isRealPenaltyTag` instead of a "Penalty" prefix. Its "Racing Incident" (an entry with no effect) differs from the Incident Report's driverless Racing Incident (0020), which never reaches it. (`src/lib/penalties/effective.ts`)
@@ -732,6 +737,7 @@ This was scaffolded in a sandboxed session without access to the npm registry, P
 
 ## 2026-10-22: Navigation and layout
 
+- The site logo carried a "Beta" badge until December 2026, when it was removed. (`src/components/Nav.astro`)
 - The history pages' section picker was a row of tabs under the page title and is now a dropdown in each filter card; Race Results, Standings and Team Standings left it when they became top-level nav links. (`src/components/HistoryTabs.astro`)
 - On wide monitors the "Happening Now" marquee text popped in instead of scrolling in, because two server-rendered copies were narrower than the strip (reported by Logan); the nav script now measures and clones enough copies per half. (`src/components/Nav.astro`)
 - Frozen table headers stopped sticking on standings, team standings, roster, teams, the driver profile, driver stats, team stats, Hall of Fame and awards (Logan, September 2026), because the sections that hold a PageBanner had `overflow-hidden`, which made them scroll containers. Removing it fixed them with no visual change; results pages, which have no banner, were never affected. (`src/components/PageBanner.astro`)

@@ -2,15 +2,16 @@ import type { SupabaseEnv } from '../db/client';
 import { getStandingsExcludedRoundIds } from '../db/rounds';
 import { getScoringRulesets, type Season } from '../db/seasons';
 import { getPenaltiesForSubsessions } from '../db/penalties';
+import { getCircuits, getAllCircuitLayouts, type Circuit, type CircuitLayout } from '../db/circuits';
+import type { AwardCategory } from '../awardCategories';
 import {
-  displayDriverName,
-  getCircuits,
-  getAllCircuitLayouts,
-  type Circuit,
-  type CircuitLayout,
-} from '../db/circuits';
+  rankDriverValues,
+  rankingWinner,
+  rankMarginObservations,
+  type AwardRankingEntry,
+} from './awardRankings';
 import { isDecidedChampionshipSeason } from './shared';
-import { driversSelect, getRaceScoresForSeasonsBulk, type DriverBasic } from './rows';
+import { driversSelect, getRaceScoresForSeasonsBulk, type DriverBasic, type ScoreRow } from './rows';
 import { buildSeasonOverallContext } from './seasonContext';
 import { computeOverallSeasonStandings } from './standings';
 import {
@@ -63,8 +64,15 @@ export interface SeasonMarginAwardWinner {
   entries: SeasonMarginAwardEntry[];
 }
 
+/** Every computed category's full ranking for one season (FR5.4); keyed by the homepage category keys. */
+export type SeasonAwardRankings = Record<AwardCategory, AwardRankingEntry[]>;
+
 export interface SeasonAwards {
   season: Season;
+  /** Full rankings; each award below is its ranking's first tie group (BR5.1). */
+  rankings: SeasonAwardRankings;
+  /** Ironman's season-wide distance ceiling, shown with every Ironman value. */
+  ironmanMaxPossibleKm: number;
   rookieOfTheSeason: SeasonAwardWinner | null;
   sublimeFinesse: SeasonAwardWinner | null;
   leader: SeasonAwardWinner | null;
@@ -79,59 +87,64 @@ export interface SeasonAwards {
   sprintSpecialist: SeasonAwardWinner | null;
 }
 
-/** Alphabetical-by-display-name, for presenting a tied group of winners in a stable order. */
-function sortDriversByName(driverIds: string[], driverById: Map<string, DriverBasic>): DriverBasic[] {
-  return driverIds
-    .map((id) => driverById.get(id)!)
-    .sort((a, b) => displayDriverName(a.name).localeCompare(displayDriverName(b.name)));
-}
-
-/** Picks the single best VALUE straight off `DriverSeasonExtendedStats` and returns every driver tied at it (see this section's own doc comment on shared ties) — covers Sublime Finesse, Leader, Ironman's own total, Bonus Feature, and Naked Aggression, all of which are already computed there per driver per season. */
-function pickBestFromExtendedStats(
+/**
+ * One value per driver straight off `DriverSeasonExtendedStats` (Sublime Finesse, Leader, Ironman's own total,
+ * Bonus Feature, Naked Aggression); drivers the filter rejects or with no value are not candidates.
+ */
+function extendedValues(
   extendedStats: Map<string, DriverSeasonExtendedStats>,
-  driverById: Map<string, DriverBasic>,
   valueOf: (s: DriverSeasonExtendedStats) => number | null,
-  filter?: (driverId: string, s: DriverSeasonExtendedStats) => boolean,
-): SeasonAwardWinner | null {
-  let bestValue: number | null = null;
-  let bestDriverIds: string[] = [];
+  filter?: (driverId: string) => boolean,
+): [string, number][] {
+  const out: [string, number][] = [];
   for (const [driverId, stats] of extendedStats) {
-    if (!driverById.has(driverId)) continue;
-    if (filter && !filter(driverId, stats)) continue;
+    if (filter && !filter(driverId)) continue;
     const value = valueOf(stats);
-    if (value === null) continue;
-    if (bestValue === null || value > bestValue) {
-      bestValue = value;
-      bestDriverIds = [driverId];
-    } else if (value === bestValue) {
-      bestDriverIds.push(driverId);
-    }
+    if (value !== null) out.push([driverId, value]);
   }
-  return bestValue === null
-    ? null
-    : { drivers: sortDriversByName(bestDriverIds, driverById), value: bestValue };
+  return out;
 }
 
-/** Picks the single best VALUE out of a plain driverId -> total-value map and returns every driver tied at it — covers Speed Demon's fastest-lap tally, Consistency's average finish, and Endurance/Sprint Specialist's round-restricted point totals. */
-function pickBestFromValueMap(
-  values: Map<string, number>,
-  driverById: Map<string, DriverBasic>,
-  direction: 'max' | 'min' = 'max',
-): SeasonAwardWinner | null {
-  let bestValue: number | null = null;
-  let bestDriverIds: string[] = [];
-  for (const [driverId, value] of values) {
-    if (!driverById.has(driverId)) continue;
-    if (bestValue === null || (direction === 'max' ? value > bestValue : value < bestValue)) {
-      bestValue = value;
-      bestDriverIds = [driverId];
-    } else if (value === bestValue) {
-      bestDriverIds.push(driverId);
+/** The margin award's winners in today's shape: every (driver, race) at the best margin. */
+function marginWinner(entries: readonly AwardRankingEntry[]): SeasonMarginAwardWinner | null {
+  if (entries.length === 0) return null;
+  return {
+    value: entries[0].value,
+    entries: entries
+      .filter((e) => e.position === 1)
+      .flatMap((e) => (e.races ?? []).map((race) => ({ driver: e.driver, ...race }))),
+  };
+}
+
+/**
+ * Rookie of the Season eligibility per season (BR5.3), oldest season first: a driver is a candidate in a
+ * season they raced unless they reached 3 round appearances in one earlier championship season, the way
+ * `sync_rookie_status()` works. Exhibition rounds never count.
+ */
+export function rookieCandidatesBySeason(
+  championshipSeasons: readonly Pick<Season, 'id' | 'number'>[],
+  scores: readonly Pick<ScoreRow, 'season_id' | 'subsession_id' | 'driver_id'>[],
+  exhibitionIds: ReadonlySet<number>,
+): Map<string, Set<string>> {
+  const crossedThresholdSoFar = new Set<string>();
+  const candidatesBySeasonId = new Map<string, Set<string>>();
+  for (const season of [...championshipSeasons].sort((a, b) => a.number - b.number)) {
+    const appearancesByDriver = new Map<string, Set<number>>();
+    for (const s of scores) {
+      if (s.season_id !== season.id || exhibitionIds.has(s.subsession_id)) continue;
+      if (!appearancesByDriver.has(s.driver_id)) appearancesByDriver.set(s.driver_id, new Set());
+      appearancesByDriver.get(s.driver_id)!.add(s.subsession_id);
+    }
+    const candidates = new Set<string>();
+    for (const driverId of appearancesByDriver.keys()) {
+      if (!crossedThresholdSoFar.has(driverId)) candidates.add(driverId);
+    }
+    candidatesBySeasonId.set(season.id, candidates);
+    for (const [driverId, subsessionIds] of appearancesByDriver) {
+      if (subsessionIds.size >= 3) crossedThresholdSoFar.add(driverId);
     }
   }
-  return bestValue === null
-    ? null
-    : { drivers: sortDriversByName(bestDriverIds, driverById), value: bestValue };
+  return candidatesBySeasonId;
 }
 
 /**
@@ -177,30 +190,7 @@ export async function computeSeasonAwardsHistory(
     getRoundLayoutsForSubsessions(env, allSubsessionIds),
   ]);
 
-  // --- Rookie-of-the-Season eligibility pre-pass, oldest season first ---
-  // (independent of the main per-season loop below, which stays in
-  // `seasons`' own newest-first order for the returned history).
-  const championshipSeasonsAsc = [...championshipSeasons].sort((a, b) => a.number - b.number);
-  const crossedThresholdSoFar = new Set<string>();
-  const rookieCandidatesBySeasonId = new Map<string, Set<string>>();
-  for (const season of championshipSeasonsAsc) {
-    const seasonScores = bulkScores.filter(
-      (s) => s.season_id === season.id && !exhibitionIds.has(s.subsession_id),
-    );
-    const appearancesByDriver = new Map<string, Set<number>>();
-    for (const s of seasonScores) {
-      if (!appearancesByDriver.has(s.driver_id)) appearancesByDriver.set(s.driver_id, new Set());
-      appearancesByDriver.get(s.driver_id)!.add(s.subsession_id);
-    }
-    const candidates = new Set<string>();
-    for (const driverId of appearancesByDriver.keys()) {
-      if (!crossedThresholdSoFar.has(driverId)) candidates.add(driverId);
-    }
-    rookieCandidatesBySeasonId.set(season.id, candidates);
-    for (const [driverId, subsessionIds] of appearancesByDriver) {
-      if (subsessionIds.size >= 3) crossedThresholdSoFar.add(driverId);
-    }
-  }
+  const rookieCandidatesBySeasonId = rookieCandidatesBySeason(championshipSeasons, bulkScores, exhibitionIds);
 
   // --- Main per-season pass, `seasons`' own (newest-first) order ---
   const perSeason = await Promise.all(
@@ -238,112 +228,72 @@ export async function computeSeasonAwardsHistory(
         ),
       ]);
 
-      // Rookie of the Season — highest season points (with drops, matching
-      // the real standings) among drivers still rookie-eligible entering
-      // this season (see the pre-pass above).
+      // Rookie of the Season — highest season points (with drops, matching the real standings) among
+      // drivers still rookie-eligible entering this season (see the pre-pass above). The standing's own
+      // driver backs up the list, as the winner pick always credited every eligible standing.
       const rookieCandidates = rookieCandidatesBySeasonId.get(season.id) ?? new Set<string>();
-      let rookieBestPoints: number | null = null;
-      let rookieBestDriverIds: string[] = [];
-      for (const standing of overallStandings) {
-        if (!rookieCandidates.has(standing.driver.id)) continue;
-        if (rookieBestPoints === null || standing.totalPoints > rookieBestPoints) {
-          rookieBestPoints = standing.totalPoints;
-          rookieBestDriverIds = [standing.driver.id];
-        } else if (standing.totalPoints === rookieBestPoints) {
-          rookieBestDriverIds.push(standing.driver.id);
-        }
-      }
-      const rookieOfTheSeason: SeasonAwardWinner | null =
-        rookieBestPoints === null
-          ? null
-          : { drivers: sortDriversByName(rookieBestDriverIds, driverById), value: rookieBestPoints };
+      const rookieDrivers = new Map(driverById);
+      for (const standing of overallStandings)
+        if (!rookieDrivers.has(standing.driver.id)) rookieDrivers.set(standing.driver.id, standing.driver);
+      const rookie = rankDriverValues(
+        overallStandings
+          .filter((standing) => rookieCandidates.has(standing.driver.id))
+          .map((standing) => [standing.driver.id, standing.totalPoints] as const),
+        rookieDrivers,
+        'max',
+      );
 
-      // Sublime Finesse — corners per incident, minimum 50% of the season's
-      // rounds attended (by appearances).
+      // Sublime Finesse and Consistency need 50% of the season's rounds attended (by appearances), so one
+      // great race can't win them.
       const maxAppearances = roundsRun(overallContext.overallScores);
       const appearancesByDriverId = new Map(overallStandings.map((s) => [s.driver.id, s.appearances]));
       const attends = (driverId: string) =>
         passesAttendanceGate(appearancesByDriverId.get(driverId) ?? 0, maxAppearances);
-      const sublimeFinesse = pickBestFromExtendedStats(
-        extendedStats,
-        driverById,
-        (s) => s.cornersPerIncident,
-        attends,
-      );
+      const fromExtended = (valueOf: (s: DriverSeasonExtendedStats) => number | null, gate?: typeof attends) =>
+        rankDriverValues(extendedValues(extendedStats, valueOf, gate), driverById, 'max');
 
-      const leader = pickBestFromExtendedStats(extendedStats, driverById, (s) => s.lapsLed);
-      const bonusFeature = pickBestFromExtendedStats(extendedStats, driverById, (s) => s.bonusPoints);
-      const nakedAggression = pickBestFromExtendedStats(
-        extendedStats,
-        driverById,
-        (s) => s.netPositionsChange,
-      );
-
-      const ironmanBest = pickBestFromExtendedStats(extendedStats, driverById, (s) => s.distanceKm);
-      const ironman: SeasonIronmanWinner | null = ironmanBest
-        ? {
-            ...ironmanBest,
-            maxPossibleKm: computeMaxPossibleDistanceKm(overallContext, circuits, layouts, roundLayouts),
-          }
-        : null;
-
-      // Consistency: best average overall finish, with the same 50%-of-rounds attendance gate as Sublime
-      // Finesse so one great race can't win it.
-      const consistencyAverages = new Map(
-        [...averageFinish(overallContext.overallScores, 'position')].filter(([driverId]) =>
-          attends(driverId),
-        ),
-      );
-      const consistency = pickBestFromValueMap(consistencyAverages, driverById, 'min');
-
-      // Speed Demon — most races with the single fastest lap of the whole
-      // field (every class together — see this section's doc comment).
-      const speedDemon = pickBestFromValueMap(fastestLapCounts(overallContext), driverById, 'max');
-
-      // Dominator/Defender: biggest/smallest class-winning margin of a single race.
+      // Speed Demon counts races with the single fastest lap of the whole field (every class together).
+      // Dominator/Defender: biggest/smallest class-winning margin of a single race; ties can span races.
+      // Endurance/Sprint Specialist: class-blind points from one round type, no drop weeks at all.
       const marginObservations = computeMarginObservations(overallContext, (id) => driverById.has(id));
-      // Ties are shared, and can span races and drivers, so every observation matching the best margin is
-      // kept.
-      let dominator: SeasonMarginAwardWinner | null = null;
-      let defender: SeasonMarginAwardWinner | null = null;
-      if (marginObservations.length > 0) {
-        const maxMargin = Math.max(...marginObservations.map((o) => o.margin));
-        const minMargin = Math.min(...marginObservations.map((o) => o.margin));
-        const entriesAt = (margin: number): SeasonMarginAwardEntry[] =>
-          marginObservations
-            .filter((o) => o.margin === margin)
-            .map((o) => ({
-              driver: driverById.get(o.driverId)!,
-              subsessionId: o.subsessionId,
-              raceNumber: o.raceNumber,
-              trackName: o.trackName,
-            }))
-            .sort((a, b) => displayDriverName(a.driver.name).localeCompare(displayDriverName(b.driver.name)));
-        dominator = { value: maxMargin, entries: entriesAt(maxMargin) };
-        defender = { value: minMargin, entries: entriesAt(minMargin) };
-      }
-
-      // Endurance/Sprint Specialist — class-blind points, restricted to one
-      // round type, no drop weeks at all (unlike every other points-based
-      // figure on this page).
       const specialist = specialistPoints(overallContext);
-      const enduranceSpecialist = pickBestFromValueMap(specialist.endurance, driverById, 'max');
-      const sprintSpecialist = pickBestFromValueMap(specialist.sprint, driverById, 'max');
+      const rankings: SeasonAwardRankings = {
+        rookie,
+        sublimeFinesse: fromExtended((s) => s.cornersPerIncident, attends),
+        leader: fromExtended((s) => s.lapsLed),
+        ironman: fromExtended((s) => s.distanceKm),
+        consistency: rankDriverValues(
+          [...averageFinish(overallContext.overallScores, 'position')].filter(([id]) => attends(id)),
+          driverById,
+          'min',
+        ),
+        bonusFeature: fromExtended((s) => s.bonusPoints),
+        nakedAggression: fromExtended((s) => s.netPositionsChange),
+        speedDemon: rankDriverValues(fastestLapCounts(overallContext), driverById, 'max'),
+        dominator: rankMarginObservations(marginObservations, driverById, 'max'),
+        defender: rankMarginObservations(marginObservations, driverById, 'min'),
+        enduranceSpecialist: rankDriverValues(specialist.endurance, driverById, 'max'),
+        sprintSpecialist: rankDriverValues(specialist.sprint, driverById, 'max'),
+      };
+      const ironmanMaxPossibleKm = computeMaxPossibleDistanceKm(overallContext, circuits, layouts, roundLayouts);
+      const ironmanBest = rankingWinner(rankings.ironman);
 
       const awards: SeasonAwards = {
         season,
-        rookieOfTheSeason,
-        sublimeFinesse,
-        leader,
-        ironman,
-        consistency,
-        bonusFeature,
-        nakedAggression,
-        speedDemon,
-        dominator,
-        defender,
-        enduranceSpecialist,
-        sprintSpecialist,
+        rankings,
+        ironmanMaxPossibleKm,
+        rookieOfTheSeason: rankingWinner(rankings.rookie),
+        sublimeFinesse: rankingWinner(rankings.sublimeFinesse),
+        leader: rankingWinner(rankings.leader),
+        ironman: ironmanBest ? { ...ironmanBest, maxPossibleKm: ironmanMaxPossibleKm } : null,
+        consistency: rankingWinner(rankings.consistency),
+        bonusFeature: rankingWinner(rankings.bonusFeature),
+        nakedAggression: rankingWinner(rankings.nakedAggression),
+        speedDemon: rankingWinner(rankings.speedDemon),
+        dominator: marginWinner(rankings.dominator),
+        defender: marginWinner(rankings.defender),
+        enduranceSpecialist: rankingWinner(rankings.enduranceSpecialist),
+        sprintSpecialist: rankingWinner(rankings.sprintSpecialist),
       };
       return awards;
     }),

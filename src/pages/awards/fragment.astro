@@ -10,13 +10,18 @@ import { resolveSupabaseEnv } from '../../lib/db/client';
 import { getSeasons, type Season, type SeasonLogoPair } from '../../lib/db/seasons';
 import { getManualAwards, type ManualAward } from '../../lib/db/awards';
 import { displayDriverName } from '../../lib/db/circuits';
-import {
-  computeSeasonAwardsHistory,
-  type SeasonAwardWinner,
-  type SeasonMarginAwardWinner,
-} from '../../lib/results/awards';
+import { computeSeasonAwardsHistory, type SeasonAwards } from '../../lib/results/awards';
+import type { AwardRaceRef } from '../../lib/results/awardRankings';
 import { driversSelect, type DriverBasic } from '../../lib/results/rows';
-import { awardValueText, type AwardCategory } from '../../lib/results/awardMetrics';
+import { awardValueText } from '../../lib/results/awardMetrics';
+import {
+  AWARD_PAGE_CATEGORY_INFO,
+  MANUAL_AWARD_KEYS,
+  isComputedAwardCategory,
+  seasonAwardsField,
+  type AwardPageCategory,
+} from '../../lib/awardCategories';
+import { awardedSeasons, resolveAwardsQuery } from '../../lib/awardsQuery';
 import {
   EMPTY_SEASON_NUMBER_BOOK,
   loadSeasonNumberBook,
@@ -25,20 +30,16 @@ import {
 } from '../../lib/seasonCarNumbers';
 
 /**
- * The twelve awards as a fragment for the awards.astro shell, since computeSeasonAwardsHistory
- * (src/lib/results/awards.ts) covers every season. Returns bare HTML for the shell's container; never linked
- * directly.
+ * One award category as a fragment for the awards.astro shell (pace-numbers-awards FR5): All lists each
+ * season's winner, one season lists the full ranking with the winner highlighted. computeSeasonAwardsHistory
+ * (src/lib/results/awards.ts) covers every season, since Rookie of the Season needs the earlier ones. Returns
+ * bare HTML for the shell's container; never linked directly.
  */
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 
-// One value formatter for this page and the homepage Season Leaders card (BR7.13).
-function valueText(category: AwardCategory, winner: { value: number } | null, possibleKm?: number): string | null {
-  return winner ? awardValueText(category, winner.value, possibleKm) : null;
-}
-
-/** One tied-for-the-award driver's display data, alongside that driver's own link (only ever more than one entry apart from another when the section is a Dominator/Defender-style margin award — a margin tie can span different races/drivers, so each entry carries its own link rather than the row sharing one). */
-interface WinnerDisplay {
+/** One driver in a row, with the race their value came from when the category has one. */
+interface DriverDisplay {
   driverId: string;
   driverName: string;
   /** drivers_shown.is_hidden (U4): no profile link. */
@@ -46,30 +47,34 @@ interface WinnerDisplay {
   carNumber: number | null;
   nationality1: string | null;
   nationality2: string | null;
-  link?: { href: string; label: string };
+  races: { href: string; label: string }[];
 }
 
-interface AwardRow {
+/** All view: one season's winner(s). */
+interface WinnerRow {
   seasonName: string;
   seasonLogo: SeasonLogoPair | null;
-  winners: WinnerDisplay[];
+  winners: DriverDisplay[];
   valueText: string | null;
 }
 
-interface AwardSection {
-  key: string;
-  label: string;
-  description: string;
-  hasLinks: boolean;
-  /** False for Best Racecraft/Most Improved — steward picks with no number attached, so the Value column has nothing to show. Defaults true (every computed award has a value). */
-  hasValue?: boolean;
-  rows: AwardRow[];
+/** One season view: one ranked driver (BR5.1, BR5.2). */
+interface RankingRow {
+  position: number | null;
+  isWinner: boolean;
+  driver: DriverDisplay;
+  valueText: string | null;
 }
 
-// Saved season numbers; each award row's winners show their number for that row's season (FR3.3).
+// Saved season numbers; every driver shows their number for that row's season (FR3.3).
 let seasonNumbers: SeasonNumberBook = EMPTY_SEASON_NUMBER_BOOK;
 
-function winnerDisplay(driver: DriverBasic, seasonId: string, link?: { href: string; label: string }): WinnerDisplay {
+const raceLink = (race: AwardRaceRef) => ({
+  href: `/results/${race.subsessionId}`,
+  label: `${race.trackName}${race.raceNumber > 1 ? ` — Race ${race.raceNumber}` : ''}`,
+});
+
+function driverDisplay(driver: DriverBasic, seasonId: string, races: AwardRaceRef[] = []): DriverDisplay {
   return {
     driverId: driver.id,
     driverName: displayDriverName(driver.name),
@@ -77,55 +82,46 @@ function winnerDisplay(driver: DriverBasic, seasonId: string, link?: { href: str
     carNumber: shownCarNumber(driver, seasonId, seasonNumbers, true),
     nationality1: driver.nationality_1,
     nationality2: driver.nationality_2,
-    link,
+    races: races.map(raceLink),
   };
 }
 
-function row(season: Season, winners: WinnerDisplay[], valueText: string | null): AwardRow {
-  return {
-    seasonName: season.name,
-    seasonLogo: season.logo_url ? { dark: season.logo_url, light: season.logo_url_light } : null,
-    winners,
-    valueText,
-  };
-}
+const seasonLogo = (season: Season): SeasonLogoPair | null =>
+  season.logo_url ? { dark: season.logo_url, light: season.logo_url_light } : null;
 
-/** Builds a row for a plain (non-margin) award, whose ties are simply "multiple drivers, same one value" — every award except Dominator/Defender. */
-function simpleRow(season: Season, winner: SeasonAwardWinner | null, valueText: string | null): AwardRow {
-  return row(season, winner ? winner.drivers.map((d) => winnerDisplay(d, season.id)) : [], valueText);
-}
-
-/**
- * A margin award row (Dominator/Defender): each tied entry is its own (driver, race) pair
- * (SeasonMarginAwardEntry in src/lib/results/awards.ts).
- */
-function marginRow(season: Season, winner: SeasonMarginAwardWinner | null, valueText: string | null): AwardRow {
-  return row(
-    season,
-    winner
-      ? winner.entries.map((e) =>
-          winnerDisplay(e.driver, season.id, {
-            href: `/results/${e.subsessionId}`,
-            label: `${e.trackName}${e.raceNumber > 1 ? ` — Race ${e.raceNumber}` : ''}`,
-          })
-        )
-      : [],
-    valueText
-  );
-}
-
-/** Builds a row for Best Racecraft/Most Improved — steward-picked, not computed (see 0069_manual_awards.sql), so there's no numeric value to show, just the winner(s). Ties are just more than one row on file for the same (season, award), same "shared, never arbitrarily broken" convention every computed award above already follows. */
-function manualAwardRow(season: Season, entries: ManualAward[], driverById: Map<string, DriverBasic>): AwardRow {
-  const winners = entries
+/** The recorded winners of a steward-picked award for one season, A-Z (ties are more than one row). */
+function manualWinners(entries: ManualAward[], driverById: Map<string, DriverBasic>): DriverBasic[] {
+  return entries
     .map((e) => driverById.get(e.driver_id))
     .filter((d): d is DriverBasic => d !== undefined)
-    .sort((a, b) => displayDriverName(a.name).localeCompare(displayDriverName(b.name)))
-    .map((d) => winnerDisplay(d, season.id));
-  return row(season, winners, null);
+    .sort((a, b) => displayDriverName(a.name).localeCompare(displayDriverName(b.name)));
 }
 
-let sections: AwardSection[] = [];
+/** The All view's row for a computed category: today's winners, read through the one key mapping (FR5.8). */
+function computedWinnerRow(sa: SeasonAwards, category: AwardPageCategory): WinnerRow {
+  const row = { seasonName: sa.season.name, seasonLogo: seasonLogo(sa.season) };
+  if (!isComputedAwardCategory(category)) return { ...row, winners: [], valueText: null };
+  if (category === 'dominator' || category === 'defender') {
+    const winner = sa[category];
+    return {
+      ...row,
+      winners: (winner?.entries ?? []).map((e) => driverDisplay(e.driver, sa.season.id, [e])),
+      valueText: winner ? awardValueText(category, winner.value) : null,
+    };
+  }
+  const winner = sa[seasonAwardsField(category)] as { drivers: DriverBasic[]; value: number } | null;
+  return {
+    ...row,
+    winners: (winner?.drivers ?? []).map((d) => driverDisplay(d, sa.season.id)),
+    valueText: winner ? awardValueText(category, winner.value, sa.ironmanMaxPossibleKm) : null,
+  };
+}
+
 let loadError: string | null = null;
+let category: AwardPageCategory = 'rookie';
+let seasonNumber: number | null = null;
+let winnerRows: WinnerRow[] = [];
+let rankingRows: RankingRow[] = [];
 try {
   const [seasons, manualAwards, drivers, book] = await Promise.all([
     getSeasons(supabaseEnv),
@@ -134,144 +130,66 @@ try {
     loadSeasonNumberBook(supabaseEnv),
   ]);
   seasonNumbers = book;
+  // The same resolution as the shell (BR5.6): unknown values fall back to the first category and All.
+  ({ category, seasonNumber } = resolveAwardsQuery(
+    { category: Astro.url.searchParams.get('category'), season: Astro.url.searchParams.get('season') },
+    awardedSeasons(seasons).map((s) => s.number),
+  ));
   const seasonAwardsList = await computeSeasonAwardsHistory(supabaseEnv, seasons);
-
   const driverById = new Map(drivers.map((d) => [d.id, d]));
-  const manualAwardsByKeySeason = new Map<string, ManualAward[]>();
-  for (const a of manualAwards) {
-    const key = `${a.award_key}:${a.season_id}`;
-    if (!manualAwardsByKeySeason.has(key)) manualAwardsByKeySeason.set(key, []);
-    manualAwardsByKeySeason.get(key)!.push(a);
-  }
+  const manualFor = (season: Season) =>
+    isComputedAwardCategory(category)
+      ? []
+      : manualWinners(
+          manualAwards.filter((a) => a.award_key === MANUAL_AWARD_KEYS[category as 'bestRacecraft' | 'mostImproved'] && a.season_id === season.id),
+          driverById,
+        );
 
-  sections = [
-    {
-      key: 'rookieOfTheSeason',
-      label: 'Rookie of the Season',
-      description: 'Highest-scoring rookie.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.rookieOfTheSeason, valueText('rookie', sa.rookieOfTheSeason))
-      ),
-    },
-    {
-      key: 'sublimeFinesse',
-      label: 'Sublime Finesse',
-      description: "Most corners per incident (minimum 50% of the season's rounds attended, by appearances).",
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.sublimeFinesse, valueText('sublimeFinesse', sa.sublimeFinesse))
-      ),
-    },
-    {
-      key: 'leader',
-      label: 'Leader',
-      description: 'Most laps led.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) => simpleRow(sa.season, sa.leader, valueText('leader', sa.leader))),
-    },
-    {
-      key: 'ironman',
-      label: 'Ironman',
-      description: 'Most distance covered, using circuit lengths.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.ironman, valueText('ironman', sa.ironman, sa.ironman?.maxPossibleKm))
-      ),
-    },
-    {
-      key: 'consistency',
-      label: 'Consistency',
-      description: "Best average finish per race (minimum 50% of the season's rounds attended, by appearances).",
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.consistency, valueText('consistency', sa.consistency))
-      ),
-    },
-    {
-      key: 'bonusFeature',
-      label: 'Bonus Feature',
-      description: 'Most bonus points.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.bonusFeature, valueText('bonusFeature', sa.bonusFeature))
-      ),
-    },
-    {
-      key: 'nakedAggression',
-      label: 'Naked Aggression',
-      description: 'Most net positions gained.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.nakedAggression, valueText('nakedAggression', sa.nakedAggression))
-      ),
-    },
-    {
-      key: 'speedDemon',
-      label: 'Speed Demon',
-      description: 'Most fastest laps.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.speedDemon, valueText('speedDemon', sa.speedDemon))
-      ),
-    },
-    {
-      key: 'dominator',
-      label: 'Dominator',
-      description: 'Biggest class-winning margin of the season, in any single race.',
-      hasLinks: true,
-      rows: seasonAwardsList.map((sa) => marginRow(sa.season, sa.dominator, valueText('dominator', sa.dominator))),
-    },
-    {
-      key: 'defender',
-      label: 'Defender',
-      description: 'Smallest class-winning margin of the season, in any single race.',
-      hasLinks: true,
-      rows: seasonAwardsList.map((sa) => marginRow(sa.season, sa.defender, valueText('defender', sa.defender))),
-    },
-    {
-      key: 'enduranceSpecialist',
-      label: 'Endurance Specialist',
-      description: 'Most points scored counting only endurance rounds, no dropped weeks.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.enduranceSpecialist, valueText('enduranceSpecialist', sa.enduranceSpecialist))
-      ),
-    },
-    {
-      key: 'sprintSpecialist',
-      label: 'Sprint Specialist',
-      description: 'Most points scored counting only sprint rounds, no dropped weeks.',
-      hasLinks: false,
-      rows: seasonAwardsList.map((sa) =>
-        simpleRow(sa.season, sa.sprintSpecialist, valueText('sprintSpecialist', sa.sprintSpecialist))
-      ),
-    },
-    {
-      key: 'bestRacecraft',
-      label: 'Best Racecraft',
-      description: 'Cleanest, most respectful wheel-to-wheel racing this season.',
-      hasLinks: false,
-      hasValue: false,
-      rows: seasonAwardsList.map((sa) =>
-        manualAwardRow(sa.season, manualAwardsByKeySeason.get(`best_racecraft:${sa.season.id}`) ?? [], driverById)
-      ),
-    },
-    {
-      key: 'mostImproved',
-      label: 'Most Improved',
-      description: 'Biggest step forward from last season.',
-      hasLinks: false,
-      hasValue: false,
-      rows: seasonAwardsList.map((sa) =>
-        manualAwardRow(sa.season, manualAwardsByKeySeason.get(`most_improved:${sa.season.id}`) ?? [], driverById)
-      ),
-    },
-  ];
+  if (seasonNumber === null) {
+    winnerRows = seasonAwardsList.map((sa) =>
+      isComputedAwardCategory(category)
+        ? computedWinnerRow(sa, category)
+        : {
+            seasonName: sa.season.name,
+            seasonLogo: seasonLogo(sa.season),
+            winners: manualFor(sa.season).map((d) => driverDisplay(d, sa.season.id)),
+            valueText: null,
+          },
+    );
+  } else {
+    const sa = seasonAwardsList.find((a) => a.season.number === seasonNumber);
+    if (sa && isComputedAwardCategory(category)) {
+      const computedCategory = category;
+      rankingRows = sa.rankings[computedCategory].map((entry) => ({
+        position: entry.position,
+        isWinner: entry.position === 1,
+        driver: driverDisplay(entry.driver, sa.season.id, entry.races),
+        valueText: awardValueText(computedCategory, entry.value, sa.ironmanMaxPossibleKm),
+      }));
+    } else if (sa) {
+      // A steward-picked award has no ranking: just the recorded winner(s) (BR5.5).
+      rankingRows = manualFor(sa.season).map((d) => ({
+        position: null,
+        isWinner: true,
+        driver: driverDisplay(d, sa.season.id),
+        valueText: null,
+      }));
+    }
+  }
 } catch (err) {
   console.error('Failed to compute season awards (fragment):', err);
   loadError = err instanceof Error ? err.message : String(err);
 }
+
+const info = AWARD_PAGE_CATEGORY_INFO[category];
+const hasValue = !info.manual;
+const singleSeason = seasonNumber !== null;
+const emptyText = !singleSeason
+  ? 'No results.'
+  : info.manual
+    ? 'No winner recorded for this season.'
+    : 'No results for this season.';
+const isEmpty = singleSeason ? rankingRows.length === 0 : winnerRows.length === 0;
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 if (loadError) markUncacheable(Astro);
@@ -279,87 +197,118 @@ if (loadError) markUncacheable(Astro);
 
 {loadError && <LoadError />}
 
-{!loadError && sections.every((s) => s.rows.length === 0) && <p class="mt-10 text-white/60">No results.</p>}
+{!loadError && (
+  <div class="reveal mt-8 rounded-xl border border-white/10 bg-brand-ink" data-testid="awards-card" data-award-category={category}>
+    <div class="p-4">
+      <h2 class="font-display text-xl leading-none">{info.label}</h2>
+      <p class="mt-1 text-xs text-white/50">{info.description}</p>
+    </div>
+    <div class="border-t border-white/10 p-4">
+      {isEmpty && <p class="text-sm text-white/40">{emptyText}</p>}
 
-{!loadError && sections.some((s) => s.rows.length > 0) && (
-  <div class="mt-8 flex flex-col gap-3">
-    {sections.map((section, i) => (
-      <details class="group reveal rounded-xl border border-white/10 bg-brand-ink transition" style={`transition-delay: ${Math.min(i, 6) * 20}ms`}>
-        <summary class="flex cursor-pointer list-none items-center gap-4 p-4">
-          <div>
-            <p class="font-display text-xl leading-none">{section.label}</p>
-            <p class="mt-1 text-xs text-white/50">{section.description}</p>
-          </div>
-          <span class="ml-auto flex-none text-white/40 transition group-open:rotate-180">▾</span>
-        </summary>
-        <div class="border-t border-white/10 p-4">
-          {section.rows.length === 0 ? (
-            <p class="text-sm text-white/40">No results.</p>
-          ) : (
-            <div class="max-w-full overflow-x-auto sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
-              <table class="data-table w-full min-w-[480px] border-collapse text-sm">
-                <thead>
-                  <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">
-                    <th class="py-2 pr-3 font-medium">Season</th>
-                    <th class="py-2 pr-3 font-medium">Winner</th>
-                    {section.hasValue !== false && <th class="py-2 pr-3 font-medium">Value</th>}
-                    {section.hasLinks && <th class="py-2 pr-3 font-medium">Race</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {section.rows.map((r) => (
-                    <tr class="border-b border-white/5">
-                      <td class="py-2 pr-3 font-semibold text-white/90">
-                        <span class="flex items-center gap-1.5">
-                          {r.seasonLogo && <SeasonLogo darkUrl={r.seasonLogo.dark} lightUrl={r.seasonLogo.light} class="h-4 w-4 flex-none rounded-sm object-contain" />}
-                          {r.seasonName}
-                        </span>
-                      </td>
-                      <td class="py-2 pr-3 text-white/80">
-                        {r.winners.length > 0 ? (
-                          <span class="flex flex-col gap-1">
-                            {r.winners.map((w) => (
-                              <span class="flex items-center gap-1.5">
-                                <DriverFlag nationality1={w.nationality1} nationality2={w.nationality2} size="h-3.5 w-5" />
-                                <DriverLink id={w.driverId} hidden={w.driverHidden}>{w.driverName}</DriverLink>
-                                {w.carNumber !== null && <span class="text-white/40">#{w.carNumber}</span>}
-                              </span>
-                            ))}
+      {!isEmpty && !singleSeason && (
+        <div class="max-w-full overflow-x-auto sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
+          <table class="data-table w-full min-w-[480px] border-collapse text-sm" data-testid="awards-winners-table">
+            <thead>
+              <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">
+                <th class="py-2 pr-3 font-medium">Season</th>
+                <th class="py-2 pr-3 font-medium">Winner</th>
+                {hasValue && <th class="py-2 pr-3 font-medium">Value</th>}
+                {info.hasRace && <th class="py-2 pr-3 font-medium">Race</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {winnerRows.map((r) => (
+                <tr class="border-b border-white/5">
+                  <td class="py-2 pr-3 font-semibold text-white/90">
+                    <span class="flex items-center gap-1.5">
+                      {r.seasonLogo && <SeasonLogo darkUrl={r.seasonLogo.dark} lightUrl={r.seasonLogo.light} class="h-4 w-4 flex-none rounded-sm object-contain" />}
+                      {r.seasonName}
+                    </span>
+                  </td>
+                  <td class="py-2 pr-3 text-white/80">
+                    {r.winners.length > 0 ? (
+                      <span class="flex flex-col gap-1">
+                        {r.winners.map((w) => (
+                          <span class="flex items-center gap-1.5">
+                            <DriverFlag nationality1={w.nationality1} nationality2={w.nationality2} size="h-3.5 w-5" />
+                            <DriverLink id={w.driverId} hidden={w.driverHidden}>{w.driverName}</DriverLink>
+                            {w.carNumber !== null && <span class="text-white/40">#{w.carNumber}</span>}
                           </span>
-                        ) : (
-                          <span class="text-white/30">—</span>
-                        )}
-                      </td>
-                      {section.hasValue !== false && (
-                        <td class="py-2 pr-3 text-white/70">{r.valueText ?? <span class="text-white/30">—</span>}</td>
+                        ))}
+                      </span>
+                    ) : (
+                      <span class="text-white/30">—</span>
+                    )}
+                  </td>
+                  {hasValue && <td class="py-2 pr-3 text-white/70">{r.valueText ?? <span class="text-white/30">—</span>}</td>}
+                  {info.hasRace && (
+                    <td class="py-2 pr-3 text-white/70">
+                      {r.winners.length > 0 ? (
+                        <span class="flex flex-col gap-1">
+                          {r.winners.flatMap((w) => w.races).map((link) => (
+                            <a href={link.href} class="text-brand-primary hover:underline">{link.label}</a>
+                          ))}
+                        </span>
+                      ) : (
+                        <span class="text-white/30">—</span>
                       )}
-                      {section.hasLinks && (
-                        <td class="py-2 pr-3 text-white/70">
-                          {r.winners.length > 0 ? (
-                            <span class="flex flex-col gap-1">
-                              {r.winners.map((w) =>
-                                w.link ? (
-                                  <a href={w.link.href} class="text-brand-primary hover:underline">
-                                    {w.link.label}
-                                  </a>
-                                ) : (
-                                  <span class="text-white/30">—</span>
-                                )
-                              )}
-                            </span>
-                          ) : (
-                            <span class="text-white/30">—</span>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </details>
-    ))}
+      )}
+
+      {!isEmpty && singleSeason && (
+        <div class="max-w-full overflow-x-auto sm:overflow-visible" data-local-scroll="static" data-sticky-thead>
+          <table class="data-table w-full min-w-[480px] border-collapse text-sm" data-testid="awards-ranking-table">
+            <thead>
+              <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">
+                {!info.manual && <th class="w-12 py-2 pl-3 pr-3 font-medium">Pos</th>}
+                <th class:list={['py-2 pr-3 font-medium', info.manual && 'pl-3']}>{info.manual ? 'Winner' : 'Driver'}</th>
+                {hasValue && <th class="py-2 pr-3 font-medium">Value</th>}
+                {info.hasRace && <th class="py-2 pr-3 font-medium">Race</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rankingRows.map((r) => (
+                <tr class="border-b border-white/5" data-award-winner={r.isWinner ? '' : undefined}>
+                  {!info.manual && (
+                    <td
+                      class:list={[
+                        'border-l-2 py-2 pl-3 pr-3 font-display text-lg leading-none',
+                        r.isWinner ? 'border-brand-gold text-brand-gold' : 'border-transparent text-white/60',
+                      ]}
+                    >
+                      {r.position}
+                    </td>
+                  )}
+                  <td class:list={['py-2 pr-3 text-white/80', info.manual && 'border-l-2 border-brand-gold pl-3']}>
+                    <span class="flex items-center gap-1.5">
+                      <DriverFlag nationality1={r.driver.nationality1} nationality2={r.driver.nationality2} size="h-3.5 w-5" />
+                      <DriverLink id={r.driver.driverId} hidden={r.driver.driverHidden}>{r.driver.driverName}</DriverLink>
+                      {r.driver.carNumber !== null && <span class="text-white/40">#{r.driver.carNumber}</span>}
+                    </span>
+                  </td>
+                  {hasValue && <td class:list={['py-2 pr-3', r.isWinner ? 'font-semibold text-white/90' : 'text-white/70']}>{r.valueText}</td>}
+                  {info.hasRace && (
+                    <td class="py-2 pr-3 text-white/70">
+                      <span class="flex flex-col gap-1">
+                        {r.driver.races.map((link) => (
+                          <a href={link.href} class="text-brand-primary hover:underline">{link.label}</a>
+                        ))}
+                      </span>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   </div>
 )}

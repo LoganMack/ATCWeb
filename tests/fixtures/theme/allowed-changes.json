@@ -118,5 +118,15 @@
     "file": "src/pages/admin/drivers/[id].astro",
     "classes": ["bg-brand-ink", "flex", "flex-wrap", "gap-3", "items-center", "px-3", "py-2", "ring-2", "ring-brand-pink", "rounded-md", "text-sm"],
     "reason": "Driver editor: a season row the save refused (a taken number, another admin's change, an invalid value) gets a brand pink ring in place of the faint white one (driver-edit-season-leaders BR3.3, BR3.4)."
+  },
+  {
+    "file": "src/pages/awards/fragment.astro",
+    "classes": ["border-brand-gold", "border-l-2", "font-display", "leading-none", "pl-3", "pr-3", "py-2", "text-brand-gold", "text-lg"],
+    "reason": "Awards, one season: the winner's position cell has a brand gold left border and gold position (pace-numbers-awards BR5.2)."
+  },
+  {
+    "file": "src/pages/awards/fragment.astro",
+    "classes": ["border-brand-gold", "border-l-2", "pl-3", "pr-3", "py-2", "text-white/80"],
+    "reason": "Awards, one season of a steward-picked award: the recorded winner's cell has a brand gold left border (pace-numbers-awards BR5.2, BR5.5)."
   }
 ]
