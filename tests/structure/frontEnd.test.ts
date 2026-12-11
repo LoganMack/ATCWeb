@@ -113,6 +113,7 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
       'driver-stats.astro',
       'team-stats.astro',
       'season-stats.astro',
+      'number-stats.astro',
       'advanced-stats.astro',
       'champions.astro',
       'incidents.astro',

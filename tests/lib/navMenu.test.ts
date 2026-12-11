@@ -49,14 +49,15 @@ describe('the Advanced side menu (BR1.4)', () => {
     );
   });
 
-  it('today holds the four views, ending with Lineup Changes', () => {
+  it('today holds the five views, ending with Pace Analysis (pace-numbers-awards FR6.1)', () => {
     expect(ADVANCED_SIDE_MENU.map((i) => i.label)).toEqual([
       'Compare',
       'Points Contenders',
       'Series iRating',
       'Lineup Changes',
+      'Pace Analysis',
     ]);
-    expect(ADVANCED_SIDE_MENU.at(-1)?.href).toBe('/advanced-stats?view=lineups');
+    expect(ADVANCED_SIDE_MENU.at(-1)?.href).toBe('/advanced-stats?view=pace');
   });
 });
 

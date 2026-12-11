@@ -8,6 +8,7 @@ import { CLASS_FILTER_VALUES } from './results/classFilter';
 import { canonicalSeasonNumber } from './compareRows';
 import { CHAMPIONSHIPS } from './calculator/types';
 import { isRatingDriverKey } from './db/seriesRatings';
+import { isAwardPageCategory } from './awardCategories';
 
 const ROUTE_QUERY_PARAMS: [RegExp, string[]][] = [
   [/^\/calendar(\/fragment)?$/, ['season']],
@@ -20,7 +21,10 @@ const ROUTE_QUERY_PARAMS: [RegExp, string[]][] = [
   [/^\/advanced-stats\/ratings\/fragment$/, ['class']],
   [/^\/advanced-stats\/ratings\/history$/, ['class', 'driver']],
   [/^\/advanced-stats\/lineups\/fragment$/, ['season']],
+  [/^\/advanced-stats\/pace\/fragment$/, ['class', 'season']],
+  [/^\/awards(\/fragment)?$/, ['category', 'season']],
   [/^\/driver-stats(\/fragment)?$/, ['class']],
+  [/^\/number-stats(\/fragment)?$/, ['class']],
   [/^\/drivers\/[^/]+$/, ['profile_error', 'saved']],
   [/^\/drivers\/[^/]+\/fragment$/, ['hof']],
   [/^\/drivers\/[^/]+\/awards$/, []],
@@ -74,17 +78,25 @@ const isSeasonValue = (value: string) => value === 'all' || canonicalSeasonNumbe
 const isChampionshipValue = (value: string) =>
   value !== 'overall' && (CHAMPIONSHIPS as readonly string[]).includes(value);
 const isRatingClassValue = (value: string) => ['Alpha', 'Gamma', 'Delta'].includes(value);
+// A real season number only: no season (or junk) renders the default view, under the bare key (BR7.3).
+const isSeasonNumberValue = (value: string) => canonicalSeasonNumber(value) !== null;
 const ROUTE_PARAM_VALUES: [RegExp, Record<string, (value: string) => boolean>][] = [
   [/^\/driver-stats(\/fragment)?$/, { class: isClassFilterValue }],
+  [/^\/number-stats(\/fragment)?$/, { class: isClassFilterValue }],
+  // Awards (BR5.6, BR7.3): one of the fourteen category keys and a season number; an unknown category
+  // renders the first one and an unknown season renders All, so both share the bare key.
+  [/^\/awards(\/fragment)?$/, { category: isAwardPageCategory, season: isSeasonNumberValue }],
   [
     /^\/advanced-stats(\/fragment)?$/,
     {
       championship: isChampionshipValue,
       class: isClassFilterValue,
       season: isSeasonValue,
-      view: (value) => ['compare', 'contenders', 'irating', 'lineups'].includes(value),
+      view: (value) => ['compare', 'contenders', 'irating', 'lineups', 'pace'].includes(value),
     },
   ],
+  // Pace Analysis (BR6.8, BR7.3): Overall is the bare key; a missing or unknown season is the current one.
+  [/^\/advanced-stats\/pace\/fragment$/, { class: isRatingClassValue, season: isSeasonNumberValue }],
   [/^\/advanced-stats\/points\/fragment$/, { championship: isChampionshipValue, season: isSeasonValue }],
   [/^\/advanced-stats\/ratings\/fragment$/, { class: isRatingClassValue }],
   [/^\/advanced-stats\/ratings\/history$/, { class: isRatingClassValue, driver: isRatingDriverKey }],
