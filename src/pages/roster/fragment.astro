@@ -12,7 +12,7 @@ import { getAllDriverLastRaces, buildInactivityNote, roundsSinceDate } from '../
 import { getSeasons } from '../../lib/db/seasons';
 import { getTeamRosterWithTeamsForSeason } from '../../lib/db/teams';
 import { getOfficialRoundStartTimes } from '../../lib/results/rounds';
-import { isOnProbationNow } from '../../lib/penalties/penaltyPoints';
+import { probationCountdown } from '../../lib/penalties/probationCountdown';
 import { PROBATION_DAYS_KEY, PROBATION_ROUNDS_KEY, INACTIVITY_DAYS_KEY, INACTIVITY_ROUNDS_KEY, siteSettingInt } from '../../lib/siteSettings';
 import { countryName } from '../../lib/countries';
 
@@ -113,8 +113,13 @@ for (const driver of drivers) {
   driver.teams = currentTeamByDriverId.get(driver.id) ?? null;
 }
 
-const onProbationNowByDriverId = new Map(
-  drivers.map((d) => [d.id, isOnProbationNow(d, events, new Date(), probationDays, probationRounds)])
+// The countdown is null exactly when isOnProbationNow is false, so the pink status and its sentence agree (BR6.3).
+const now = new Date();
+const probationByDriverId = new Map(
+  drivers.map((d) => {
+    const countdown = probationCountdown(d, events, now, probationDays, probationRounds);
+    return [d.id, countdown ? { text: countdown.text } : null];
+  })
 );
 
 // Only nationalities some current driver has (Logan), sorted by name.
@@ -235,7 +240,7 @@ if (loadError) markUncacheable(Astro);
             <DriverRow
               driver={driver}
               index={i}
-              onProbation={onProbationNowByDriverId.get(driver.id) ?? false}
+              probation={probationByDriverId.get(driver.id) ?? null}
               statusTooltip={buildInactivityNote(
                 driver.driver_statuses?.name ?? null,
                 lastRaceByDriverId.get(driver.id),

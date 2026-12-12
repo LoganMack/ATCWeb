@@ -22,9 +22,12 @@ import {
   calculatorFragmentQuery,
   calculatorQuery,
   lineupQuery,
+  paceQuery,
   ratingQuery,
   resolveAdvancedView,
 } from '../lib/advancedStatsViews';
+import { FILTER_CLASS_NAMES } from '../lib/results/classFilter';
+import { paceSeasons, resolvePaceSeason } from '../lib/results/paceAnalysis';
 import { getAllTeamRosters, type TeamRosterEntry } from '../lib/db/teams';
 import { resolveLineupSeason } from '../lib/lineups/classify';
 import {
@@ -36,7 +39,8 @@ import {
 import { CHAMPIONSHIP_LABELS } from '../lib/calculator/types';
 import { RATING_KIND_LABELS, RATING_KINDS, resolveRatingKind } from '../lib/db/seriesRatings';
 
-// Advanced Stats (FR1, FR4): four views behind one View select. Compare reads its drivers, teams and cars from
+// Advanced Stats (FR1, FR4): five views behind one View select; Pace Analysis reads
+// advanced-stats/pace/fragment.astro (pace-numbers-awards FR6). Compare reads its drivers, teams and cars from
 // advanced-stats/fragment.astro; Points Contenders reads the calculator fragment
 // (advanced-stats/points/fragment.astro), drawn by src/scripts/pointsCalculator.ts, whose Scenario Editor
 // button sits in this filter card; Series iRating reads advanced-stats/ratings/fragment.astro, searched from
@@ -120,11 +124,31 @@ const lineupSeasonOptions = seasons.map((s) => ({
 }));
 const lineupsFragmentUrl = `/advanced-stats/lineups/fragment${lineupQuery(lineupSeason?.number ?? null, false)}`;
 
+// Pace Analysis' season and class (pace-numbers-awards FR6.8, FR6.11, BR6.8): the season asked for, else the
+// current one; Overall, Alpha, Gamma or Delta (Combined reads as Overall). The fragment gets the resolved values.
+const paceSeason = resolvePaceSeason(seasonParam, seasons);
+const paceClass = classFilter.kind === 'class' ? classFilter.addressValue : null;
+const paceSeasonOptions = paceSeasons(seasons).map((s) => ({
+  season: s,
+  href: `/advanced-stats${paceQuery(s.number, paceClass)}`,
+  selected: s.id === paceSeason?.id,
+}));
+const paceClassOptions = [null, ...FILTER_CLASS_NAMES.filter((name) => classes.some((c) => c.name === name))].map(
+  (value) => ({
+    label: value ?? 'Overall',
+    href: `/advanced-stats${paceQuery(paceSeason?.number ?? null, value)}`,
+    selected: value === paceClass,
+  }),
+);
+const paceFragmentUrl = `/advanced-stats/pace/fragment${paceQuery(paceSeason?.number ?? null, paceClass, false)}`;
+
 const viewHref: Record<(typeof ADVANCED_VIEWS)[number], string> = {
   compare: view === 'compare' ? `/advanced-stats${query}` : '/advanced-stats',
   contenders: `/advanced-stats${calculatorQuery(calcSeason?.number ?? null, championship)}`,
   irating: `/advanced-stats${ratingQuery(ratingKind)}`,
   lineups: `/advanced-stats${lineupQuery(null)}`,
+  // Switching to Pace Analysis keeps the season and class asked for (C4).
+  pace: `/advanced-stats${paceQuery(seasonParam !== null && paceSeason ? paceSeason.number : null, paceClass)}`,
 };
 const viewOptions = ADVANCED_VIEWS.map((v) => ({ value: v, label: ADVANCED_VIEW_LABELS[v], href: viewHref[v] }));
 // Each season option carries its logo for the dropdown (scripts/logoSelect.ts); All has none.
@@ -142,6 +166,8 @@ const filterDefaults = {
   championship: championshipOptions[0]?.href,
   rating: ratingOptions[0]?.href,
   lineupSeason: lineupSeasonOptions.find((o) => o.season.id === defaultLineupSeasonId)?.href,
+  paceSeason: paceSeasonOptions.find((o) => o.season.id === resolvePaceSeason(null, seasons)?.id)?.href,
+  paceClass: paceClassOptions[0]?.href,
 };
 const offDefault = (options: { href: string; selected: boolean }[], fallback: string | undefined) => {
   const selected = options.find((o) => o.selected);
@@ -154,7 +180,11 @@ const activeFilters =
     ? offDefault(calcSeasonOptions, filterDefaults.calcSeason) + offDefault(championshipOptions, filterDefaults.championship)
     : 0) +
   (view === 'irating' ? offDefault(ratingOptions, filterDefaults.rating) : 0) +
-  (view === 'lineups' ? offDefault(lineupSeasonOptions, filterDefaults.lineupSeason) : 0);
+  (view === 'lineups' ? offDefault(lineupSeasonOptions, filterDefaults.lineupSeason) : 0) +
+  // Pace's options carry each other's value, so compare the choices themselves.
+  (view === 'pace'
+    ? (paceSeason && paceSeason.id !== resolvePaceSeason(null, seasons)?.id ? 1 : 0) + (paceClass !== null ? 1 : 0)
+    : 0);
 // Series iRating's search sits between View and Class on wide screens but stays beside the Filters button on
 // phones (BR1.10), so its controls carry their wide-screen order.
 const ratingOrder = view === 'irating';
@@ -279,6 +309,26 @@ if (loadError) markUncacheable(Astro);
               </select>
             </label>
           )}
+          {view === 'pace' && (
+            <label class="flex flex-col gap-1.5 sm:w-44">
+              <span class={labelClass}>Season</span>
+              <select aria-label="Season" class={selectClass} data-navigate-on-change data-logo-select data-testid="pace-season-select" data-filter-default={filterDefaults.paceSeason}>
+                {paceSeasonOptions.map((o) => (
+                  <option value={o.href} selected={o.selected} {...seasonOptionAttrs(o.season)} class="bg-brand-ink text-white">{o.season.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {view === 'pace' && (
+            <label class="flex flex-col gap-1.5 sm:w-44">
+              <span class={labelClass}>Class</span>
+              <select aria-label="Class" class={selectClass} data-navigate-on-change data-testid="pace-class-select" data-filter-default={filterDefaults.paceClass}>
+                {paceClassOptions.map((o) => (
+                  <option value={o.href} selected={o.selected} class="bg-brand-ink text-white">{o.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {/* The Teams list filters the board as it changes, so it stays beside the Filters button on phones. */}
           {view === 'lineups' && (
             <div slot="keep-end" class="flex flex-col gap-1.5 sm:w-44" data-lineup-team-dropdown data-testid="lineup-team-filter">
@@ -369,6 +419,16 @@ if (loadError) markUncacheable(Astro);
         </div>
       </div>
     )}
+    {!loadError && view === 'pace' && (
+      <div data-pace-view data-fragment-url={paceFragmentUrl}>
+        <div class="mt-6 space-y-2" aria-live="polite" aria-busy="true">
+          <span class="sr-only">Loading the pace analysis…</span>
+          {[0, 1, 2, 3, 4, 5].map(() => (
+            <div class="h-9 animate-pulse rounded-md border border-white/10 bg-white/[0.02]"></div>
+          ))}
+        </div>
+      </div>
+    )}
   </section>
 
   <script>
@@ -403,6 +463,12 @@ if (loadError) markUncacheable(Astro);
       logMessage: 'Failed to load the lineups:',
       errorHtml:
         '<p class="mt-10 text-white/60">Couldn’t load the lineups right now — try refreshing the page.</p>',
+    });
+    bindFragment('[data-pace-view]', {
+      label: 'Pace Analysis',
+      logMessage: 'Failed to load the pace analysis:',
+      errorHtml:
+        '<p class="mt-10 text-white/60">Couldn’t load pace analysis right now — try refreshing the page.</p>',
     });
   </script>
 </Layout>

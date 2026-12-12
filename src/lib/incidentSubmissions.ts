@@ -8,6 +8,13 @@
 
 import { type SupabaseEnv, restGet, restRpc } from './db/client';
 import { incidentSessionLabel, type IncidentManagementRow } from './incidents';
+import { driversSelect } from './results/rows';
+import {
+  loadSeasonNumberBook,
+  loadSeasonNumberBookFor,
+  shownCarNumber,
+  type SeasonNumberBook,
+} from './seasonCarNumbers';
 
 /** One row of incident_submissions(), as PostgREST returns it. */
 export interface IncidentSubmissionDbRow {
@@ -133,20 +140,83 @@ export function buildIncidentSubmissionsView(
 
 /**
  * The car number of the viewer's linked driver, to mark it in the Involved column; null when unknown. Car
- * numbers are public. Never throws: without it the tables just show no highlight.
+ * numbers are public. With the round's season, the viewer's number for that season (FR2.3): the viewer counts
+ * as taking part (BR2.1), matching withSeasonInvolvedCars. Never throws: without it the tables just show no
+ * highlight.
  */
-export async function getViewerCarNumber(env: SupabaseEnv, driverId: string | null): Promise<string | null> {
+export async function getViewerCarNumber(
+  env: SupabaseEnv,
+  driverId: string | null,
+  seasonId?: string | null,
+): Promise<string | null> {
   if (!driverId) return null;
   try {
-    const rows = await restGet<{ car_number: number | string | null }[]>(
-      env,
-      `drivers_shown?select=car_number&id=eq.${encodeURIComponent(driverId)}`,
-    );
+    const [rows, book] = await Promise.all([
+      restGet<{ car_number: number | string | null }[]>(
+        env,
+        `drivers_shown?select=car_number&id=eq.${encodeURIComponent(driverId)}`,
+      ),
+      loadSeasonNumberBookFor(env, seasonId),
+    ]);
     const car = rows[0]?.car_number;
-    return car === null || car === undefined ? null : String(car);
+    const primary = car === null || car === undefined ? null : Number(car);
+    const shown = shownCarNumber({ id: driverId, car_number: primary }, seasonId, book, true);
+    return shown === null ? null : String(shown);
   } catch (err) {
     console.error('Failed to read the viewer’s car number:', err instanceof Error ? err.message : 'unknown');
     return null;
+  }
+}
+
+/**
+ * One report's involved cars as the database lists them (primary numbers, unique per driver) in each
+ * driver's number for the round's season, sorted by it. Everyone a report names took part in the round
+ * (BR2.1). A car with no matching driver keeps the number given.
+ */
+export function seasonInvolvedCars(
+  cars: readonly string[],
+  driverByPrimary: ReadonlyMap<string, { id: string; car_number: number | null }>,
+  seasonId: string,
+  book: SeasonNumberBook,
+): string[] {
+  return cars
+    .map((car) => {
+      const driver = driverByPrimary.get(car.trim());
+      const shown = driver ? shownCarNumber(driver, seasonId, book, true) : null;
+      return shown === null ? car : String(shown);
+    })
+    .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+}
+
+/**
+ * incident_submissions() rows with their involved cars in the round's season numbers (FR2.3). Reads the
+ * driver list only when someone has a saved number for that season; with no season, or on a failed read,
+ * the rows come back as they are (primary numbers, BR1.4, BR4.2).
+ */
+export async function withSeasonInvolvedCars(
+  env: SupabaseEnv,
+  rows: IncidentSubmissionDbRow[],
+  seasonId: string | null | undefined,
+): Promise<IncidentSubmissionDbRow[]> {
+  if (!seasonId || !rows.some((r) => (r.involved_cars ?? []).length > 0)) return rows;
+  const book = await loadSeasonNumberBook(env);
+  if (![...book.keys()].some((key) => key.endsWith(`:${seasonId}`))) return rows;
+  try {
+    const drivers = await driversSelect(env, { includeAi: true });
+    const driverByPrimary = new Map(
+      drivers.filter((d) => d.car_number !== null).map((d) => [String(d.car_number), d] as const),
+    );
+    return rows.map((r) =>
+      r.involved_cars
+        ? { ...r, involved_cars: seasonInvolvedCars(r.involved_cars, driverByPrimary, seasonId, book) }
+        : r,
+    );
+  } catch (err) {
+    console.error(
+      'Failed to read drivers for the involved cars’ season numbers:',
+      err instanceof Error ? err.message : 'unknown',
+    );
+    return rows;
   }
 }
 

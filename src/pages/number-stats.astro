@@ -1,0 +1,103 @@
+---
+export const prerender = false;
+import LoadError from '../components/LoadError.astro';
+import { markUncacheable } from '../lib/security';
+
+import Layout from '../layouts/Layout.astro';
+import StatsTabs from '../components/StatsTabs.astro';
+import ClassFilterSelect from '../components/ClassFilterSelect.astro';
+import FilterCard from '../components/FilterCard.astro';
+import { classFilterOptions, resolveClassFilter } from '../lib/results/classFilter';
+import PageBanner from '../components/PageBanner.astro';
+import { resolveSupabaseEnv } from '../lib/db/client';
+import { getDriverClasses } from '../lib/db/lookups';
+import { getPageBanners } from '../lib/db/assets';
+import { bannerUrlFor } from '../lib/pageBanners';
+
+// Shell (pace-numbers-awards FR4): fetches only the driver classes for the filter and renders a skeleton; the
+// table comes from number-stats/fragment.astro after this paints, as on Driver Stats.
+
+const supabaseEnv = resolveSupabaseEnv(Astro.locals);
+const pageBannersPromise = getPageBanners(supabaseEnv);
+
+let classes: Awaited<ReturnType<typeof getDriverClasses>> = [];
+let loadError: string | null = null;
+try {
+  classes = await getDriverClasses(supabaseEnv);
+} catch (err) {
+  console.error('Failed to load number stats filters:', err);
+  loadError = err instanceof Error ? err.message : String(err);
+}
+
+// The shared resolver: no class, or an unknown one, is Overall.
+const classFilter = resolveClassFilter(Astro.url.searchParams.get('class'), classes);
+const classOptions = classFilterOptions('/number-stats', classFilter, classes);
+
+let bannerUrl: string | null = null;
+try {
+  bannerUrl = bannerUrlFor(await pageBannersPromise, 'number-stats');
+} catch (err) {
+  console.error('Failed to load page banner:', err);
+}
+
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+if (loadError) markUncacheable(Astro);
+---
+
+<Layout title="Number Stats" description="Career statistics for every car number raced in Alpha Touring Challenge.">
+  <section class="relative mx-auto max-w-6xl px-6 pb-24 pt-8">
+    <PageBanner imageUrl={bannerUrl} />
+    <h1 class="reveal font-display text-2xl sm:text-5xl">Numbers</h1>
+
+    {loadError && <LoadError />}
+
+    {!loadError && (
+      <FilterCard
+        id="number-stats-filters"
+        class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
+        activeCount={classOptions[0]?.selected === false ? 1 : 0}
+      >
+        <Fragment slot="keep-start">
+          <StatsTabs active="numbers" />
+          <input
+            type="search"
+            id="number-stats-search"
+            placeholder="Search numbers or drivers…"
+            aria-label="Search numbers or drivers"
+            data-testid="number-stats-search"
+            class="search-input h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
+          />
+        </Fragment>
+        <ClassFilterSelect options={classOptions} />
+      </FilterCard>
+    )}
+
+    {!loadError && (
+      <div data-number-stats-results data-fragment-url={`/number-stats/fragment${Astro.url.search}`}>
+        <div class="mt-6 flex flex-col gap-2" aria-live="polite" aria-busy="true">
+          <span class="sr-only">Loading number stats…</span>
+          <div class="h-9 animate-pulse rounded-lg border border-white/10 bg-white/[0.03]"></div>
+          <div class="h-64 animate-pulse rounded-xl border border-white/10 bg-white/[0.02]"></div>
+        </div>
+      </div>
+    )}
+  </section>
+
+  <script>
+    import '../scripts/filterPopup';
+  </script>
+
+  <script>
+    import { bindFragment } from '../scripts/fragmentLoader';
+    import '../scripts/numberStatsSearch';
+
+    bindFragment('[data-number-stats-results]', {
+      label: 'Number stats',
+      logMessage: 'Failed to load number stats:',
+      errorHtml:
+        '<p class="mt-10 text-white/60">Couldn’t load number stats right now — try refreshing the page.</p>',
+    });
+
+    // Row expand/collapse is the global src/scripts/expandRows.ts.
+  </script>
+</Layout>

@@ -6,19 +6,52 @@ import HistoryTabs from '../components/HistoryTabs.astro';
 import PageBanner from '../components/PageBanner.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { getPageBanners } from '../lib/db/assets';
+import { getSeasons, type Season } from '../lib/db/seasons';
 import { bannerUrlFor } from '../lib/pageBanners';
+import { AWARD_PAGE_CATEGORIES, AWARD_PAGE_CATEGORY_INFO } from '../lib/awardCategories';
+import { awardedSeasons, awardsQueryString, resolveAwardsQuery } from '../lib/awardsQuery';
 
 // Shell: the awards computation across every season lives in awards/fragment.astro so it doesn't block this
-// page.
+// page. The Category and Season filters (pace-numbers-awards FR5.1-FR5.3, FR5.6) live in the address, so each
+// filtered view can be shared and is cached on its own.
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 
 let bannerUrl: string | null = null;
-try {
-  bannerUrl = bannerUrlFor(await getPageBanners(supabaseEnv), 'awards');
-} catch (err) {
-  console.error('Failed to load page banner:', err);
-}
+let seasons: Season[] = [];
+const [bannersResult, seasonsResult] = await Promise.allSettled([
+  getPageBanners(supabaseEnv),
+  getSeasons(supabaseEnv),
+]);
+if (bannersResult.status === 'fulfilled') bannerUrl = bannerUrlFor(bannersResult.value, 'awards');
+else console.error('Failed to load page banner:', bannersResult.reason);
+// Without the season list the Season select offers only All; the fragment still renders.
+if (seasonsResult.status === 'fulfilled') seasons = seasonsResult.value;
+else console.error('Failed to load award seasons:', seasonsResult.reason);
+
+const seasonChoices = awardedSeasons(seasons);
+const query = resolveAwardsQuery(
+  { category: Astro.url.searchParams.get('category'), season: Astro.url.searchParams.get('season') },
+  seasonChoices.map((s) => s.number),
+);
+const categoryOptions = AWARD_PAGE_CATEGORIES.map((category) => ({
+  label: AWARD_PAGE_CATEGORY_INFO[category].label,
+  href: `/awards${awardsQueryString({ ...query, category })}`,
+  selected: category === query.category,
+}));
+// All is pinned first (BR5.7), then the awarded seasons newest first.
+const seasonOptions = [
+  { label: 'All', href: `/awards${awardsQueryString({ ...query, seasonNumber: null })}`, selected: query.seasonNumber === null },
+  ...seasonChoices.map((s) => ({
+    label: s.name,
+    href: `/awards${awardsQueryString({ ...query, seasonNumber: s.number })}`,
+    selected: s.number === query.seasonNumber,
+  })),
+];
+
+const selectClass =
+  'h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5';
+const labelClass = 'text-xs font-semibold uppercase tracking-wide text-white/40';
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 ---
@@ -28,19 +61,32 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     <PageBanner imageUrl={bannerUrl} />
     <h1 class="reveal font-display text-2xl sm:text-5xl">Awards</h1>
 
-    <div class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4">
-      <div class="flex flex-wrap items-end gap-3">
+    <div class="reveal mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4" data-testid="awards-filters">
+      <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         <HistoryTabs active="awards" />
+        <label class="flex flex-col gap-1.5 sm:w-56">
+          <span class={labelClass}>Category</span>
+          <select aria-label="Category" class={selectClass} data-navigate-on-change data-testid="awards-category-select">
+            {categoryOptions.map((o) => (
+              <option value={o.href} selected={o.selected} class="bg-brand-ink text-white">{o.label}</option>
+            ))}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1.5 sm:w-44">
+          <span class={labelClass}>Season</span>
+          <select aria-label="Season" class={selectClass} data-navigate-on-change data-testid="awards-season-select">
+            {seasonOptions.map((o) => (
+              <option value={o.href} selected={o.selected} class="bg-brand-ink text-white">{o.label}</option>
+            ))}
+          </select>
+        </label>
       </div>
     </div>
 
-    <div data-awards-results data-fragment-url="/awards/fragment">
+    <div data-awards-results data-fragment-url={`/awards/fragment${awardsQueryString(query)}`}>
       <div class="mt-8 flex flex-col gap-5" aria-live="polite" aria-busy="true">
         <span class="sr-only">Loading Awards…</span>
-        <div class="h-16 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
-        <div class="h-16 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
-        <div class="h-16 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
-        <div class="h-16 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
+        <div class="h-64 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
       </div>
     </div>
   </section>

@@ -116,6 +116,8 @@ function incident(id: string, over: Partial<IncidentRow> = {}): IncidentRow {
     id,
     subsessionId: 100,
     seasonLabel: 'ATC18',
+    seasonId: 's18',
+    seasonNumber: 18,
     displayRoundNumber: 1,
     trackName: 'Track',
     startTime: '2026-10-01T18:00:00Z',

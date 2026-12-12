@@ -305,6 +305,33 @@ export function getQualifyingForSubsessionsBulk(env: SupabaseEnv, subsessionIds:
   );
 }
 
+/** One driver's best qualifying lap in one round (ten-thousandths of a second). */
+export interface QualifyingLapRow {
+  subsession_id: number;
+  cust_id: number;
+  best_lap_ten_thousandths: number | null;
+}
+
+/**
+ * Best qualifying laps for the given rounds, one read (Pace Analysis, pace-numbers-awards BR6.14). A failure
+ * is logged and returns null, so the caller shows Qualifying as missing and still renders the rest.
+ */
+export async function getQualifyingLapsForSubsessions(
+  env: SupabaseEnv,
+  subsessionIds: number[],
+): Promise<QualifyingLapRow[] | null> {
+  if (subsessionIds.length === 0) return [];
+  try {
+    return await restGetAll<QualifyingLapRow>(
+      env,
+      `curated_qualifying_shown?select=subsession_id,cust_id,best_lap_ten_thousandths&subsession_id=in.(${subsessionIds.join(',')})&order=subsession_id.asc,cust_id.asc`,
+    );
+  } catch (err) {
+    console.error('Failed to fetch qualifying laps for pace analysis:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 export function getCuratedRaceResultsForSubsessions(env: SupabaseEnv, subsessionIds: number[]) {
   if (subsessionIds.length === 0) return Promise.resolve([] as CuratedRaceResultRow[]);
   // best_lap_ten_thousandths stays out: PostgREST fails the whole query on a missing column and this query

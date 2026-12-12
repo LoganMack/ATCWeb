@@ -812,7 +812,9 @@ begin
       'race_winners_for_rounds',
       -- Security invoker over the masked results views; counts, totals and a driver id, no names
       -- (season-race-summaries-fixtures.sql S01):
-      'season_race_summaries'
+      'season_race_summaries',
+      -- Driver ids only, no names (driver-delete-admin-only-fixtures.sql checks it):
+      'prior_veteran_driver_ids'
     );
   perform privacy_fixture.expect('P21 unlisted functions', coalesce(v_unlisted, ''), '');
   raise notice 'ok P21 function allow-list';

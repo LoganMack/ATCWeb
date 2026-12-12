@@ -168,8 +168,8 @@ export async function getPreviousResultWidget(env: SupabaseEnv): Promise<Previou
     getRoundLayoutsForSubsessions(env, [round.subsession_id]),
     getRoundsForSeason(env, round.season_id),
     getSeasons(env),
-    getQualifyingForSubsession(env, round.subsession_id),
-    getPracticeForSubsession(env, round.subsession_id),
+    getQualifyingForSubsession(env, round.subsession_id, round.season_id),
+    getPracticeForSubsession(env, round.subsession_id, round.season_id),
   ]);
 
   const roundSeason = allSeasons.find((s) => s.id === round.season_id) ?? null;

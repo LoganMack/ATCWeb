@@ -1,13 +1,21 @@
 /**
- * The Lineup Changes fragment's reads (U9; NFR1.2): seven requests in two waves. Wave 1 finds the seasons and
- * rosters; wave 2 (car numbers and masked names) runs only when there is a board to draw. Membership comes
- * from team_rosters alone (BR1.6), and names only from drivers_shown (BR1.15). A failed read throws.
+ * The Lineup Changes fragment's reads (U9; NFR1.2). Wave 1 (four reads) finds the seasons and rosters; wave
+ * 2 (car numbers, masked names and who took part in the compared seasons) runs only when there is a board
+ * to draw. Membership comes from team_rosters alone (BR1.6), and names only from drivers_shown (BR1.15). A
+ * failed read throws.
  */
 import type { SupabaseEnv } from '../db/client';
-import { getDriverSeasonCarNumbersForSeason, getShownDriversByIds } from '../db/drivers';
+import {
+  getDriverSeasonCarNumbersForSeason,
+  getSeasonParticipants,
+  getShownDriversByIds,
+} from '../db/drivers';
+import { getStandingsExcludedRoundIds } from '../db/rounds';
 import { getSeasons } from '../db/seasons';
 import { getAllTeamRosters, getAllTeamSeasonLogos, getTeams } from '../db/teams';
 import { buildSeasonLogoMap } from '../results/rows';
+import { currentSeason } from '../results/shared';
+import { participationKey } from '../admin/driverSeasonEdit';
 import { buildLineupBoard, lineupMessage, type LineupBoard } from './board';
 import { classifyLineups, previousSeason, resolveLineupSeason } from './classify';
 
@@ -32,11 +40,24 @@ export async function loadLineups(env: SupabaseEnv, seasonParam: string | null):
   );
   const driverIds = [...new Set([...current, ...before].map((r) => r.driver_id))];
 
-  const [currentNumbers, previousNumbers, drivers] = await Promise.all([
+  // Numbers follow the shared resolver (BR2.1): the current season always counts; any other compared season
+  // (normally only the previous one) counts only for drivers who took part in it.
+  const currentId = currentSeason(seasons)?.id ?? null;
+  const finished = [season, previous].filter((s) => s.id !== currentId).map((s) => s.id);
+
+  const [currentNumbers, previousNumbers, drivers, participants] = await Promise.all([
     getDriverSeasonCarNumbersForSeason(env, season.id),
     getDriverSeasonCarNumbersForSeason(env, previous.id),
     getShownDriversByIds(env, driverIds),
+    finished.length > 0
+      ? getStandingsExcludedRoundIds(env).then((excluded) => getSeasonParticipants(env, finished, excluded))
+      : Promise.resolve(new Set<string>()),
   ]);
+
+  const eligibleIn = (seasonId: string) =>
+    seasonId === currentId
+      ? null
+      : new Set(driverIds.filter((id) => participants.has(participationKey(id, seasonId))));
 
   const teamNames = new Map(teams.map((t) => [t.id, t.name]));
   const classified = classifyLineups({
@@ -53,6 +74,8 @@ export async function loadLineups(env: SupabaseEnv, seasonParam: string | null):
     drivers,
     currentNumbers,
     previousNumbers,
+    currentEligible: eligibleIn(season.id),
+    previousEligible: eligibleIn(previous.id),
     seasonLogos: buildSeasonLogoMap(logos),
   });
 }

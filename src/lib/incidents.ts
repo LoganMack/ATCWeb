@@ -14,7 +14,11 @@ import {
   type PenaltyOffense,
 } from './db/penalties';
 import { getStandingsExcludedRoundIds } from './db/rounds';
+import { getSeasons, type Season } from './db/seasons';
+import { getAllDriverSeasonCarNumbers } from './db/drivers';
+import { participationKey } from './admin/driverSeasonEdit';
 import { getAllRounds, computeDisplayRoundNumbers } from './results/rounds';
+import { shownCarNumber, type SeasonNumberBook } from './seasonCarNumbers';
 import { driversSelect, type DriverBasic, type RoundSummary } from './results/rows';
 import { getPostedSubsessionIds } from './incidentReports';
 import {
@@ -28,6 +32,10 @@ export interface IncidentRow {
   id: string;
   subsessionId: number;
   seasonLabel: string | null;
+  /** The round's season; null when the round has no season (its drivers then show current numbers). */
+  seasonId: string | null;
+  /** The season's number, for sorting the Season column (null when there is no season). */
+  seasonNumber: number | null;
   /** The round's number within its own season. Null means this round is excluded from standings (exhibition/test round, or a whole non-championship season) — same "Exhibition" display convention as everywhere else on the site that shows a round number (see computeDisplayRoundNumbers). */
   displayRoundNumber: number | null;
   trackName: string;
@@ -36,7 +44,10 @@ export interface IncidentRow {
   raceNumber: number;
   incidentNumber: string | null;
   lap: number | null;
-  /** Null means "Racing Incident" — reviewed and judged nobody's fault, no driver at fault (see Penalty.driver_id's own doc comment). Shown as "RI" in the table. */
+  /**
+   * Null means "Racing Incident" — reviewed and judged nobody's fault, no driver at fault (see Penalty.driver_id's own doc comment). Shown as "RI" in the table.
+   * Carries the car number the driver used in this incident's season (BR3.1), as do involvedDrivers.
+   */
   driver: DriverBasic | null;
   involvedDrivers: DriverBasic[];
   offenseIds: string[];
@@ -115,7 +126,7 @@ async function loadIncidents(
   // Round numbers are per season, so they're always worked out from every round; only the penalty fetch narrows down.
   const subsessionIds = onlySubsessionIds ?? rounds.map((r) => r.subsession_id);
 
-  const [allPenalties, postedRoundIds, driversBasic, offenses, excludedRoundIds, raceStartRows] =
+  const [allPenalties, postedRoundIds, driversBasic, offenses, excludedRoundIds, raceStartRows, numbering] =
     await Promise.all([
       getPenaltiesForSubsessions(env, subsessionIds),
       // Only rounds whose incident report stewards have POSTED (admin >
@@ -133,6 +144,7 @@ async function loadIncidents(
             env,
             `race_score_results_public?select=subsession_id,race_number,driver_id&subsession_id=in.(${subsessionIds.join(',')})`,
           ),
+      loadIncidentSeasonNumbering(env),
     ]);
 
   const penalties = includeUnposted
@@ -145,13 +157,42 @@ async function loadIncidents(
     racesStartedByDriver.get(row.driver_id)!.add(`${row.subsession_id}:${row.race_number}`);
   }
 
-  const all = buildIncidentRows(penalties, rounds, driversBasic, offenses, excludedRoundIds);
+  const all = buildIncidentRows(penalties, rounds, driversBasic, offenses, excludedRoundIds, numbering);
   const offenseById = new Map(offenses.map((o) => [o.id, o]));
   return {
     all,
-    byDriver: rollUpByDriver(all, racesStartedByDriver),
+    byDriver: rollUpByDriver(all, racesStartedByDriver, driversBasic),
     byOffense: rollUpByOffense(all, offenseById),
   };
+}
+
+/** What incident rows need to show each driver's number for the incident's season (BR3.1). */
+export interface IncidentSeasonNumbering {
+  seasons: readonly Pick<Season, 'id' | 'number'>[];
+  book: SeasonNumberBook;
+}
+
+/** No seasons and no saved numbers: every line shows the current number. */
+export const NO_INCIDENT_SEASON_NUMBERING: IncidentSeasonNumbering = { seasons: [], book: new Map() };
+
+/**
+ * The season list and the season number book, one memoized read each (BR3.3). Either read failing is logged
+ * and leaves current numbers, so the incident pages still render. The log carries the status only: the
+ * profile's incident tab never logs response content (NFR9.1).
+ */
+export async function loadIncidentSeasonNumbering(env: SupabaseEnv): Promise<IncidentSeasonNumbering> {
+  const logged = (what: string) => (err: unknown) => {
+    console.error(`incident season numbers: ${what} read failed`, failureStatus(err));
+    return null;
+  };
+  const [seasons, numberRows] = await Promise.all([
+    getSeasons(env).catch(logged('seasons')),
+    getAllDriverSeasonCarNumbers(env).catch(logged('season numbers')),
+  ]);
+  const book: SeasonNumberBook = new Map(
+    (numberRows ?? []).map((r) => [participationKey(r.driver_id, r.season_id), r.car_number]),
+  );
+  return { seasons: seasons ?? [], book };
 }
 
 /**
@@ -160,30 +201,42 @@ async function loadIncidents(
  * penalties are read, filtered in the database.
  */
 export async function getIncidentsForDriver(env: SupabaseEnv, driverId: string): Promise<IncidentRow[]> {
-  const [penalties, rounds, postedRoundIds, driversBasic, offenses, excludedRoundIds] = await Promise.all([
-    getPenaltiesForDriver(env, driverId),
-    getAllRounds(env),
-    getPostedSubsessionIds(env),
-    driversSelect(env, { includeAi: true }),
-    getPenaltyOffenses(env),
-    getStandingsExcludedRoundIds(env),
-  ]);
+  const [penalties, rounds, postedRoundIds, driversBasic, offenses, excludedRoundIds, numbering] =
+    await Promise.all([
+      getPenaltiesForDriver(env, driverId),
+      getAllRounds(env),
+      getPostedSubsessionIds(env),
+      driversSelect(env, { includeAi: true }),
+      getPenaltyOffenses(env),
+      getStandingsExcludedRoundIds(env),
+      loadIncidentSeasonNumbering(env),
+    ]);
   const posted = penalties.filter((p) => postedRoundIds.has(p.subsession_id));
-  return buildIncidentRows(posted, rounds, driversBasic, offenses, excludedRoundIds).filter(
+  return buildIncidentRows(posted, rounds, driversBasic, offenses, excludedRoundIds, numbering).filter(
     (row) => row.driver?.id === driverId || row.involvedDrivers.some((d) => d.id === driverId),
   );
 }
 
-/** Incident rows for these penalties, newest round first (oldest penalty first within a round). */
-function buildIncidentRows(
+/**
+ * Incident rows for these penalties, newest round first (oldest penalty first within a round). Each row's
+ * drivers are copies showing the number they used in that round's season (BR3.1); a round with no season
+ * keeps current numbers.
+ */
+export function buildIncidentRows(
   penalties: Penalty[],
   rounds: RoundSummary[],
   driversBasic: DriverBasic[],
   offenses: PenaltyOffense[],
   excludedRoundIds: Set<number>,
+  numbering: IncidentSeasonNumbering = NO_INCIDENT_SEASON_NUMBERING,
 ): IncidentRow[] {
   const roundBySubsession = new Map(rounds.map((r) => [r.subsession_id, r]));
   const driverById = new Map(driversBasic.map((d) => [d.id, d]));
+  const seasonNumberById = new Map(numbering.seasons.map((s) => [s.id, s.number]));
+  const shownDriver = (driver: DriverBasic, seasonId: string | null): DriverBasic => {
+    const number = shownCarNumber(driver, seasonId, numbering.book, true);
+    return number === driver.car_number ? driver : { ...driver, car_number: number };
+  };
   const offenseById = new Map(offenses.map((o) => [o.id, o]));
   // Round numbers count within each season (computeDisplayRoundNumbers numbers
   // whatever list it's handed in one run, so it has to be called once per
@@ -205,11 +258,15 @@ function buildIncidentRows(
     // A penalty whose round is gone from the externally-populated curated_rounds is skipped.
     const round = roundBySubsession.get(p.subsession_id);
     if (!round) continue;
+    const seasonId = round.season_id || null;
+    const driver = p.driver_id ? (driverById.get(p.driver_id) ?? null) : null;
 
     all.push({
       id: p.id,
       subsessionId: p.subsession_id,
       seasonLabel: round.season_label,
+      seasonId,
+      seasonNumber: seasonId ? (seasonNumberById.get(seasonId) ?? null) : null,
       displayRoundNumber: displayRoundNumbers.get(p.subsession_id) ?? null,
       trackName: round.track_name,
       startTime: round.start_time,
@@ -217,10 +274,11 @@ function buildIncidentRows(
       raceNumber: p.race_number,
       incidentNumber: p.incident_number,
       lap: p.lap,
-      driver: p.driver_id ? (driverById.get(p.driver_id) ?? null) : null,
+      driver: driver ? shownDriver(driver, seasonId) : null,
       involvedDrivers: p.involved_driver_ids
         .map((id) => driverById.get(id))
-        .filter((d): d is DriverBasic => !!d),
+        .filter((d): d is DriverBasic => !!d)
+        .map((d) => shownDriver(d, seasonId)),
       offenseIds: p.offense_ids,
       offenseNames: p.offense_ids.map((id) => offenseById.get(id)?.name ?? '?'),
       penaltyPoints: effectivePenaltyPoints(p),
@@ -287,15 +345,22 @@ export function sortIncidentRowsNewestFirst(rows: IncidentRow[]): IncidentRow[] 
     .map(({ row }) => row);
 }
 
-function rollUpByDriver(
+/**
+ * The By Driver rollup. Its line totals a whole career, so it shows the driver's current number from the
+ * driver list, not a row's season-numbered copy (BR3.2).
+ */
+export function rollUpByDriver(
   all: IncidentRow[],
   racesStartedByDriver: Map<string, Set<string>>,
+  driversBasic: readonly DriverBasic[] = [],
 ): DriverIncidentAggregate[] {
+  const currentById = new Map(driversBasic.map((d) => [d.id, d]));
+  const current = (d: DriverBasic) => currentById.get(d.id) ?? d;
   const byDriverMap = new Map<string, DriverIncidentAggregate>();
   for (const row of all) {
     const involved = new Map<string, DriverBasic>();
-    if (row.driver) involved.set(row.driver.id, row.driver);
-    for (const d of row.involvedDrivers) involved.set(d.id, d);
+    if (row.driver) involved.set(row.driver.id, current(row.driver));
+    for (const d of row.involvedDrivers) involved.set(d.id, current(d));
 
     for (const [driverId, driver] of involved) {
       if (!byDriverMap.has(driverId)) {

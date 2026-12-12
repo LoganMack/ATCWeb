@@ -397,6 +397,8 @@ function incident(id: string, subsessionId: number, extra: Partial<IncidentRow> 
     id,
     subsessionId,
     seasonLabel: 'ATC18',
+    seasonId: 's18',
+    seasonNumber: 18,
     displayRoundNumber: 3,
     trackName: 'Lime Rock',
     startTime: '2026-11-03T22:00:00Z',

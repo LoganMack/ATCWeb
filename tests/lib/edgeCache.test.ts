@@ -285,6 +285,51 @@ describe('cacheKeyUrl', () => {
       'https://x.test/driver-stats',
     );
   });
+
+  // pace-numbers-awards BR7.1, BR7.3.
+  it('keys Awards and its fragment on a known category and a season number (FR5.6, BR5.6)', () => {
+    for (const path of ['/awards', '/awards/fragment']) {
+      expect(cacheKeyUrl(new URL(`https://x.test${path}?season=17&category=dominator&x=1`))).toBe(
+        `https://x.test${path}?category=dominator&season=17`,
+      );
+      expect(cacheKeyUrl(new URL(`https://x.test${path}?category=mostWins&season=017`))).toBe(
+        `https://x.test${path}`,
+      );
+      expect(cacheKeyUrl(new URL(`https://x.test${path}?category=rookieOfTheSeason&season=all`))).toBe(
+        `https://x.test${path}`,
+      );
+    }
+  });
+
+  it('keys the Pace Analysis view and fragment on a season number and a known class (FR6.11, BR7.1)', () => {
+    expect(cacheKeyUrl(new URL('https://x.test/advanced-stats?view=pace&season=17&class=Gamma&x=1'))).toBe(
+      'https://x.test/advanced-stats?class=Gamma&season=17&view=pace',
+    );
+    expect(cacheKeyUrl(new URL('https://x.test/advanced-stats/pace/fragment?class=Gamma&season=17&x=1'))).toBe(
+      'https://x.test/advanced-stats/pace/fragment?class=Gamma&season=17',
+    );
+    // Combined reads as Overall and junk falls back, so they share the bare key.
+    for (const query of ['class=Combined', 'class=gamma', 'season=017', 'season=all']) {
+      expect(cacheKeyUrl(new URL(`https://x.test/advanced-stats/pace/fragment?${query}`)), query).toBe(
+        'https://x.test/advanced-stats/pace/fragment',
+      );
+    }
+  });
+
+  it('keys Numbers and its fragment on a known class only (FR4.7)', () => {
+    for (const path of ['/number-stats', '/number-stats/fragment']) {
+      for (const value of ['Combined', 'Alpha', 'Gamma', 'Delta']) {
+        expect(cacheKeyUrl(new URL(`https://x.test${path}?class=${value}&x=1`)), `${path} ${value}`).toBe(
+          `https://x.test${path}?class=${value}`,
+        );
+      }
+      for (const value of ['alpha', 'junk', '']) {
+        expect(cacheKeyUrl(new URL(`https://x.test${path}?class=${value}`)), `${path} ${value}`).toBe(
+          `https://x.test${path}`,
+        );
+      }
+    }
+  });
 });
 
 describe('createRefreshGuard', () => {

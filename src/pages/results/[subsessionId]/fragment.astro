@@ -230,12 +230,15 @@ let raceLinksByRace: Map<number, RaceLinks> = new Map();
 let penalties: Penalty[] = [];
 let loadError: string | null = null;
 
+// One round read, shared by stage 1 below and the session tables, which number drivers for its season (FR2.1).
+const roundPromise = Number.isFinite(subsessionId) ? getRoundBySubsessionId(supabaseEnv, subsessionId) : Promise.resolve(null);
+
 // Only when viewing qualifying, which is one session per round (no race_number). Started now, alongside the
 // bulk fetch below.
 const qualifyingPromise: Promise<{ overall: QualifyingRow[]; byClass: Map<number, QualifyingRow[]> }> = (async () => {
   if (category !== 'qualifying' || !Number.isFinite(subsessionId)) return { overall: [], byClass: new Map() };
   try {
-    return await getQualifyingForSubsession(supabaseEnv, subsessionId);
+    return await getQualifyingForSubsession(supabaseEnv, subsessionId, (await roundPromise)?.season_id);
   } catch (err) {
     console.error('Failed to load qualifying results:', err);
     return { overall: [], byClass: new Map() };
@@ -248,7 +251,7 @@ const qualifyingPromise: Promise<{ overall: QualifyingRow[]; byClass: Map<number
 const practicePromise: Promise<{ overall: PracticeRow[]; byClass: Map<number, PracticeRow[]> }> = (async () => {
   if (category !== 'practice' || !Number.isFinite(subsessionId)) return { overall: [], byClass: new Map() };
   try {
-    return await getPracticeForSubsession(supabaseEnv, subsessionId);
+    return await getPracticeForSubsession(supabaseEnv, subsessionId, (await roundPromise)?.season_id);
   } catch (err) {
     console.error('Failed to load practice results:', err);
     return { overall: [], byClass: new Map() };
@@ -293,7 +296,7 @@ if (Number.isFinite(subsessionId)) {
       layoutList,
       roundLayoutById,
     ] = await Promise.all([
-      getRoundBySubsessionId(supabaseEnv, subsessionId),
+      roundPromise,
       getRoundResults(resultsEnv, subsessionId),
       getDriverClasses(supabaseEnv),
       getExhibitionRoundIds(supabaseEnv),

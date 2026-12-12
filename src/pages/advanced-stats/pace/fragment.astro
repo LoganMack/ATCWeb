@@ -1,0 +1,279 @@
+---
+export const prerender = false;
+import LoadError from '../../../components/LoadError.astro';
+import DriverFlag from '../../../components/DriverFlag.astro';
+import DriverLink from '../../../components/DriverLink.astro';
+import { markUncacheable } from '../../../lib/security';
+import { resolveSupabaseEnv } from '../../../lib/db/client';
+import { getDriverClasses } from '../../../lib/db/lookups';
+import { getSeasons } from '../../../lib/db/seasons';
+import { displayDriverName } from '../../../lib/db/circuits';
+import { driversSelect } from '../../../lib/results/rows';
+import { resolveClassFilter } from '../../../lib/results/classFilter';
+import {
+  isBestPct,
+  loadSeasonPace,
+  resolvePaceSeason,
+  type DriverSeasonPace,
+  type PaceColumn,
+  type PaceMeasure,
+  type RacePace,
+  type SeasonPaceTable,
+} from '../../../lib/results/paceAnalysis';
+import { buildPaceChart, paceMarkerPath, paceRaceLabel } from '../../../lib/paceChart';
+import {
+  EMPTY_SEASON_NUMBER_BOOK,
+  loadSeasonNumberBook,
+  shownCarNumber,
+  type SeasonNumberBook,
+} from '../../../lib/seasonCarNumbers';
+
+/**
+ * Pace Analysis for the advanced-stats.astro shell (pace-numbers-awards FR6): one season's pace table, ranked
+ * drivers above a "Too few races" divider and the rest below, each row expanding to a server-drawn chart and
+ * its race-by-race table. All reads are one season's (loadSeasonPace). Expanding and sorting are the global
+ * expandRows.ts and sortable-table.ts. Never linked directly.
+ */
+
+const supabaseEnv = resolveSupabaseEnv(Astro.locals);
+
+let loadError: string | null = null;
+let lapsMissing = false;
+let table: SeasonPaceTable | null = null;
+let hasRaces = false;
+let classFiltered = false;
+let seasonId: string | null = null;
+let book: SeasonNumberBook = EMPTY_SEASON_NUMBER_BOOK;
+try {
+  const [seasons, classes, drivers, bookResult] = await Promise.all([
+    getSeasons(supabaseEnv),
+    getDriverClasses(supabaseEnv),
+    driversSelect(supabaseEnv),
+    loadSeasonNumberBook(supabaseEnv),
+  ]);
+  book = bookResult;
+  // The same fallbacks as the shell (BR6.8): the current season, Overall; Combined reads as Overall.
+  const season = resolvePaceSeason(Astro.url.searchParams.get('season'), seasons);
+  const filter = resolveClassFilter(Astro.url.searchParams.get('class'), classes);
+  classFiltered = filter.kind === 'class';
+  if (season) {
+    seasonId = season.id;
+    const result = await loadSeasonPace(supabaseEnv, season, drivers, {
+      classId: filter.kind === 'class' ? filter.classId : null,
+    });
+    if (result.kind === 'lapsMissing') lapsMissing = true;
+    else ({ table, hasRaces } = result);
+  }
+} catch (err) {
+  console.error('Failed to load pace analysis (fragment):', err);
+  loadError = err instanceof Error ? err.message : String(err);
+}
+
+const lines: DriverSeasonPace[] = table ? [...table.ranked, ...table.unranked] : [];
+const emptyText =
+  classFiltered && hasRaces ? 'No pace data for this class this season.' : 'No pace data for this season yet.';
+
+const MEASURE_LABELS: Record<PaceMeasure, string> = {
+  qualifying: 'qualifying',
+  bestLap: 'best lap',
+  averageLap: 'average lap',
+};
+const COLUMNS: { key: PaceColumn; label: string; phone: boolean }[] = [
+  { key: 'overall', label: 'Overall', phone: true },
+  { key: 'qualifying', label: 'Qualifying', phone: false },
+  { key: 'bestLap', label: 'Best lap', phone: false },
+  { key: 'averageLap', label: 'Average lap', phone: false },
+];
+const columnValue = (line: DriverSeasonPace, key: PaceColumn): number | null =>
+  key === 'overall'
+    ? line.overallPct
+    : key === 'qualifying'
+      ? line.qualifyingPct
+      : key === 'bestLap'
+        ? line.bestLapPct
+        : line.averageLapPct;
+const pctText = (value: number | null) => (value === null ? '—' : `${value.toFixed(2)}%`);
+// Bars run from 90% (empty) to 100% (full) (BR6.10).
+const barWidth = (value: number | null) =>
+  value === null ? 0 : Math.round(Math.min(1, Math.max(0, (value - 90) / 10)) * 1000) / 10;
+const missingTitle = (line: DriverSeasonPace) =>
+  line.missingMeasures.map((m) => `No ${MEASURE_LABELS[m]} data`).join('; ');
+const gapText = (gap: number | null) => (gap === null ? '—' : `+${(gap / 10_000).toFixed(3)}s`);
+const racesInRound = (races: RacePace[], subsessionId: number) =>
+  races.filter((r) => r.sample.subsessionId === subsessionId).length;
+const carNumber = (line: DriverSeasonPace) => shownCarNumber(line.driver, seasonId, book, true);
+
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+if (loadError || lapsMissing) markUncacheable(Astro);
+---
+
+{loadError && <LoadError />}
+
+{!loadError && lapsMissing && (
+  <p class="mt-10 text-white/60" data-testid="pace-error">Couldn’t load pace analysis right now — try refreshing the page.</p>
+)}
+
+{!loadError && !lapsMissing && (
+  <section class="mt-6" aria-labelledby="pace-heading" data-pace>
+    <h2 id="pace-heading" class="sr-only">Pace Analysis</h2>
+    <p class="text-sm text-white/60" data-testid="pace-method">
+      Pace = fastest time ÷ your time. 100% is the fastest driver in that race (in your class when a class is
+      picked). Seasons average every counted race; Qualifying counts once per round.
+    </p>
+
+    {lines.length === 0 && <p class="mt-6 text-white/60" data-testid="pace-empty">{emptyText}</p>}
+
+    {table && lines.length > 0 && (
+      <div class="mt-4 rounded-xl border border-white/10" data-sticky-thead>
+        <table class="data-table w-full border-collapse" data-sortable data-testid="pace-table">
+          <thead>
+            <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/40">
+              <th class="w-12 py-3 pl-4 pr-2 font-medium" data-sort-key="pos">Pos</th>
+              <th class="py-3 pr-3 font-medium" data-sort-key="driver">Driver</th>
+              <th class="hidden py-3 pr-3 text-center font-medium sm:table-cell" data-sort-key="races">Races</th>
+              {COLUMNS.map((c) => (
+                <th class:list={['py-3 pr-3 font-medium', !c.phone && 'hidden sm:table-cell']} data-sort-key={c.key}>{c.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody id="pace-body">
+            {lines.map((line, index) => (
+              <>
+                {!line.ranked && index === table!.ranked.length && (
+                  <tr data-sort-fixed data-no-stripe class="border-b border-white/10" data-testid="pace-divider">
+                    <td colspan={7} class="py-2 text-center text-xs uppercase tracking-wide text-white/40">
+                      Too few races (needs {table!.threshold} of {table!.countedRaces})
+                    </td>
+                  </tr>
+                )}
+                <tr
+                  data-expand-row
+                  tabindex="0"
+                  role="button"
+                  aria-expanded="false"
+                  aria-label={`Pace by race for ${displayDriverName(line.driver.name)}`}
+                  class="cursor-pointer border-b border-white/5 text-xs transition hover:bg-white/[0.04] sm:text-sm"
+                >
+                  <td
+                    class="py-2.5 pl-4 pr-2 font-display text-lg leading-none text-white/70"
+                    data-col="pos"
+                    data-sort-value={line.position ?? ''}
+                    data-sort-missing={line.position === null ? '' : undefined}
+                  >
+                    {line.position ?? '—'}
+                  </td>
+                  <td class="py-2.5 pr-3" data-col="driver" data-sort-value={displayDriverName(line.driver.name)}>
+                    <span class="flex items-center gap-2">
+                      <span data-chevron class="inline-block shrink-0 text-[9px] text-white/30 transition-transform duration-150" aria-hidden="true">&#9654;</span>
+                      <DriverFlag nationality1={line.driver.nationality_1} nationality2={line.driver.nationality_2} size="h-3.5 w-5" />
+                      <DriverLink id={line.driver.id} hidden={line.driver.is_hidden}>{displayDriverName(line.driver.name)}</DriverLink>
+                      {carNumber(line) !== null && <span class="text-white/40">#{carNumber(line)}</span>}
+                    </span>
+                  </td>
+                  <td class="hidden py-2.5 pr-3 text-center text-white/60 sm:table-cell" data-col="races">{line.races}</td>
+                  {COLUMNS.map((c) => {
+                    const value = columnValue(line, c.key);
+                    const best = line.ranked && isBestPct(value, table!.best[c.key]);
+                    return (
+                      <td
+                        class:list={['relative py-2.5 pr-3 tabular-nums', !c.phone && 'hidden sm:table-cell']}
+                        data-col={c.key}
+                        data-sort-value={value ?? ''}
+                        data-sort-missing={value === null ? '' : undefined}
+                      >
+                        <span class="absolute inset-y-1.5 left-0 rounded-sm bg-brand-primary/15" style={`width: ${barWidth(value)}%`} aria-hidden="true"></span>
+                        <span class:list={['relative', best ? 'font-semibold text-brand-gold' : 'text-white/80']}>{pctText(value)}</span>
+                        {c.key === 'overall' && line.missingMeasures.length > 0 && (
+                          <span class="relative text-white/50" title={missingTitle(line)} data-pace-missing>
+                            *<span class="sr-only"> ({missingTitle(line)})</span>
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+                <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-[11px] sm:text-xs">
+                  <td colspan={7} class="px-4 py-4 sm:pl-11">
+                    {(() => {
+                      const chart = buildPaceChart(line.perRace, displayDriverName(line.driver.name));
+                      return (
+                        <figure class="mb-4" data-pace-chart>
+                          <svg
+                            viewBox={`0 0 ${chart.width} ${chart.height}`}
+                            class="h-auto w-full max-w-[560px]"
+                            role="img"
+                            aria-label={chart.ariaLabel}
+                          >
+                            {chart.yTicks.map((t) => (
+                              <g class="text-white/30">
+                                <line x1="36" x2={chart.width - 10} y1={t.y} y2={t.y} stroke="currentColor" stroke-width="0.5" />
+                                <text x="32" y={t.y + 3} text-anchor="end" font-size="9" fill="currentColor">{t.label}</text>
+                              </g>
+                            ))}
+                            {chart.xLabels.map((l) => (
+                              <text x={l.x} y={chart.height - 6} text-anchor="middle" font-size="9" fill="currentColor" class="text-white/40">{l.label}</text>
+                            ))}
+                            {chart.series.map((s) => (
+                              <g class={s.colorClass} data-series={s.measure}>
+                                {s.path && <path d={s.path} fill="none" stroke="currentColor" stroke-width="1.5" />}
+                                {s.points.map((p) => (
+                                  <path d={paceMarkerPath(s.marker, p.x, p.y)} fill="currentColor" />
+                                ))}
+                              </g>
+                            ))}
+                          </svg>
+                          <figcaption class="mt-1 flex flex-wrap gap-4 text-white/60">
+                            {chart.series.map((s) => (
+                              <span class="inline-flex items-center gap-1.5">
+                                <svg viewBox="0 0 10 10" width="10" height="10" class={s.colorClass} aria-hidden="true">
+                                  <path d={paceMarkerPath(s.marker, 5, 5)} fill="currentColor" />
+                                </svg>
+                                {s.label}
+                              </span>
+                            ))}
+                          </figcaption>
+                        </figure>
+                      );
+                    })()}
+                    <div class="w-0 min-w-full overflow-x-auto sm:w-auto sm:min-w-0 sm:overflow-visible" data-local-scroll="static">
+                      <table class="data-table w-full min-w-[560px] border-collapse">
+                        <thead>
+                          <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">
+                            <th class="py-2 pr-3 font-medium">Round</th>
+                            <th class="py-2 pr-3 font-medium">Race</th>
+                            <th class="py-2 pr-3 font-medium">Qualifying</th>
+                            <th class="py-2 pr-3 font-medium">Best lap</th>
+                            <th class="py-2 pr-3 font-medium">Average lap</th>
+                            <th class="py-2 pr-3 font-medium">Gap (avg lap)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {line.perRace.map((race) => (
+                            <tr class="border-b border-white/5">
+                              <td class="whitespace-nowrap py-2 pr-3 text-white/80">
+                                <a href={`/results/${race.sample.subsessionId}`} class="text-brand-primary hover:underline">
+                                  {paceRaceLabel(race, 1)} {race.sample.trackName}
+                                </a>
+                              </td>
+                              <td class="whitespace-nowrap py-2 pr-3 text-white/70">
+                                {racesInRound(line.perRace, race.sample.subsessionId) > 1 ? `Race ${race.sample.raceNumber}` : 'Race'}
+                              </td>
+                              <td class="py-2 pr-3 tabular-nums text-white/70">{pctText(race.qualifyingPct)}</td>
+                              <td class="py-2 pr-3 tabular-nums text-white/70">{pctText(race.bestLapPct)}</td>
+                              <td class="py-2 pr-3 tabular-nums text-white/70">{pctText(race.averageLapPct)}</td>
+                              <td class="py-2 pr-3 tabular-nums text-white/70">{gapText(race.averageLapGap)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </td>
+                </tr>
+              </>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+)}

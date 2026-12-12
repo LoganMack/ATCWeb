@@ -38,6 +38,29 @@ export function compareSortEntries(a: SortEntry, b: SortEntry, dir: number): num
   return 0;
 }
 
+/**
+ * Sorts each run of items between fixed items on its own, leaving the fixed items where they are (Pace
+ * Analysis' "Too few races" divider, pace-numbers-awards C6). With no fixed item it is a plain stable sort.
+ */
+export function sortWithinSections<T>(items: T[], isFixed: (item: T) => boolean, compare: (a: T, b: T) => number): T[] {
+  const out: T[] = [];
+  let section: T[] = [];
+  const flush = () => {
+    out.push(...section.sort(compare));
+    section = [];
+  };
+  for (const item of items) {
+    if (isFixed(item)) {
+      flush();
+      out.push(item);
+    } else {
+      section.push(item);
+    }
+  }
+  flush();
+  return out;
+}
+
 export function initSortableTables() {
   document.querySelectorAll<HTMLTableElement>('table[data-sortable]').forEach((table) => {
     if (table.dataset.sortableInit === 'true') return;
@@ -86,8 +109,13 @@ export function initSortableTables() {
         value: getSortValue(row, key),
         missing: isMissing(row, key),
       });
-      units.sort((a, b) => compareSortEntries(entry(a.primary), entry(b.primary), dir));
-      units.forEach(({ primary, detail }) => {
+      // A `data-sort-fixed` row (a section divider) stays put; rows sort within the sections it bounds.
+      const ordered = sortWithinSections(
+        units,
+        (unit) => unit.primary.hasAttribute('data-sort-fixed'),
+        (a, b) => compareSortEntries(entry(a.primary), entry(b.primary), dir),
+      );
+      ordered.forEach(({ primary, detail }) => {
         tbody.appendChild(primary);
         if (detail) tbody.appendChild(detail);
       });
