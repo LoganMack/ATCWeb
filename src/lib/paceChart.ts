@@ -2,12 +2,17 @@
  * The Pace Analysis race-by-race chart (pace-numbers-awards FR6.9, BR6.10, C8): a small static SVG drawn on
  * the server. This builds its geometry; the fragment only prints it. One point per counted race on the x
  * axis; Qualifying (gold diamonds, points only), Best lap (pink triangles) and Average lap (blue circles).
- * The y axis runs from the lower of 90% and the driver's lowest value rounded down, to 100%.
+ * The y axis is fixed at 95% to 100% so every driver's chart reads on the same scale; a value under 95% sits
+ * on the floor line. The fragment draws it twice: 560 units across for phones and 1000 for wide screens, so it
+ * fills the expanded row without its text growing.
  */
 import type { PaceMeasure, RacePace } from './results/paceAnalysis';
 
 export const PACE_CHART_WIDTH = 560;
+export const PACE_CHART_WIDE_WIDTH = 1000;
 export const PACE_CHART_HEIGHT = 140;
+export const PACE_CHART_Y_MIN = 95;
+export const PACE_CHART_Y_MAX = 100;
 const PAD = { left: 36, right: 10, top: 8, bottom: 22 };
 
 export type PaceMarker = 'diamond' | 'triangle' | 'circle';
@@ -56,15 +61,15 @@ export function paceRaceLabel(race: RacePace, racesInRound: number): string {
   return racesInRound > 1 ? `R${race.sample.roundNumber}-${race.sample.raceNumber}` : `R${race.sample.roundNumber}`;
 }
 
-export function buildPaceChart(races: RacePace[], driverName: string): PaceChart {
-  const values = races.flatMap((r) => SERIES.map((s) => valueOf(r, s.measure))).filter((v): v is number => v !== null);
-  const yMax = 100;
-  const yMin = Math.min(90, values.length > 0 ? Math.floor(Math.min(...values)) : 90);
-  const plotWidth = PACE_CHART_WIDTH - PAD.left - PAD.right;
+export function buildPaceChart(races: RacePace[], driverName: string, width = PACE_CHART_WIDTH): PaceChart {
+  const yMax = PACE_CHART_Y_MAX;
+  const yMin = PACE_CHART_Y_MIN;
+  const plotWidth = width - PAD.left - PAD.right;
   const plotHeight = PACE_CHART_HEIGHT - PAD.top - PAD.bottom;
   const xAt = (index: number) =>
     round1(PAD.left + (races.length <= 1 ? plotWidth / 2 : (plotWidth * index) / (races.length - 1)));
-  const yAt = (value: number) => round1(PAD.top + ((yMax - Math.min(value, yMax)) / (yMax - yMin)) * plotHeight);
+  const clamp = (value: number) => Math.min(yMax, Math.max(yMin, value));
+  const yAt = (value: number) => round1(PAD.top + ((yMax - clamp(value)) / (yMax - yMin)) * plotHeight);
 
   const perRound = new Map<number, number>();
   for (const r of races) perRound.set(r.sample.subsessionId, (perRound.get(r.sample.subsessionId) ?? 0) + 1);
@@ -94,12 +99,11 @@ export function buildPaceChart(races: RacePace[], driverName: string): PaceChart
     };
   });
 
-  const tickStep = yMax - yMin > 10 ? 5 : 2;
   const yTicks: { y: number; label: string }[] = [];
-  for (let v = yMax; v >= yMin; v -= tickStep) yTicks.push({ y: yAt(v), label: `${v}%` });
+  for (let v = yMax; v >= yMin; v -= 1) yTicks.push({ y: yAt(v), label: `${v}%` });
 
   return {
-    width: PACE_CHART_WIDTH,
+    width,
     height: PACE_CHART_HEIGHT,
     yMin,
     yMax,
