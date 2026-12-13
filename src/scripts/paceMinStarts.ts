@@ -58,6 +58,19 @@ export function applyPaceMinStarts(
   });
 }
 
+/**
+ * The order to show rows in after filtering: shown rows by position (ascending unless `dir` is -1, ties keep
+ * their current order), then hidden rows in their current order. Without this, drivers who reappear below 50%
+ * would stay after the server's 50% group with positions out of sequence.
+ */
+export function paceRowOrder(states: readonly PaceRowState[], dir: 1 | -1 = 1): number[] {
+  const indexes = states.map((_, i) => i);
+  const shown = indexes.filter((i) => states[i].visible);
+  const hidden = indexes.filter((i) => !states[i].visible);
+  shown.sort((a, b) => dir * ((states[a].position ?? 0) - (states[b].position ?? 0)) || a - b);
+  return [...shown, ...hidden];
+}
+
 // --- DOM ---
 
 const BEST_CLASSES = ['font-semibold', 'text-brand-gold'];
@@ -95,6 +108,24 @@ function applyToRow(row: HTMLTableRowElement, state: PaceRowState): void {
   }
 }
 
+/**
+ * Puts the rows (each with its detail row) in position order, unless the visitor sorted by another column: those
+ * cells' values do not change with the filter, so that order still holds. A Pos sort keeps its direction.
+ */
+function reorderRows(table: HTMLTableElement, rows: HTMLTableRowElement[], states: PaceRowState[]): void {
+  const tbody = table.tBodies[0];
+  if (!tbody) return;
+  const sorted = table.querySelector<HTMLElement>('th[data-sort-dir]');
+  if (sorted && sorted.dataset.sortKey !== 'pos') return;
+  const dir = sorted?.dataset.sortDir === 'desc' ? -1 : 1;
+  for (const i of paceRowOrder(states, dir)) {
+    const row = rows[i];
+    const detail = row.nextElementSibling;
+    tbody.appendChild(row);
+    if (detail instanceof HTMLElement && detail.hasAttribute('data-detail-row')) tbody.appendChild(detail);
+  }
+}
+
 /** Applies the stepper's value to the loaded Pace table, if both are on the page. */
 export function applyPaceFilter(): void {
   const table = document.querySelector<HTMLTableElement>('table[data-pace-counted-races]');
@@ -112,6 +143,7 @@ export function applyPaceFilter(): void {
     readPct(input),
   );
   rows.forEach((row, i) => applyToRow(row, states[i]));
+  reorderRows(table, rows, states);
   const anyShown = states.some((s) => s.visible);
   document.querySelector('[data-pace-table-wrap]')?.classList.toggle('hidden', !anyShown);
   document.querySelector('[data-pace-min-empty]')?.classList.toggle('hidden', anyShown || rows.length === 0);

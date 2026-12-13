@@ -3,7 +3,7 @@
  * positions and their gold columns. Pure: plain row objects, no DOM.
  */
 import { describe, expect, it } from 'vitest';
-import { applyPaceMinStarts, type PaceRowInput } from '../../src/scripts/paceMinStarts';
+import { applyPaceMinStarts, paceRowOrder, type PaceRowInput } from '../../src/scripts/paceMinStarts';
 
 const row = (races: number, overall: number, extra: Partial<PaceRowInput['values']> = {}): PaceRowInput => ({
   races,
@@ -48,5 +48,27 @@ describe('applyPaceMinStarts', () => {
     expect(states.filter((s) => s.visible).map((s) => s.position)).toEqual([1]);
     const none = applyPaceMinStarts([row(4, 99), row(3, 98)], 10, 100);
     expect(none.every((s) => !s.visible && s.position === null && s.best.length === 0)).toBe(true);
+  });
+});
+
+describe('paceRowOrder', () => {
+  // The server prints the 50% group first, then the rest: the regression was that lowering the filter left
+  // the reappearing drivers below that group with out-of-sequence positions.
+  const SERVER_ORDER = [row(6, 99), row(10, 98), row(5, 97), row(4, 99.5), row(1, 96)];
+
+  it('puts reappearing drivers in position order when the filter is lowered', () => {
+    const order = paceRowOrder(applyPaceMinStarts(SERVER_ORDER, 10, 0));
+    expect(order).toEqual([3, 0, 1, 2, 4]);
+  });
+
+  it('keeps hidden rows after the shown ones, in their current order', () => {
+    const states = applyPaceMinStarts(SERVER_ORDER, 10, 50);
+    expect(paceRowOrder(states)).toEqual([0, 1, 2, 3, 4]);
+    expect(paceRowOrder(states, -1)).toEqual([2, 1, 0, 3, 4]);
+  });
+
+  it('keeps tied positions in their current order', () => {
+    const states = applyPaceMinStarts([row(5, 97), row(5, 98.004), row(5, 98.001)], 10, 50);
+    expect(paceRowOrder(states)).toEqual([1, 2, 0]);
   });
 });
