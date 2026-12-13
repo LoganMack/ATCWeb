@@ -1,6 +1,7 @@
 /**
  * Advanced Stats > Pace Analysis (pace-numbers-awards FR6.1, FR6.4, FR6.9, FR6.11, BR6.9-BR6.11): the shell's
- * selects and placeholder, and the fragment's table, divider, phone columns, chart and states.
+ * selects, Minimum Starts % stepper and placeholder, and the fragment's table, phone columns, chart and states
+ * (pace-leaders-tweaks FR1-FR5).
  */
 import { describe, expect, it } from 'vitest';
 
@@ -31,6 +32,24 @@ describe('Pace Analysis shell (FR6.1, FR6.11)', () => {
       expect(SHELL.lastIndexOf("{view === 'pace' && (", at), id).toBeGreaterThan(SHELL.lastIndexOf(')}', at));
     }
   });
+
+  it('ends the pace filters with a Minimum Starts % stepper, default 50, stepping by 5 (pace-leaders-tweaks FR3)', () => {
+    const at = SHELL.indexOf('data-testid="pace-min-pct"');
+    expect(at).toBeGreaterThan(SHELL.indexOf('data-testid="pace-class-select"'));
+    expect(SHELL.lastIndexOf("{view === 'pace' && (", at)).toBeGreaterThan(SHELL.lastIndexOf(')}', at));
+    const start = SHELL.indexOf('data-pace-min-starts>');
+    const control = SHELL.slice(start, SHELL.indexOf(')}', start));
+    expect(start).toBeGreaterThan(-1);
+    expect(control).toContain('data-testid="pace-min-pct"');
+    expect(control).toContain('Minimum Starts %');
+    expect(control).toContain('data-min-starts-step="-5"');
+    expect(control).toContain('data-min-starts-step="5"');
+    for (const attr of ['min="0"', 'max="100"', 'step="1"', 'value="50"', 'data-filter-default="50"', 'data-pace-min-pct-input']) {
+      expect(control, attr).toContain(attr);
+    }
+    expect(SHELL).toContain('<div class="flex flex-col gap-1.5 sm:ml-auto" data-pace-min-starts>');
+    expect(SHELL).toMatch(/import '\.\.\/scripts\/paceMinStarts';/);
+  });
 });
 
 describe('Pace Analysis fragment (FR6.4, FR6.9, BR6.9-BR6.11)', () => {
@@ -39,9 +58,40 @@ describe('Pace Analysis fragment (FR6.4, FR6.9, BR6.9-BR6.11)', () => {
     expect(FRAGMENT).not.toMatch(/restGet|fetch\(/);
   });
 
-  it('keeps the divider as a fixed row between the ranked and unranked rows', () => {
-    expect(FRAGMENT).toMatch(/<tr data-sort-fixed[^>]*data-testid="pace-divider"/);
-    expect(FRAGMENT).toContain('Too few races (needs {table!.threshold} of {table!.countedRaces})');
+  it('has no method subtitle and no "Too few races" divider (pace-leaders-tweaks FR2, FR3)', () => {
+    expect(FRAGMENT).not.toContain('pace-method');
+    expect(FRAGMENT).not.toContain('Pace = fastest time');
+    expect(FRAGMENT).not.toContain('pace-divider');
+    expect(FRAGMENT).not.toContain('Too few races');
+    expect(FRAGMENT).not.toContain('data-sort-fixed');
+  });
+
+  it('renders every driver in one list for the Minimum Starts % filter, under-50% rows hidden (FR3)', () => {
+    expect(FRAGMENT).toContain('data-pace-counted-races={table.countedRaces}');
+    expect(FRAGMENT).toContain('data-pace-races={line.races}');
+    expect(FRAGMENT).toContain("data-pace-overall={line.overallPct ?? ''}");
+    expect(FRAGMENT.match(/hidden=\{!line\.ranked\}/g)).toHaveLength(2);
+    expect(FRAGMENT).toContain('No drivers have raced that often.');
+    expect(FRAGMENT).toContain('data-pace-min-empty');
+    expect(FRAGMENT).toContain('data-pace-pct');
+  });
+
+  it('gives the four percentage columns one shared width (FR1)', () => {
+    expect(FRAGMENT).toContain("const PCT_WIDTH = 'w-28';");
+    expect(FRAGMENT).toContain("class:list={[PCT_WIDTH, 'py-3 pr-3 font-medium'");
+    expect(FRAGMENT).toContain("class:list={[PCT_WIDTH, 'relative py-2.5 pr-3 tabular-nums'");
+  });
+
+  it('prints the Round cell as one string with a space, "R3 Sebring" (FR4)', () => {
+    expect(FRAGMENT).toContain('{`${paceRaceLabel(race, 1)} ${race.sample.trackName}`}');
+    expect(FRAGMENT).not.toContain('{paceRaceLabel(race, 1)} {race.sample.trackName}');
+  });
+
+  it('draws the chart full width at two sizes, wide from sm up (FR5)', () => {
+    expect(FRAGMENT).toContain("{ width: PACE_CHART_WIDE_WIDTH, class: 'hidden sm:block' }");
+    expect(FRAGMENT).toContain("{ width: PACE_CHART_WIDTH, class: 'sm:hidden' }");
+    expect(FRAGMENT).toContain("class:list={['h-auto w-full', size.class]}");
+    expect(FRAGMENT).not.toContain('max-w-[560px]');
   });
 
   it('shows Pos, Driver and Overall on phones and the rest from sm up', () => {

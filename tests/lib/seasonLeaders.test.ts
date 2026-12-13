@@ -18,6 +18,7 @@ import {
   rankTopFive,
   type LeaderList,
 } from '../../src/lib/results/seasonLeaders';
+import { awardValueText, leaderValueText } from '../../src/lib/results/awardMetrics';
 import * as atc17 from './awardsFixture';
 
 const env = { url: 'https://db.example.test', anonKey: 'anon' } as SupabaseEnv;
@@ -55,16 +56,17 @@ describe('Overall lists against the awards page (ATC17)', async () => {
     roundLayouts: atc17.roundLayouts,
   });
 
-  // The awards page's winners for this season (tests/lib/awardsParity.test.ts).
+  // The awards page's winners for this season (tests/lib/awardsParity.test.ts), in the homepage card's wording:
+  // Sublime Finesse and Ironman are shortened there (pace-leaders-tweaks FR6, FR7).
   const AWARDS: Record<string, { value: number; id: string; text: string }> = {
     rookie: { value: 1944, id: '49a39606-296b-45ee-8d80-9fb425977a92', text: '1944 pts' },
     sublimeFinesse: {
       value: 191.424242,
       id: 'e9e0cec6-1910-4274-883e-b55e68794a6b',
-      text: '191.4 corners/incident',
+      text: '191.4 CPI',
     },
     leader: { value: 153, id: 'e33ca879-3092-4d73-9dff-19de78e0c7a4', text: '153 laps led' },
-    ironman: { value: 1827.25, id: '7b58a261-3b8f-42c2-870f-5c6432f475d6', text: '1827.3 km of 1835.3 km' },
+    ironman: { value: 1827.25, id: '7b58a261-3b8f-42c2-870f-5c6432f475d6', text: '1827.3/1835.3km' },
     consistency: { value: 2.9375, id: '49a39606-296b-45ee-8d80-9fb425977a92', text: '2.94 avg finish' },
     bonusFeature: { value: 44, id: '49a39606-296b-45ee-8d80-9fb425977a92', text: '44 bonus pts' },
     nakedAggression: { value: 52, id: '7d8fb73c-1db0-4ff8-9f17-b0a6d083a6bf', text: '+52 net positions' },
@@ -86,6 +88,25 @@ describe('Overall lists against the awards page (ATC17)', async () => {
   it('builds 34 lists of at most five places each', () => {
     expect(lists).toHaveLength(34);
     for (const l of lists) expect(l.rows.every((r) => r.position <= 5)).toBe(true);
+  });
+});
+
+describe('homepage card value text (pace-leaders-tweaks FR6, FR7, A6)', () => {
+  it('shortens Sublime Finesse to CPI and Ironman to X/Ykm on the card', () => {
+    expect(leaderValueText('sublimeFinesse', 191.424242)).toBe('191.4 CPI');
+    expect(leaderValueText('ironman', 1827.25, 1835.3)).toBe('1827.3/1835.3km');
+  });
+
+  it('keeps "X km" for Ironman with no known possible distance', () => {
+    expect(leaderValueText('ironman', 1827.25, null)).toBe('1827.3 km');
+    expect(leaderValueText('ironman', 1827.25)).toBe('1827.3 km');
+  });
+
+  it('leaves the awards page wording and every other category unchanged', () => {
+    expect(awardValueText('sublimeFinesse', 191.424242)).toBe('191.4 corners/incident');
+    expect(awardValueText('ironman', 1827.25, 1835.3)).toBe('1827.3 km of 1835.3 km');
+    expect(leaderValueText('leader', 153)).toBe(awardValueText('leader', 153));
+    expect(leaderValueText('dominator', 256618)).toBe('25.662s margin');
   });
 });
 
@@ -357,8 +378,8 @@ describe('per-class variants', () => {
 
   it('measures Ironman’s possible distance over the class’s own field', () => {
     // Delta's longest runs: 19 + 20 + 20 laps of 5 km.
-    expect(find(lists, 'ironman:delta').rows[0].valueText).toBe('280 km of 295 km');
-    expect(find(lists, 'ironman:overall').rows[0].valueText).toBe('300 km of 300 km');
+    expect(find(lists, 'ironman:delta').rows[0].valueText).toBe('280/295km');
+    expect(find(lists, 'ironman:overall').rows[0].valueText).toBe('300/300km');
   });
 
   it('leaves Rookie to drivers with no earlier veteran season', () => {

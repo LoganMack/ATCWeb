@@ -82,7 +82,7 @@ describe('compareSortEntries', () => {
   });
 });
 
-// Pace Analysis (pace-numbers-awards C6): the "Too few races" divider is a fixed row between two sections.
+// A `data-sort-fixed` row (a section divider) stays put and rows sort within the sections it bounds.
 describe('sortWithinSections', () => {
   type Row = { id: string; entry: SortEntry; fixed?: boolean };
   const row = (id: string, value: number | null): Row => ({

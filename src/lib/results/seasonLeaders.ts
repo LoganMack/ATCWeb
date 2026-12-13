@@ -16,10 +16,10 @@ import type { ScoringRuleset, Season } from '../db/seasons';
 import { getPriorVeteranDriverIds } from '../db/seasonLeaders';
 import {
   averageFinish,
-  awardValueText,
   computeMarginObservations,
   computeMaxPossibleDistanceKm,
   fastestLapCounts,
+  leaderValueText,
   passesAttendanceGate,
   roundLengthsKm,
   roundsRun,
@@ -290,7 +290,7 @@ export function computeSeasonLeaders(input: SeasonLeadersInput): LeaderList[] {
         leaderClass,
         rows: ranked.map((r) => ({
           ...r,
-          valueText: awardValueText(category, r.value, category === 'ironman' ? possibleKm : undefined),
+          valueText: leaderValueText(category, r.value, category === 'ironman' ? possibleKm : undefined),
         })),
       });
     }

@@ -20,7 +20,13 @@ import {
   type RacePace,
   type SeasonPaceTable,
 } from '../../../lib/results/paceAnalysis';
-import { buildPaceChart, paceMarkerPath, paceRaceLabel } from '../../../lib/paceChart';
+import {
+  PACE_CHART_WIDE_WIDTH,
+  PACE_CHART_WIDTH,
+  buildPaceChart,
+  paceMarkerPath,
+  paceRaceLabel,
+} from '../../../lib/paceChart';
 import {
   EMPTY_SEASON_NUMBER_BOOK,
   loadSeasonNumberBook,
@@ -29,10 +35,12 @@ import {
 } from '../../../lib/seasonCarNumbers';
 
 /**
- * Pace Analysis for the advanced-stats.astro shell (pace-numbers-awards FR6): one season's pace table, ranked
- * drivers above a "Too few races" divider and the rest below, each row expanding to a server-drawn chart and
- * its race-by-race table. All reads are one season's (loadSeasonPace). Expanding and sorting are the global
- * expandRows.ts and sortable-table.ts. Never linked directly.
+ * Pace Analysis for the advanced-stats.astro shell (pace-numbers-awards FR6): one season's pace table, each row
+ * expanding to a server-drawn chart and its race-by-race table. Every driver with pace data is rendered; those
+ * under the shell's "Minimum Starts %" (50% here, the server default) start hidden and unnumbered, and
+ * scripts/paceMinStarts.ts re-filters, renumbers and moves the gold marks in the browser from the data-pace-*
+ * attributes. All reads are one season's (loadSeasonPace). Expanding and sorting are the global expandRows.ts
+ * and sortable-table.ts. Never linked directly.
  */
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
@@ -102,6 +110,14 @@ const gapText = (gap: number | null) => (gap === null ? '—' : `+${(gap / 10_00
 const racesInRound = (races: RacePace[], subsessionId: number) =>
   races.filter((r) => r.sample.subsessionId === subsessionId).length;
 const carNumber = (line: DriverSeasonPace) => shownCarNumber(line.driver, seasonId, book, true);
+// One width for every percentage column, so they line up whatever their header says.
+const PCT_WIDTH = 'w-28';
+// Phones get the 560-unit drawing; wide screens a 1000-unit one, so the chart fills the row at the same text size.
+const CHART_SIZES = [
+  { width: PACE_CHART_WIDE_WIDTH, class: 'hidden sm:block' },
+  { width: PACE_CHART_WIDTH, class: 'sm:hidden' },
+];
+const allHidden = table !== null && lines.length > 0 && table.ranked.length === 0;
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 if (loadError || lapsMissing) markUncacheable(Astro);
@@ -116,38 +132,40 @@ if (loadError || lapsMissing) markUncacheable(Astro);
 {!loadError && !lapsMissing && (
   <section class="mt-6" aria-labelledby="pace-heading" data-pace>
     <h2 id="pace-heading" class="sr-only">Pace Analysis</h2>
-    <p class="text-sm text-white/60" data-testid="pace-method">
-      Pace = fastest time ÷ your time. 100% is the fastest driver in that race (in your class when a class is
-      picked). Seasons average every counted race; Qualifying counts once per round.
-    </p>
 
-    {lines.length === 0 && <p class="mt-6 text-white/60" data-testid="pace-empty">{emptyText}</p>}
+    {lines.length === 0 && <p class="mt-4 text-white/60" data-testid="pace-empty">{emptyText}</p>}
+    {lines.length > 0 && (
+      <p class:list={['mt-4 text-white/60', !allHidden && 'hidden']} data-pace-min-empty data-testid="pace-min-empty">
+        No drivers have raced that often.
+      </p>
+    )}
 
     {table && lines.length > 0 && (
-      <div class="mt-4 rounded-xl border border-white/10" data-sticky-thead>
-        <table class="data-table w-full border-collapse" data-sortable data-testid="pace-table">
+      <div class:list={['mt-4 rounded-xl border border-white/10', allHidden && 'hidden']} data-sticky-thead data-pace-table-wrap>
+        <table
+          class="data-table w-full border-collapse"
+          data-sortable
+          data-pace-counted-races={table.countedRaces}
+          data-testid="pace-table"
+        >
           <thead>
             <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/40">
               <th class="w-12 py-3 pl-4 pr-2 font-medium" data-sort-key="pos">Pos</th>
               <th class="py-3 pr-3 font-medium" data-sort-key="driver">Driver</th>
               <th class="hidden py-3 pr-3 text-center font-medium sm:table-cell" data-sort-key="races">Races</th>
               {COLUMNS.map((c) => (
-                <th class:list={['py-3 pr-3 font-medium', !c.phone && 'hidden sm:table-cell']} data-sort-key={c.key}>{c.label}</th>
+                <th class:list={[PCT_WIDTH, 'py-3 pr-3 font-medium', !c.phone && 'hidden sm:table-cell']} data-sort-key={c.key}>{c.label}</th>
               ))}
             </tr>
           </thead>
           <tbody id="pace-body">
-            {lines.map((line, index) => (
+            {lines.map((line) => (
               <>
-                {!line.ranked && index === table!.ranked.length && (
-                  <tr data-sort-fixed data-no-stripe class="border-b border-white/10" data-testid="pace-divider">
-                    <td colspan={7} class="py-2 text-center text-xs uppercase tracking-wide text-white/40">
-                      Too few races (needs {table!.threshold} of {table!.countedRaces})
-                    </td>
-                  </tr>
-                )}
                 <tr
                   data-expand-row
+                  data-pace-races={line.races}
+                  data-pace-overall={line.overallPct ?? ''}
+                  hidden={!line.ranked}
                   tabindex="0"
                   role="button"
                   aria-expanded="false"
@@ -176,13 +194,13 @@ if (loadError || lapsMissing) markUncacheable(Astro);
                     const best = line.ranked && isBestPct(value, table!.best[c.key]);
                     return (
                       <td
-                        class:list={['relative py-2.5 pr-3 tabular-nums', !c.phone && 'hidden sm:table-cell']}
+                        class:list={[PCT_WIDTH, 'relative py-2.5 pr-3 tabular-nums', !c.phone && 'hidden sm:table-cell']}
                         data-col={c.key}
                         data-sort-value={value ?? ''}
                         data-sort-missing={value === null ? '' : undefined}
                       >
                         <span class="absolute inset-y-1.5 left-0 rounded-sm bg-brand-primary/15" style={`width: ${barWidth(value)}%`} aria-hidden="true"></span>
-                        <span class:list={['relative', best ? 'font-semibold text-brand-gold' : 'text-white/80']}>{pctText(value)}</span>
+                        <span class:list={['relative', best ? 'font-semibold text-brand-gold' : 'text-white/80']} data-pace-pct>{pctText(value)}</span>
                         {c.key === 'overall' && line.missingMeasures.length > 0 && (
                           <span class="relative text-white/50" title={missingTitle(line)} data-pace-missing>
                             *<span class="sr-only"> ({missingTitle(line)})</span>
@@ -192,38 +210,44 @@ if (loadError || lapsMissing) markUncacheable(Astro);
                     );
                   })}
                 </tr>
-                <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-[11px] sm:text-xs">
+                <tr data-detail-row data-no-stripe hidden={!line.ranked} class="hidden border-b border-white/5 bg-white/[0.02] text-[11px] sm:text-xs">
                   <td colspan={7} class="px-4 py-4 sm:pl-11">
                     {(() => {
-                      const chart = buildPaceChart(line.perRace, displayDriverName(line.driver.name));
+                      const charts = CHART_SIZES.map((size) => ({
+                        size,
+                        chart: buildPaceChart(line.perRace, displayDriverName(line.driver.name), size.width),
+                      }));
                       return (
                         <figure class="mb-4" data-pace-chart>
-                          <svg
-                            viewBox={`0 0 ${chart.width} ${chart.height}`}
-                            class="h-auto w-full max-w-[560px]"
-                            role="img"
-                            aria-label={chart.ariaLabel}
-                          >
-                            {chart.yTicks.map((t) => (
-                              <g class="text-white/30">
-                                <line x1="36" x2={chart.width - 10} y1={t.y} y2={t.y} stroke="currentColor" stroke-width="0.5" />
-                                <text x="32" y={t.y + 3} text-anchor="end" font-size="9" fill="currentColor">{t.label}</text>
-                              </g>
-                            ))}
-                            {chart.xLabels.map((l) => (
-                              <text x={l.x} y={chart.height - 6} text-anchor="middle" font-size="9" fill="currentColor" class="text-white/40">{l.label}</text>
-                            ))}
-                            {chart.series.map((s) => (
-                              <g class={s.colorClass} data-series={s.measure}>
-                                {s.path && <path d={s.path} fill="none" stroke="currentColor" stroke-width="1.5" />}
-                                {s.points.map((p) => (
-                                  <path d={paceMarkerPath(s.marker, p.x, p.y)} fill="currentColor" />
-                                ))}
-                              </g>
-                            ))}
-                          </svg>
+                          {charts.map(({ size, chart }) => (
+                            <svg
+                              viewBox={`0 0 ${chart.width} ${chart.height}`}
+                              class:list={['h-auto w-full', size.class]}
+                              role="img"
+                              aria-label={chart.ariaLabel}
+                              data-pace-chart-width={chart.width}
+                            >
+                              {chart.yTicks.map((t) => (
+                                <g class="text-white/30">
+                                  <line x1="36" x2={chart.width - 10} y1={t.y} y2={t.y} stroke="currentColor" stroke-width="0.5" />
+                                  <text x="32" y={t.y + 3} text-anchor="end" font-size="9" fill="currentColor">{t.label}</text>
+                                </g>
+                              ))}
+                              {chart.xLabels.map((l) => (
+                                <text x={l.x} y={chart.height - 6} text-anchor="middle" font-size="9" fill="currentColor" class="text-white/40">{l.label}</text>
+                              ))}
+                              {chart.series.map((s) => (
+                                <g class={s.colorClass} data-series={s.measure}>
+                                  {s.path && <path d={s.path} fill="none" stroke="currentColor" stroke-width="1.5" />}
+                                  {s.points.map((p) => (
+                                    <path d={paceMarkerPath(s.marker, p.x, p.y)} fill="currentColor" />
+                                  ))}
+                                </g>
+                              ))}
+                            </svg>
+                          ))}
                           <figcaption class="mt-1 flex flex-wrap gap-4 text-white/60">
-                            {chart.series.map((s) => (
+                            {charts[0].chart.series.map((s) => (
                               <span class="inline-flex items-center gap-1.5">
                                 <svg viewBox="0 0 10 10" width="10" height="10" class={s.colorClass} aria-hidden="true">
                                   <path d={paceMarkerPath(s.marker, 5, 5)} fill="currentColor" />
@@ -252,7 +276,7 @@ if (loadError || lapsMissing) markUncacheable(Astro);
                             <tr class="border-b border-white/5">
                               <td class="whitespace-nowrap py-2 pr-3 text-white/80">
                                 <a href={`/results/${race.sample.subsessionId}`} class="text-brand-primary hover:underline">
-                                  {paceRaceLabel(race, 1)} {race.sample.trackName}
+                                  {`${paceRaceLabel(race, 1)} ${race.sample.trackName}`}
                                 </a>
                               </td>
                               <td class="whitespace-nowrap py-2 pr-3 text-white/70">

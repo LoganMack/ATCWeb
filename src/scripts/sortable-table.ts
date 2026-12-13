@@ -39,8 +39,8 @@ export function compareSortEntries(a: SortEntry, b: SortEntry, dir: number): num
 }
 
 /**
- * Sorts each run of items between fixed items on its own, leaving the fixed items where they are (Pace
- * Analysis' "Too few races" divider, pace-numbers-awards C6). With no fixed item it is a plain stable sort.
+ * Sorts each run of items between fixed items on its own, leaving the fixed items where they are (a
+ * `data-sort-fixed` section divider). With no fixed item it is a plain stable sort.
  */
 export function sortWithinSections<T>(items: T[], isFixed: (item: T) => boolean, compare: (a: T, b: T) => number): T[] {
   const out: T[] = [];
