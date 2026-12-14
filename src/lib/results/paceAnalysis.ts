@@ -20,6 +20,9 @@ import {
 } from './rows';
 import { computeDisplayRoundNumbers, getRoundsForSeason } from './rounds';
 import { currentSeason, isChampionshipSeason } from './shared';
+import { competitionPositions, DEFAULT_PACE_MIN_PCT, paceMinRaces, pctHundredths } from './paceRanking';
+
+export { pctHundredths } from './paceRanking';
 
 export type PaceMeasure = 'qualifying' | 'bestLap' | 'averageLap';
 export const PACE_MEASURES: readonly PaceMeasure[] = ['qualifying', 'bestLap', 'averageLap'];
@@ -87,9 +90,13 @@ export interface PaceInput {
   drivers: DriverBasic[];
 }
 
-/** A class id narrows the reference group and the list to that class (BR6.2); null is Overall. */
+/**
+ * A class id narrows the reference group and the list to that class (BR6.2); null is Overall. `minPct` is the
+ * "Minimum Starts %" cut-off: drivers with fewer counted races are not ranked (default 50%).
+ */
 export interface PaceFilter {
   classId: number | null;
+  minPct?: number;
 }
 
 const validLap = (lap: number | null | undefined): number | null => (lap != null && lap > 0 ? lap : null);
@@ -100,8 +107,6 @@ const mean = (values: number[]): number | null =>
 const raceKey = (subsessionId: number, raceNumber: number) => `${subsessionId}:${raceNumber}`;
 const minOf = (values: (number | null)[]): number | null =>
   values.reduce<number | null>((best, v) => (v !== null && (best === null || v < best) ? v : best), null);
-/** Percentages compare to 0.01% (BR6.7, BR6.9). */
-export const pctHundredths = (value: number): number => Math.round(value * 100);
 
 /** The samples of every counted race: exclusions applied before any reference is taken (BR6.3, BR6.13). */
 function buildSamples(input: PaceInput, filter: PaceFilter): RacePaceSample[] {
@@ -232,16 +237,13 @@ export function computeSeasonPace(input: PaceInput, filter: PaceFilter): SeasonP
   }
 
   const countedRaces = byRace.size;
-  const threshold = Math.ceil(countedRaces / 2);
+  const threshold = paceMinRaces(countedRaces, filter.minPct ?? DEFAULT_PACE_MIN_PCT);
   const ranked = orderByOverall(lines.filter((l) => l.races >= threshold));
   const unranked = orderByOverall(lines.filter((l) => l.races < threshold));
+  const positions = competitionPositions(ranked.map((l) => l.overallPct ?? 0));
   ranked.forEach((line, index) => {
     line.ranked = true;
-    const previous = ranked[index - 1];
-    line.position =
-      previous && pctHundredths(previous.overallPct ?? 0) === pctHundredths(line.overallPct ?? 0)
-        ? previous.position
-        : index + 1;
+    line.position = positions[index];
   });
 
   const bestOf = (pick: (l: DriverSeasonPace) => number | null) =>

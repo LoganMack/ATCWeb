@@ -283,6 +283,22 @@ describe('threshold and ranking (BR6.6, BR6.7, BR6.9, BR6.12)', () => {
     ]);
     expect(isBestPct(table.ranked[1].bestLapPct, table.best.bestLap)).toBe(false);
   });
+
+  it('takes the Minimum Starts % cut-off from minPct: 50 by default, 0 ranks everyone, 100 full attendance', () => {
+    const base = input({ scores, lapStats, rounds });
+    const byDefault = computeSeasonPace(base, { classId: null });
+    expect(computeSeasonPace(base, { classId: null, minPct: 50 }).ranked.map((l) => l.driver.id)).toEqual(
+      byDefault.ranked.map((l) => l.driver.id),
+    );
+    const everyone = computeSeasonPace(base, { classId: null, minPct: 0 });
+    expect(everyone.threshold).toBe(0);
+    expect(everyone.ranked.map((l) => l.driver.id)).toEqual(['Amy', 'Ben', 'Cal']);
+    expect(everyone.unranked).toEqual([]);
+    const full = computeSeasonPace(base, { classId: null, minPct: 100 });
+    expect(full.threshold).toBe(9);
+    expect(full.ranked.map((l) => [l.driver.id, l.position])).toEqual([['Amy', 1]]);
+    expect(full.unranked.map((l) => l.driver.id)).toEqual(['Ben', 'Cal']);
+  });
 });
 
 describe('season and query (BR6.8)', () => {

@@ -81,6 +81,16 @@ export function awardValueText(category: AwardCategory, value: number, possibleK
   }
 }
 
+/**
+ * The value text on the homepage Season Leaders card, whose value column is narrow: the awards page's text
+ * except Sublime Finesse as "191.4 CPI" (corners per incident) and Ironman as "1827.3/1835.3km".
+ */
+export function leaderValueText(category: AwardCategory, value: number, possibleKm?: number | null): string {
+  if (category === 'sublimeFinesse') return `${trimNum(value, 1)} CPI`;
+  if (category === 'ironman' && possibleKm != null) return `${trimNum(value, 1)}/${trimNum(possibleKm, 1)}km`;
+  return awardValueText(category, value, possibleKm);
+}
+
 /** The attendance gate (Sublime Finesse, Consistency): appearances x 2 >= rounds run so far. */
 export function passesAttendanceGate(appearances: number, roundsRun: number): boolean {
   return roundsRun > 0 && appearances * 2 >= roundsRun;

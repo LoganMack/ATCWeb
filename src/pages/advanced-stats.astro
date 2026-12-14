@@ -329,6 +329,29 @@ if (loadError) markUncacheable(Astro);
               </select>
             </label>
           )}
+          {/* Filters the loaded table in the browser (scripts/paceMinStarts.ts); not in the address, so a reload is back to 50. */}
+          {view === 'pace' && (
+            <div class="flex flex-col gap-1.5 sm:ml-auto" data-pace-min-starts>
+              <span class={labelClass}>Minimum Starts %</span>
+              <div class="flex h-9 items-stretch overflow-hidden rounded-md border border-white/15 focus-within:border-brand-primary">
+                <button type="button" data-min-starts-step="-5" aria-label="Decrease minimum starts percentage" class="w-9 text-lg leading-none text-white/70 hover:bg-white/5 hover:text-white">&minus;</button>
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="50"
+                  data-pace-min-pct-input
+                  data-filter-default="50"
+                  aria-label="Minimum Starts %"
+                  data-testid="pace-min-pct"
+                  class="w-14 border-x border-white/15 bg-transparent px-1 text-center text-sm text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <button type="button" data-min-starts-step="5" aria-label="Increase minimum starts percentage" class="w-9 text-lg leading-none text-white/70 hover:bg-white/5 hover:text-white">+</button>
+              </div>
+            </div>
+          )}
           {/* The Teams list filters the board as it changes, so it stays beside the Filters button on phones. */}
           {view === 'lineups' && (
             <div slot="keep-end" class="flex flex-col gap-1.5 sm:w-44" data-lineup-team-dropdown data-testid="lineup-team-filter">
@@ -439,6 +462,7 @@ if (loadError) markUncacheable(Astro);
     import '../scripts/pointsCalculator';
     import '../scripts/seriesRatings';
     import '../scripts/lineupBoard';
+    import '../scripts/paceMinStarts';
 
     bindFragment('[data-compare-view]', {
       label: 'Advanced stats',
