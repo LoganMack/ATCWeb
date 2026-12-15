@@ -178,6 +178,140 @@
   }
 
   /*
+   * News post bodies (src/lib/newsMarkdown.ts), on the public post and in the editor's preview. Paragraphs
+   * keep the spacing plain-text posts always had; headings start at h2 because the title is the h1.
+   */
+  .news-prose > :first-child {
+    margin-top: 0;
+  }
+  .news-prose :where(p) {
+    @apply mb-4 leading-relaxed;
+  }
+  .news-prose :where(h2) {
+    @apply mb-3 mt-10 font-display text-3xl text-white;
+  }
+  .news-prose :where(h3) {
+    @apply mb-3 mt-8 font-display text-2xl text-white;
+  }
+  .news-prose :where(h4, h5, h6) {
+    @apply mb-2 mt-6 text-xl font-semibold text-white;
+  }
+  .news-prose :where(ol) {
+    @apply mb-4 list-decimal space-y-2 pl-8 leading-relaxed;
+  }
+  .news-prose :where(ul) {
+    @apply mb-4 list-disc space-y-2 pl-6 leading-relaxed;
+  }
+  .news-prose :where(li > ol, li > ul) {
+    @apply mb-0 mt-2;
+  }
+  .news-prose :where(li)::marker {
+    @apply text-white/50;
+  }
+  .news-prose :where(a) {
+    @apply font-semibold text-brand-primary hover:underline;
+  }
+  .news-prose :where(strong) {
+    @apply font-semibold text-white;
+  }
+  .news-prose :where(blockquote) {
+    @apply mb-4 border-l-2 border-white/20 pl-4 text-white/60;
+  }
+  .news-prose :where(code) {
+    @apply rounded bg-white/10 px-1 py-0.5 text-[0.9em];
+  }
+  .news-prose :where(pre) {
+    @apply mb-4 overflow-x-auto rounded-lg border border-white/10 p-4 text-sm;
+  }
+  .news-prose :where(pre code) {
+    @apply bg-transparent p-0;
+  }
+  .news-prose :where(hr) {
+    @apply my-8 border-white/10;
+  }
+  /* Wide tables scroll inside their own box, never the page. */
+  .news-prose :where(table) {
+    @apply mb-4 block w-full border-collapse overflow-x-auto text-sm;
+  }
+  .news-prose :where(th) {
+    @apply border-b border-white/10 px-3 py-2.5 text-xs font-medium uppercase tracking-wide text-white/40;
+  }
+  .news-prose :where(th:not([align])) {
+    text-align: left;
+  }
+  .news-prose :where(td) {
+    @apply border-b border-white/5 px-3 py-2;
+  }
+
+  /* An inline image: centred on its own line at data-w percent of the column, with an optional caption. */
+  .news-figure {
+    @apply mx-auto my-6 block;
+  }
+  .news-figure img {
+    @apply block w-full rounded-xl;
+  }
+  .news-caption {
+    @apply mt-2 block text-center text-sm text-white/50;
+  }
+  .news-figure[data-w='10'] {
+    width: 10%;
+  }
+  .news-figure[data-w='15'] {
+    width: 15%;
+  }
+  .news-figure[data-w='20'] {
+    width: 20%;
+  }
+  .news-figure[data-w='25'] {
+    width: 25%;
+  }
+  .news-figure[data-w='30'] {
+    width: 30%;
+  }
+  .news-figure[data-w='35'] {
+    width: 35%;
+  }
+  .news-figure[data-w='40'] {
+    width: 40%;
+  }
+  .news-figure[data-w='45'] {
+    width: 45%;
+  }
+  .news-figure[data-w='50'] {
+    width: 50%;
+  }
+  .news-figure[data-w='55'] {
+    width: 55%;
+  }
+  .news-figure[data-w='60'] {
+    width: 60%;
+  }
+  .news-figure[data-w='65'] {
+    width: 65%;
+  }
+  .news-figure[data-w='70'] {
+    width: 70%;
+  }
+  .news-figure[data-w='75'] {
+    width: 75%;
+  }
+  .news-figure[data-w='80'] {
+    width: 80%;
+  }
+  .news-figure[data-w='85'] {
+    width: 85%;
+  }
+  .news-figure[data-w='90'] {
+    width: 90%;
+  }
+  .news-figure[data-w='95'] {
+    width: 95%;
+  }
+  .news-figure[data-w='100'] {
+    width: 100%;
+  }
+
+  /*
    * Driver rows that would wrap (src/scripts/fitDriverNames.ts sets data-fit): "short" swaps in "F. Lastname",
    * "clip" also keeps the row on one line and hides the flag/car/team logos (tags such as NC stay), so the logos
    * give way rather than the name. Hiding them, not shrinking the name, keeps the auto-width column from growing past the

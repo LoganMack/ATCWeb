@@ -175,22 +175,47 @@ const mentionDriversJson = JSON.stringify(
         class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
       ></textarea>
     </label>
-    <div class="relative flex flex-col gap-1.5 text-sm">
+    <div class="flex flex-col gap-1.5 text-sm" data-md-editor data-testid="news-editor">
       <span class="text-white/70">Body</span>
-      <textarea
-        name="body"
-        id="post-body"
-        required
-        rows="10"
-        class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
-      ></textarea>
-      <!-- Positioned by the wrapping div's `relative` — see the mention-autocomplete script below. -->
-      <div id="mention-menu" class="absolute left-0 right-0 top-full z-20 mt-1 hidden max-h-56 overflow-auto rounded-md border border-white/15 bg-brand-ink shadow-lg"></div>
+      <!-- The toolbar, preview and image list are driven by src/scripts/newsEditor.ts. -->
+      <div class="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Formatting" data-md-toolbar data-testid="news-editor-toolbar">
+        <button type="button" class="btn btn-neutral btn-sm font-bold" data-md-action="bold" aria-label="Bold" data-testid="news-editor-bold">B</button>
+        <button type="button" class="btn btn-neutral btn-sm italic" data-md-action="italic" aria-label="Italic" data-testid="news-editor-italic">I</button>
+        <button type="button" class="btn btn-neutral btn-sm" data-md-action="heading" aria-label="Heading" data-testid="news-editor-heading">H</button>
+        <button type="button" class="btn btn-neutral btn-sm" data-md-action="link" aria-label="Link" data-testid="news-editor-link">Link</button>
+        <button type="button" class="btn btn-neutral btn-sm" data-md-action="ul" aria-label="Bulleted list" data-testid="news-editor-ul">&bull; List</button>
+        <button type="button" class="btn btn-neutral btn-sm" data-md-action="ol" aria-label="Numbered list" data-testid="news-editor-ol">1. List</button>
+        <button type="button" class="btn btn-neutral btn-sm" data-md-action="quote" aria-label="Quote" data-testid="news-editor-quote">Quote</button>
+        <button type="button" class="btn btn-neutral btn-sm" data-md-action="image" aria-label="Add images" data-testid="news-editor-image">Image</button>
+        <button type="button" class="btn btn-neutral btn-sm ml-auto" aria-pressed="false" aria-controls="post-body-preview" data-md-preview-toggle data-testid="news-editor-preview-toggle">Preview</button>
+        <input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" data-md-image-input data-testid="news-editor-image-input" />
+      </div>
+      <p class="min-h-4 text-xs text-white/50" role="status" aria-live="polite" data-md-status data-testid="news-editor-status"></p>
+      <div class="relative">
+        <textarea
+          name="body"
+          id="post-body"
+          required
+          rows="10"
+          aria-label="Body"
+          data-md-body
+          class="w-full rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
+        ></textarea>
+        <!-- Positioned by the wrapping div's `relative` — see the mention-autocomplete script below. -->
+        <div id="mention-menu" class="absolute left-0 right-0 top-full z-20 mt-1 hidden max-h-56 overflow-auto rounded-md border border-white/15 bg-brand-ink shadow-lg"></div>
+      </div>
+      <div id="post-body-preview" hidden class="news-prose rounded-md border border-white/15 bg-white/5 px-4 py-3 text-base text-white/80" aria-label="Preview" data-md-preview data-testid="news-editor-preview"></div>
       <span class="text-xs text-white/40">
-        Type <span class="font-mono text-white/60">@</span> followed by a driver's name to mention them, then pick a
-        match from the list. Mentioned drivers show as links to their profile on the published post, and this post
-        shows up in their profile's Related News section.
+        The body is Markdown: use the toolbar or type <span class="font-mono text-white/60">**bold**</span>,
+        <span class="font-mono text-white/60">## Heading</span> or <span class="font-mono text-white/60">- list</span>. Images
+        are written as <span class="font-mono text-white/60">![Caption|60](…)</span> (60 is the width in %), set with the
+        sliders below, and typing <span class="font-mono text-white/60">@</span> and a driver's name mentions them, linking
+        their profile and listing this post in their Related News.
       </span>
+      <div class="mt-2 flex flex-col gap-2" data-md-images data-testid="news-editor-images">
+        <span class="text-white/70">Images in this post</span>
+        <div class="flex flex-col gap-2" data-md-image-list></div>
+      </div>
     </div>
     <script type="application/json" id="mention-drivers-data" set:html={safeJson(JSON.parse(mentionDriversJson))} />
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -270,6 +295,11 @@ const mentionDriversJson = JSON.stringify(
     </div>
   </form>
 </AdminLayout>
+
+<script>
+  // The Body's Markdown toolbar, image uploads, preview and image list.
+  import '../../../scripts/newsEditor';
+</script>
 
 <script>
   // @-mention autocomplete for the Body: "@" at the start or after whitespace (so emails don't trigger it)
