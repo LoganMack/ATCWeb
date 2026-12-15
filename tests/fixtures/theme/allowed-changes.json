@@ -128,5 +128,10 @@
     "file": "src/pages/awards/fragment.astro",
     "classes": ["border-brand-gold", "border-l-2", "pl-3", "pr-3", "py-2", "text-white/80"],
     "reason": "Awards, one season of a steward-picked award: the recorded winner's cell has a brand gold left border (pace-numbers-awards BR5.2, BR5.5)."
+  },
+  {
+    "file": "src/lib/newsMarkdown.ts",
+    "classes": ["news-caption"],
+    "reason": "A news body image's caption is muted text under the image (white/50, the themed muted text), in both themes (news-markdown-images FR2.3)."
   }
 ]

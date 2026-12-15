@@ -6,8 +6,9 @@ import DriverLink from '../../components/DriverLink.astro';
 import { getNewsPostBySlug, resolveSupabaseEnv } from '../../lib/db/client';
 import { getSeasons, type SeasonLogoPair } from '../../lib/db/seasons';
 import { formatDate, displayDriverName, shortDriverName } from '../../lib/db/circuits';
-import { getTagsForPost, getDriversForPost, MENTION_PATTERN, type NewsTag } from '../../lib/db/news';
+import { getTagsForPost, getDriversForPost, type NewsTag } from '../../lib/db/news';
 import type { DriverOption } from '../../lib/db/drivers';
+import { renderNewsBody } from '../../lib/newsMarkdown';
 import { getRoundBySubsessionId } from '../../lib/results/rounds';
 import { computeRoundRecap, type RoundRecap } from '../../lib/newsRecap';
 import { classTagFull } from '../../lib/classColors';
@@ -96,29 +97,13 @@ async function loadRoundAndRecap() {
 
 await Promise.all([loadSeasonLogo(), loadTags(), loadTaggedDrivers(), loadRoundAndRecap()]);
 
-// Simple paragraph splitting — no Markdown dependency for MVP1. If you need
-// bold/links/lists in post bodies later, add `marked` and swap this out.
-const paragraphs = post.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-
-// Splits a paragraph on the editor's `@[Name](driverId)` token (MENTION_PATTERN in src/lib/db/news.ts) so
-// mentions render as inline links.
-interface BodySegment {
-  text: string;
-  driverId: string | null;
-}
-function parseMentions(text: string): BodySegment[] {
-  const segments: BodySegment[] = [];
-  let lastIndex = 0;
-  for (const match of text.matchAll(MENTION_PATTERN)) {
-    const index = match.index ?? 0;
-    if (index > lastIndex) segments.push({ text: text.slice(lastIndex, index), driverId: null });
-    segments.push({ text: match[1], driverId: match[2] });
-    lastIndex = index + match[0].length;
-  }
-  if (lastIndex < text.length || segments.length === 0) segments.push({ text: text.slice(lastIndex), driverId: null });
-  return segments;
-}
+// The body is Markdown (src/lib/newsMarkdown.ts, the same renderer as the editor's preview). A mention links
+// only to a tagged driver; one deleted since falls back to the name captured in the token.
 const driverById = new Map(taggedDrivers.map((d) => [d.id, d]));
+const bodyHtml = renderNewsBody(post.body, (id) => {
+  const driver = driverById.get(id);
+  return driver ? { href: `/drivers/${driver.id}`, label: displayDriverName(driver.name) } : null;
+});
 ---
 
 <Layout title={post.title} description={post.excerpt ?? undefined} image={post.cover_image_url} type="article">
@@ -151,26 +136,7 @@ const driverById = new Map(taggedDrivers.map((d) => [d.id, d]));
       />
     )}
 
-    <div class="reveal mt-8 text-lg text-white/80" style="transition-delay: 160ms">
-      {paragraphs.map((p) => (
-        <p class="mb-4 leading-relaxed">
-          {parseMentions(p).map((seg) => {
-            if (seg.driverId === null) return seg.text;
-            const driver = driverById.get(seg.driverId);
-            // A driver deleted after being mentioned falls back to plain
-            // text (the name captured in the token) rather than a broken
-            // link — see driverById's own doc comment above.
-            return driver ? (
-              <a href={`/drivers/${driver.id}`} class="font-semibold text-brand-primary hover:underline">
-                {displayDriverName(driver.name)}
-              </a>
-            ) : (
-              seg.text
-            );
-          })}
-        </p>
-      ))}
-    </div>
+    <div class="news-prose reveal mt-8 text-lg text-white/80" style="transition-delay: 160ms" set:html={bodyHtml} />
 
     {post.round_subsession_id !== null && roundTrackName && (
       <a
