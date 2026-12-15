@@ -1,6 +1,7 @@
-// Edit Results on the Race Results page (US9.1), full admins only: the pencil swaps each incident count for an
-// input, the tick checks them and posts only the changed rows, the cross or Escape puts everything back. The
-// buttons sit in a column just right of the table, shown only when the window has room for it there.
+// Edit Results on the Race Results page (US9.1), full admins only: the pencil swaps each incident count, and in
+// the Overall view each finishing position, for an input; the tick checks them and posts only the changed
+// values, the cross or Escape puts everything back. The buttons sit in a column just right of the table, shown
+// only when the window has room for it there.
 // Imported by the results shell because the table renders in a fetched fragment where scripts don't run. The
 // server and the database check every value again.
 
@@ -34,6 +35,35 @@ export function changedIncidentEntries<T extends IncidentEntry>(entries: T[]): T
   });
 }
 
+export interface PositionEntry {
+  value: string;
+  current: string;
+  driverName: string;
+  /** The race's entrant count, the highest position the database accepts. */
+  max: number;
+}
+
+/** A whole number from 1 to `max`, typed as digits only. */
+export function isValidPositionValue(raw: string, max: number): boolean {
+  const value = raw.trim();
+  return /^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= max;
+}
+
+/** The first entry whose value is not a valid position, or null when every value is valid. */
+export function findInvalidPositions<T extends PositionEntry>(entries: T[]): T | null {
+  return entries.find((entry) => !isValidPositionValue(entry.value, entry.max)) ?? null;
+}
+
+/** The entries whose value differs from the position on the page ("05" and "5" are the same position). */
+export function changedPositionEntries<T extends PositionEntry>(entries: T[]): T[] {
+  return entries.filter((entry) => {
+    const value = entry.value.trim();
+    const current = entry.current.trim();
+    if (current === '') return value !== '';
+    return !isValidPositionValue(value, entry.max) || Number(value) !== Number(current);
+  });
+}
+
 /** The space the button column keeps from the table (its `ml-2`), in pixels. */
 const COLUMN_GAP_PX = 8;
 /** Tailwind's `sm`: below it the incidents column, and so Edit Results, is hidden. */
@@ -46,6 +76,10 @@ export function hasRoomBeside(tableRight: number, viewportWidth: number, columnW
 
 function inputsFor(form: HTMLFormElement): HTMLInputElement[] {
   return [...document.querySelectorAll<HTMLInputElement>(`input[data-incidents-input][form="${form.id}"]`)];
+}
+
+function positionInputsFor(form: HTMLFormElement): HTMLInputElement[] {
+  return [...document.querySelectorAll<HTMLInputElement>(`input[data-positions-input][form="${form.id}"]`)];
 }
 
 // Display classes (`.btn`'s inline-flex, the count's inline-block) beat the `hidden` attribute, so these are
@@ -74,6 +108,11 @@ export function setEditing(form: HTMLFormElement, editing: boolean) {
       .closest('tr')
       ?.querySelectorAll('[data-incidents-adjusted]')
       .forEach((mark) => mark.classList.toggle('hidden', editing));
+  }
+  for (const input of positionInputsFor(form)) {
+    input.hidden = !editing;
+    input.disabled = false;
+    input.parentElement?.querySelector('[data-positions-display]')?.classList.toggle('hidden', editing);
   }
   if (!editing) showError(form, null);
 }
@@ -120,17 +159,40 @@ function entryOf(input: HTMLInputElement): IncidentEntry & { input: HTMLInputEle
   };
 }
 
+function positionEntryOf(input: HTMLInputElement): PositionEntry & { input: HTMLInputElement } {
+  const max = Number(input.dataset.max);
+  return {
+    input,
+    value: input.value,
+    current: input.dataset.current ?? '',
+    driverName: input.dataset.driverName ?? 'a driver',
+    max: Number.isInteger(max) && max > 0 ? max : 0,
+  };
+}
+
 function cancel(form: HTMLFormElement) {
-  for (const input of inputsFor(form)) input.value = input.dataset.current ?? '';
+  for (const input of [...inputsFor(form), ...positionInputsFor(form)])
+    input.value = input.dataset.current ?? '';
   setEditing(form, false);
   form.querySelector<HTMLButtonElement>('[data-edit-incidents-toggle]')?.focus();
 }
 
 function save(form: HTMLFormElement) {
   const entries = inputsFor(form).map(entryOf);
+  const positionEntries = positionInputsFor(form).map(positionEntryOf);
   const changed = changedIncidentEntries(entries);
-  if (changed.length === 0) {
+  const changedPositions = changedPositionEntries(positionEntries);
+  if (changed.length === 0 && changedPositions.length === 0) {
     setEditing(form, false);
+    return;
+  }
+  const invalidPosition = findInvalidPositions(changedPositions);
+  if (invalidPosition !== null) {
+    showError(
+      form,
+      `Enter a whole number from 1 to ${invalidPosition.max} for ${invalidPosition.driverName}.`,
+    );
+    invalidPosition.input.focus();
     return;
   }
   const invalid = findInvalidIncidents(changed);
@@ -139,9 +201,10 @@ function save(form: HTMLFormElement) {
     changed.find((entry) => entry.driverName === invalid)?.input.focus();
     return;
   }
-  // Disabled fields aren't submitted, so only the changed rows reach the server.
-  const changedInputs = new Set(changed.map((entry) => entry.input));
-  for (const entry of entries) entry.input.disabled = !changedInputs.has(entry.input);
+  // Disabled fields aren't submitted, so only the changed values reach the server.
+  const changedInputs = new Set([...changed, ...changedPositions].map((entry) => entry.input));
+  for (const entry of [...entries, ...positionEntries])
+    entry.input.disabled = !changedInputs.has(entry.input);
   const toggle = form.querySelector<HTMLButtonElement>('[data-edit-incidents-toggle]');
   if (toggle) toggle.disabled = true;
   form.submit();
@@ -179,7 +242,10 @@ function initEditIncidents() {
     if (e.key === 'Escape') {
       e.preventDefault();
       cancel(form);
-    } else if (e.key === 'Enter' && (e.target as HTMLElement).closest('input[data-incidents-input]')) {
+    } else if (
+      e.key === 'Enter' &&
+      (e.target as HTMLElement).closest('input[data-incidents-input], input[data-positions-input]')
+    ) {
       e.preventDefault();
       save(form);
     }

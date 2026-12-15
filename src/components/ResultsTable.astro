@@ -18,7 +18,7 @@ import { classTagFull } from '../lib/classColors';
 import TeamLogo from './TeamLogo.astro';
 import DriverFlag from './DriverFlag.astro';
 import IconTip from './IconTip.astro';
-import { incidentAdjustmentLabel } from '../lib/results/incidentAdjustment';
+import { resultAdjustmentLabel } from '../lib/results/incidentAdjustment';
 
 /** `total_points` minus every bonus/deduction component — the base points this driver earned purely from their overall finishing position (see RaceResultRow.bonusPoints' own doc comment on the total_points formula). Shown as the "Base Points" row in the expanded detail panel's points-breakdown table. */
 function finishPoints(row: RaceResultRow): number {
@@ -109,8 +109,8 @@ interface Props {
   showPenaltyTags?: boolean;
   /**
    * Full admins only (US9.1): the id of the page's Edit Results form. Each row with a real cust_id gets a
-   * hidden `incidents[<cust_id>]` input tied to that form; editIncidents.ts shows them in edit mode. Null for
-   * everyone else, who get no inputs at all.
+   * hidden `incidents[<cust_id>]` input tied to that form, and in the Overall view a `positions[<cust_id>]`
+   * input too; editIncidents.ts shows them in edit mode. Null for everyone else, who get no inputs at all.
    */
   editIncidentsFormId?: string | null;
 }
@@ -195,8 +195,14 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
             layoutCorners !== null && row.laps !== null && row.incidents !== null && row.incidents > 0
               ? (row.laps * layoutCorners) / row.incidents
               : null;
-          // US9.2: an asterisk after the car number when a full admin changed this count.
-          const adjustmentLabel = incidentAdjustmentLabel(row.originalIncidents, row.incidents);
+          // US9.2, FR2: an asterisk after the car number when a full admin moved this driver or changed this
+          // count.
+          const adjustmentLabel = resultAdjustmentLabel({
+            originalPosition: row.originalPosition,
+            position: row.loadedPosition,
+            originalIncidents: row.originalIncidents,
+            incidents: row.incidents,
+          });
           const adjustmentMark = adjustmentLabel ? (
             <IconTip label={adjustmentLabel}>
               <sup
@@ -211,6 +217,8 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
             </IconTip>
           ) : null;
           const editable = editIncidentsFormId !== null && row.custId !== undefined && row.custId > 0;
+          // Positions are race-wide, so they are edited in the Overall view only, where every entrant is listed.
+          const positionEditable = editable && showClass;
           return (
           <>
           <tr
@@ -226,7 +234,26 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
               data-sort-value={row.dsq ? '' : (row.position ?? '')}
               data-sort-missing={missing(row.dsq || row.position === null)}
             >
-              <div class="flex h-8 flex-col items-start justify-center">
+              {positionEditable && (
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max={rows.length}
+                  step="1"
+                  hidden
+                  form={editIncidentsFormId}
+                  name={`positions[${row.custId}]`}
+                  value={row.loadedPosition ?? ''}
+                  data-positions-input
+                  data-current={row.loadedPosition ?? ''}
+                  data-max={rows.length}
+                  data-driver-name={displayDriverName(row.driver.name)}
+                  aria-label={`Finishing position for ${displayDriverName(row.driver.name)}`}
+                  class="w-14 rounded-md border border-white/15 bg-white/5 px-2 py-1 text-center font-sans text-sm text-white"
+                />
+              )}
+              <div class="flex h-8 flex-col items-start justify-center" data-positions-display>
                 <div class={row.penaltyOldPosition !== null ? 'text-white/40 line-through' : ''}>
                   {row.dsq ? 'DSQ' : (row.penaltyOldPosition ?? row.position)}
                   {row.wasAdjusted && row.penaltyOldPosition === null && (

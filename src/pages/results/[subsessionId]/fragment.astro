@@ -63,7 +63,7 @@ import {
 import { EVENT_TAG_CLASSES } from '../../../lib/eventFormatting';
 import { isAdminView, isFullAdmin, requireAdminSession } from '../../../lib/auth';
 import { displayDriverName } from '../../../lib/db/circuits';
-import { parseIncidentChanges, saveRaceIncidents } from '../../../lib/db/raceIncidents';
+import { parsePositionChanges, readIncidentChanges, saveRaceResults } from '../../../lib/db/raceIncidents';
 import { incidentsResultMessage, isIncidentsResultCode } from '../../../lib/results/incidentAdjustment';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
 import {
@@ -156,20 +156,36 @@ if (adminSession && postForm) {
     if (!isFullAdmin(adminSession.profile)) {
       code = 'not_full_admin';
     } else {
-      const changes = parseIncidentChanges(form);
-      if (!changes || !Number.isInteger(raceNumber) || raceNumber < 1) {
+      const incidentChanges = readIncidentChanges(form);
+      const positionChanges = parsePositionChanges(form);
+      const validRace = Number.isInteger(raceNumber) && raceNumber >= 1;
+      if (!incidentChanges || !validRace) {
+        code = 'invalid_count';
+      } else if (!positionChanges) {
+        code = 'invalid_position';
+      } else if (incidentChanges.length === 0 && positionChanges.length === 0) {
         code = 'invalid_count';
       } else {
-        const result = await saveRaceIncidents(
+        const result = await saveRaceResults(
           supabaseEnv,
           adminSession.accessToken,
           subsessionId,
           raceNumber,
-          changes,
+          incidentChanges,
+          positionChanges,
         );
         if (result.ok) {
-          code = result.scoringIssue ? 'scoring_issue' : result.changed > 0 ? 'saved' : 'unchanged';
-          if (result.changed > 0) {
+          const changed = result.incidentsChanged + result.positionsChanged;
+          code = result.scoringIssue ? 'scoring_issue' : changed > 0 ? 'saved' : 'unchanged';
+          if (changed > 0) {
+            const parts = [
+              result.incidentsChanged > 0
+                ? `${result.incidentsChanged} incident ${result.incidentsChanged === 1 ? 'count' : 'counts'}`
+                : null,
+              result.positionsChanged > 0
+                ? `${result.positionsChanged} ${result.positionsChanged === 1 ? 'position' : 'positions'}`
+                : null,
+            ].filter((part): part is string => part !== null);
             let track = `Round ${subsessionId}`;
             try {
               const saved = await getRoundBySubsessionId(supabaseEnv, subsessionId);
@@ -184,7 +200,7 @@ if (adminSession && postForm) {
               {
                 action: 'edit',
                 entity_type: 'race_results',
-                entity_label: `Edited incident counts — ${track}, Race ${raceNumber} (${result.changed} ${result.changed === 1 ? 'driver' : 'drivers'})`,
+                entity_label: `Edited results — ${track}, Race ${raceNumber} (${parts.join(', ')})`,
                 entity_id: subsessionId,
               },
             );
@@ -192,7 +208,7 @@ if (adminSession && postForm) {
         } else {
           code = result.code;
           custId = result.custId;
-          console.error('Failed to save incident counts:', { subsessionId, raceNumber, code });
+          console.error('Failed to save results:', { subsessionId, raceNumber, code });
         }
       }
     }

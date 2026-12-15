@@ -44,7 +44,15 @@ export interface RaceResultRow {
   dsq: boolean;
   driver: DriverBasic;
   finishPosition: number;
+  /**
+   * The race slot before penalties (`adjusted_position ?? finish_position`): the imported position, or where
+   * a full admin's move put the driver. The Edit Results position input starts from it.
+   */
+  loadedPosition?: number | null;
+  /** The imported position when a full admin moved this driver; null or absent when not moved. */
+  originalPosition?: number | null;
   startingPosition: number | null;
+  /** True when this round's penalties moved the driver; an admin's position edit doesn't count. */
   wasAdjusted: boolean;
   totalPoints: number;
   /**
@@ -274,10 +282,11 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
       dsq: score.dsq,
       driver,
       finishPosition: raw.finish_position,
+      loadedPosition: raw.adjusted_position ?? raw.finish_position,
+      originalPosition: raw.original_position ?? null,
       startingPosition: raw.starting_position,
-      wasAdjusted:
-        (raw.adjusted_position !== null && raw.adjusted_position !== raw.finish_position) ||
-        oldPosition !== null,
+      // adjusted_position holds only admin moves (migration 20261215120000), which have their own asterisk.
+      wasAdjusted: oldPosition !== null,
       totalPoints: score.class_total,
       originalTotalPoints: score.set === 'final' ? score.raw_class_total : score.class_total,
       bonusPoints:
@@ -371,6 +380,8 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
         is_ai: false,
       },
       finishPosition: raw.finish_position,
+      loadedPosition: raw.adjusted_position ?? raw.finish_position,
+      originalPosition: raw.original_position ?? null,
       startingPosition: raw.starting_position,
       wasAdjusted: oldPosition !== null,
       totalPoints: 0,
