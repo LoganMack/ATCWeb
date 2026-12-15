@@ -587,6 +587,7 @@ describe('reads and failures', () => {
     const row = {
       id: PENALTY_ID,
       description: SECRET_TEXT,
+      trackName: 'Portland',
       involvedDrivers: [],
       offenseNames: [],
     } as unknown as IncidentRow;

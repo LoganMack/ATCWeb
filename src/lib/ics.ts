@@ -8,6 +8,7 @@ import type { EventWithCircuit } from './db/events';
 import type { CircuitLayout } from './db/circuits';
 import { displayLayoutName } from './db/circuits';
 import { TBD_LABEL } from './eventTbd';
+import { displayTrackName } from './versionTags';
 import { getEventSessions, formatSessionTime } from './eventFormatting';
 
 const NL = '\n';
@@ -60,8 +61,9 @@ export function buildEventIcsBlock(
   const lastStartMs = Math.max(...timed.map((s) => new Date(s.startTimeUtcIso!).getTime()));
   const endMs = Math.max(lastStartMs + 2 * 60 * 60 * 1000, startMs + 2 * 60 * 60 * 1000);
 
-  const circuitName = event.title ?? event.circuits?.name ?? TBD_LABEL;
-  const layoutName = event.layout ? displayLayoutName(event.layout) : null;
+  // Visitors download this, so names drop iRacing's [Legacy]/[Retired] tag like the public pages.
+  const circuitName = displayTrackName(event.title ?? event.circuits?.name ?? TBD_LABEL);
+  const layoutName = event.layout ? displayTrackName(displayLayoutName(event.layout)) : null;
   const summary = `ATC — ${circuitName}${layoutName ? ` (${layoutName})` : ''}`;
 
   const descriptionParts: string[] = [];

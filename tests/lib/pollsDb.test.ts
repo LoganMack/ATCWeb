@@ -160,6 +160,41 @@ describe('reads', () => {
     expect(view.sections[0].options[1].imageUrl).toBeNull();
   });
 
+  it('drops the [Legacy]/[Retired] tag from Circuits options on the public poll only', async () => {
+    const row = {
+      id: POLL_ID,
+      title: 'T',
+      description: null,
+      status: 'posted',
+      poll_sections: [
+        {
+          id: 's1',
+          name: 'Track',
+          answer_type: 'single',
+          position: 0,
+          poll_options: [
+            {
+              id: 'a',
+              name: '[Legacy] Phoenix Raceway - 2008 — Oval',
+              image_path: null,
+              layout_id: 'l1',
+              position: 0,
+            },
+            { id: 'b', name: '[Legacy] written by an admin', image_path: null, layout_id: null, position: 1 },
+          ],
+        },
+      ],
+    };
+    stubFetch(respond([row]), respond([row]));
+    const shown = (await getPostedPoll(env, POLL_ID))!;
+    expect(shown.sections[0].options.map((o) => o.name)).toEqual([
+      'Phoenix Raceway - 2008 — Oval',
+      '[Legacy] written by an admin',
+    ]);
+    const edited = (await getPollForEdit(env, TOKEN, POLL_ID))!;
+    expect(edited.sections[0].options[0].name).toBe('[Legacy] Phoenix Raceway - 2008 — Oval');
+  });
+
   it('selects the Text max length and the option layout (records-text-polls)', async () => {
     const fetchMock = stubFetch(respond([]));
     await getPollForEdit(env, TOKEN, POLL_ID);

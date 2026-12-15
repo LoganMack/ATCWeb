@@ -6,6 +6,7 @@
  */
 
 import { restGet, restGetAuthed, writeHeaders, type SupabaseEnv } from './db/client';
+import { displayTrackName } from './versionTags';
 
 export const INTERVIEW_BUCKET = 'race-interviews';
 export const INTERVIEW_MAX_SECONDS = 60;
@@ -274,7 +275,7 @@ export function interviewRoundLabel(subsessionId: number, round: InterviewRound 
   const parts = [
     round?.season_label?.trim(),
     round?.round_number != null ? `Round ${round.round_number}` : '',
-    round?.track_name?.trim(),
+    round?.track_name ? displayTrackName(round.track_name.trim()) : '',
   ].filter((p): p is string => Boolean(p));
   return parts.length > 0 ? parts.join(' · ') : `Round ${subsessionId}`;
 }

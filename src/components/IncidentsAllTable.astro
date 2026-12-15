@@ -2,6 +2,7 @@
 import { displayDriverName } from '../lib/db/circuits';
 import type { IncidentRow } from '../lib/incidents';
 import { sessionLabel, driverNumberLabel, shortTrackName, involvedLabel } from '../lib/incidentDisplay';
+import { displayTrackName } from '../lib/versionTags';
 
 /**
  * The All Incidents table, shared by History → Incidents and the Event Briefing so they match; a row opens
@@ -50,7 +51,7 @@ const { rows, showTrack = true, minWidthClass = 'min-w-[900px]' } = Astro.props;
             {row.displayRoundNumber !== null ? row.displayRoundNumber : 'Exhibition'}
           </td>
           <td class="hidden whitespace-nowrap py-2.5 pr-3 text-white/60 md:table-cell" data-col="session">{sessionLabel(row)}</td>
-          {showTrack && <td class="hidden whitespace-nowrap py-2.5 pr-3 font-semibold sm:table-cell" data-col="track" data-sort-value={row.trackName} title={row.trackName}>{shortTrackName(row.trackName)}</td>}
+          {showTrack && <td class="hidden whitespace-nowrap py-2.5 pr-3 font-semibold sm:table-cell" data-col="track" data-sort-value={displayTrackName(row.trackName)} title={displayTrackName(row.trackName)}>{shortTrackName(displayTrackName(row.trackName))}</td>}
           <td class="hidden py-2.5 pr-3 text-center text-white/60 lg:table-cell" data-col="lap">{row.lap ?? '—'}</td>
           <td class="py-2.5 pl-4 pr-3 font-semibold sm:pl-0" data-col="driver" data-sort-value={row.driver?.car_number ?? -1}>
             <span title={row.driver === null ? 'Racing Incident — no driver at fault' : displayDriverName(row.driver.name)}>

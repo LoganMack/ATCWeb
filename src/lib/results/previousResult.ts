@@ -13,6 +13,7 @@ import {
   type QualifyingRow,
   type PracticeRow,
 } from './sessions';
+import { displayTrackName, displayTrackNameOrNull } from '../versionTags';
 
 /** One row in a "Previous Result" widget driver tab — same shape the homepage Standings widget's own driver rows show (position, driver, car/team logos, class badge), except `metricLabel` is whatever this SESSION's own headline figure is (race points, or a qualifying/practice lap time — see PreviousResultWidgetTab's own doc comment) rather than a season points total. Qualifying and Practice carry no car or team of their own, so their rows take the driver's car and team from the round's first race (`firstRaceCarTeam`); null when the driver did not race in it. */
 export interface PreviousResultWidgetDriverRow {
@@ -271,8 +272,8 @@ export async function getPreviousResultWidget(env: SupabaseEnv): Promise<Previou
     subsessionId: round.subsession_id,
     seasonId: round.season_id,
     seasonLabel: round.season_label,
-    trackName: round.track_name,
-    layoutName: layoutBySubsession.get(round.subsession_id) ?? null,
+    trackName: displayTrackName(round.track_name),
+    layoutName: displayTrackNameOrNull(layoutBySubsession.get(round.subsession_id)),
     displayRoundNumber: displayRoundNumbers.get(round.subsession_id) ?? null,
     format: round.format,
     startTime: round.start_time,

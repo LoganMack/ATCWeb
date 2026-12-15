@@ -8,6 +8,7 @@ import { getPageBanners } from '../../../lib/db/assets';
 import { bannerUrlFor } from '../../../lib/pageBanners';
 import PageBanner from '../../../components/PageBanner.astro';
 import { getRoundBySubsessionId } from '../../../lib/results/rounds';
+import { displayTrackNameOrNull } from '../../../lib/versionTags';
 import { isRoundPosted } from '../../../lib/incidentReports';
 import { isAdminView } from '../../../lib/auth';
 import { incidentBackLink, parseIncidentOrigin } from '../../../lib/incidentPageOrigin';
@@ -32,7 +33,7 @@ if (Number.isFinite(Number(subsessionId))) {
       isRoundPosted(env, Number(subsessionId)),
       getPenaltiesForSubsession(env, Number(subsessionId)),
     ]);
-    trackName = round?.track_name ?? null;
+    trackName = displayTrackNameOrNull(round?.track_name);
     roundPosted = posted;
     if (posted) incidentCount = penalties.length;
   } catch (err) {

@@ -9,6 +9,7 @@ import { countryName } from '../countries';
 import { classTagFull } from '../classColors';
 import { driverHref } from '../privacy';
 import { teamInitials } from '../teamLogo';
+import { displayCarName } from '../versionTags';
 import { listKey } from '../awardCategories';
 import type { DriverBasic } from '../results/rows';
 import type { DriverSeasonExtras } from '../results/seasonCarTeam';
@@ -66,7 +67,7 @@ function driverCell(driver: DriverBasic, extras: DriverSeasonExtras | undefined)
   const car = extras?.cars[0];
   const team = extras?.teams[0];
   const carTitle = (extras?.cars ?? [])
-    .map((c) => `${c.carName}: ${c.races} race${c.races === 1 ? '' : 's'}`)
+    .map((c) => `${displayCarName(c.carName)}: ${c.races} race${c.races === 1 ? '' : 's'}`)
     .join('\n');
   return {
     name: shortDriverName(driver.name),
@@ -77,7 +78,7 @@ function driverCell(driver: DriverBasic, extras: DriverSeasonExtras | undefined)
     car: car
       ? {
           src: resizedImageUrl(car.logoUrl, { width: LOGO_WIDTH }),
-          initials: teamInitials(car.carName),
+          initials: teamInitials(displayCarName(car.carName)),
           title: carTitle,
           tint: true,
           more: (extras?.cars.length ?? 0) > 1,

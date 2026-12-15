@@ -10,6 +10,7 @@ import { restGetAll, type SupabaseEnv } from './client';
 import privacyReads from '../privacyReads.json';
 import embedReads from '../embedReads.json';
 import { getStandingsExcludedRoundIds } from './rounds';
+import { displayTrackName } from '../versionTags';
 import { excludedRoundIds, toEligibilityRound } from '../results/roundEligibility';
 import { buildTimelineSlots, type TimelineRoundRow, type TimelineSlot } from '../rating/timeline';
 
@@ -166,7 +167,7 @@ export function shapeRatingHistory(rows: readonly RatingHistoryViewRow[]): Ratin
   return rows.map((row) => ({
     d: row.race_started_at.slice(0, 10),
     s: row.season_name ?? (row.season_number !== null ? `Season ${row.season_number}` : ''),
-    t: row.track_name ?? '',
+    t: row.track_name ? displayTrackName(row.track_name) : '',
     r: (row.round_races ?? 1) > 1 ? row.race_number : 0,
     p: row.position,
     f: row.field_size,

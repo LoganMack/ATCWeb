@@ -96,6 +96,11 @@ describe('shapeSeriesRatings', () => {
 });
 
 describe('shapeRatingHistory', () => {
+  it('drops a leading [Legacy]/[Retired] tag from the track the public chart shows', () => {
+    const [point] = shapeRatingHistory([historyRow({ track_name: '[Legacy] Phoenix Raceway - 2008' })]);
+    expect(point.t).toBe('Phoenix Raceway - 2008');
+  });
+
   it('keeps the date, season, track, race number in a multi-race round, position, field and rating', () => {
     expect(
       shapeRatingHistory([

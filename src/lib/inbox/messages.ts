@@ -3,6 +3,7 @@
  * only, so the text is built here when the popup opens, from labels the database reads at that moment.
  * Pure functions; the email Worker's own copy lives in src/lib/notifications.
  */
+import { displayTrackNameOrNull } from '../versionTags';
 
 /** One row of open_my_notifications() (entities.md NotificationListItem). */
 export interface NotificationRow {
@@ -37,7 +38,7 @@ export function roundLabel(
   row: Pick<NotificationRow, 'season_label' | 'round_number' | 'track_name'>,
 ): string {
   const season = row.season_label?.trim();
-  const track = row.track_name?.trim();
+  const track = displayTrackNameOrNull(row.track_name?.trim());
   if (!season || !track) return FALLBACK_ROUND;
   const round = row.round_number != null ? `, Round ${row.round_number}` : '';
   return `${season}${round} at ${track}`;
