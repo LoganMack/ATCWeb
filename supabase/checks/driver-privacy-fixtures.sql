@@ -791,6 +791,9 @@ begin
       'signup_activity',
       -- Refuse callers who are not full admins (is_full_admin() check in the body); returns counts only:
       'set_race_incidents',
+      -- Refuse callers who are not full admins (is_full_admin() check in the body); returns two counts and the
+      -- race's scoring issue message (race-positions-fixtures.sql checks the refusal):
+      'set_race_results',
       -- Refuse callers who are not full admins (is_full_admin() check in the body):
       'poll_results',
       -- Leave out hidden drivers (private.driver_name_hidden in the body):
