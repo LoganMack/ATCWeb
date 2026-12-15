@@ -408,11 +408,12 @@ begin
      where table_schema = 'public' and table_name = 'curated_race_results_shown'
        and column_name in ('adjusted_by', 'adjusted_at')),
     0::bigint);
-  perform incidents_fixture.expect('A07 original_incidents is the last column',
-    (select column_name::text from information_schema.columns
+  -- original_position (20261215120000) is the last column now; race-positions-fixtures.sql checks it.
+  perform incidents_fixture.expect('A07 original_incidents follows roster_driver_id',
+    (select string_agg(column_name::text, ',' order by ordinal_position) from information_schema.columns
      where table_schema = 'public' and table_name = 'curated_race_results_shown'
-     order by ordinal_position desc limit 1),
-    'original_incidents');
+       and column_name in ('roster_driver_id', 'original_incidents')),
+    'roster_driver_id,original_incidents');
   raise notice 'ok A07 view';
 end $$;
 rollback to savepoint fixture;

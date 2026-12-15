@@ -404,8 +404,9 @@ export async function getDriverRaceHistory(
       classPosition,
       classStartingPosition:
         classStartingPositionByKey.get(`${score.subsession_id}:${score.race_number}:${driverId}`) ?? null,
-      wasAdjusted: finishPosition !== raw.finish_position,
-      gainedPositions: finishPosition < raw.finish_position,
+      // Against the slot as loaded, so an admin's position edit (adjusted_position) isn't shown as a penalty.
+      wasAdjusted: finishPosition !== (raw.adjusted_position ?? raw.finish_position),
+      gainedPositions: finishPosition < (raw.adjusted_position ?? raw.finish_position),
       overallStartingPosition: raw.starting_position,
       overallFinishPosition: finishPosition,
       margin,

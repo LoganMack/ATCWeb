@@ -317,6 +317,37 @@ describe('getDriverRaceHistory wet and category fields', () => {
     expect(without.length).toBe(withOption.length - 1);
   });
 
+  it("doesn't mark an admin's position edit as a penalty, but still marks a penalty move", async () => {
+    stubFetch();
+    const inner = globalThis.fetch;
+    globalThis.fetch = (async (input: string) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/curated_race_results_shown')) {
+        // 100:1 was imported 4th and moved to 2nd by an admin; the rest finished 2nd as imported.
+        const rows = RACES.map(([sub, race]) =>
+          sub === 100 && race === 1
+            ? { ...rawResult([sub, race]), finish_position: 4, adjusted_position: 2 }
+            : rawResult([sub, race]),
+        );
+        return new Response(JSON.stringify(rows), { status: 200 });
+      }
+      if (url.pathname.endsWith('/race_score_results_public')) {
+        // 100:2 lost a place to a penalty: shown 3rd from a 2nd-place finish.
+        const rows = RACES.map(([sub, race]) =>
+          sub === 100 && race === 2 ? { ...score([sub, race]), shown_position: 3 } : score([sub, race]),
+        );
+        return new Response(JSON.stringify(rows), { status: 200 });
+      }
+      return inner(input);
+    }) as unknown as typeof fetch;
+    const rows = bySubRace(await getDriverRaceHistory(env, DRIVER, CUST));
+    expect(rows['100:1'].finishPosition).toBe(2);
+    expect(rows['100:1'].wasAdjusted).toBe(false);
+    expect(rows['100:2'].wasAdjusted).toBe(true);
+    expect(rows['100:2'].gainedPositions).toBe(false);
+    expect(rows['100:3'].wasAdjusted).toBe(false);
+  });
+
   it('makes no wet call for a driver with no races', async () => {
     const calls: Call[] = [];
     globalThis.fetch = (async (input: string) => {
