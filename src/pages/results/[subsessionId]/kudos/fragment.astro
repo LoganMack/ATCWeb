@@ -8,6 +8,7 @@ import DriverLink from '../../../../components/DriverLink.astro';
 import { resolveSupabaseEnv } from '../../../../lib/db/client';
 import { formatDate } from '../../../../lib/db/circuits';
 import { getRoundBySubsessionId } from '../../../../lib/results/rounds';
+import { displayTrackName } from '../../../../lib/versionTags';
 import { getRoundResults, type RoundResults } from '../../../../lib/results/roundResults';
 import type { DriverBasic, RoundSummary } from '../../../../lib/results/rows';
 import {
@@ -203,11 +204,11 @@ if (loadError) markUncacheable(Astro);
 
 {round && !loadError && (
   <>
-    <span hidden data-page-title={`Kudos: ${round.track_name}`}></span>
+    <span hidden data-page-title={`Kudos: ${displayTrackName(round.track_name)}`}></span>
     <h1 class="reveal mt-3 font-display text-2xl sm:text-5xl" style="transition-delay: 40ms">
       Kudos
       <span class="hidden sm:inline"> — </span>
-      <span class="mt-1 block font-body text-lg not-italic sm:mt-0 sm:inline sm:font-display sm:text-5xl sm:italic">{round.track_name}</span>
+      <span class="mt-1 block font-body text-lg not-italic sm:mt-0 sm:inline sm:font-display sm:text-5xl sm:italic">{displayTrackName(round.track_name)}</span>
     </h1>
     <p class="reveal mt-3 text-white/60" style="transition-delay: 80ms">
       {formatDate(round.start_time)} · Good racing and highlights shared by the grid. Find them in the replay by session, lap and turn.

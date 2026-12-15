@@ -6,6 +6,7 @@ import { markUncacheable } from '../../../../../lib/security';
 import { resolveSupabaseEnv } from '../../../../../lib/db/client';
 import { formatDate } from '../../../../../lib/db/circuits';
 import { getRoundBySubsessionId } from '../../../../../lib/results/rounds';
+import { displayTrackName } from '../../../../../lib/versionTags';
 import type { RoundSummary } from '../../../../../lib/results/rows';
 import { isRoundPosted } from '../../../../../lib/incidentReports';
 import { getMyIncidents, type IncidentManagementRow } from '../../../../../lib/incidents';
@@ -82,11 +83,11 @@ if (loadError) markUncacheable(Astro);
 
 {round && (
   <>
-    <span hidden data-page-title={`Incident Submissions: ${round.track_name}`}></span>
+    <span hidden data-page-title={`Incident Submissions: ${displayTrackName(round.track_name)}`}></span>
     <h1 class="reveal mt-3 font-display text-2xl sm:text-5xl" style="transition-delay: 40ms">
       Incident Submissions:{' '}
       <span class="mt-1 block font-body text-lg not-italic sm:mt-0 sm:inline sm:font-display sm:text-5xl sm:italic">
-        {round.track_name}
+        {displayTrackName(round.track_name)}
       </span>
     </h1>
     <p class="reveal mt-3 text-white/60" style="transition-delay: 80ms">{formatDate(round.start_time)}</p>

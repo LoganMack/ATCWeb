@@ -22,6 +22,7 @@ import {
   youtubeThumbnailUrl,
 } from '../../lib/db/circuits';
 import { resizedImageUrl } from '../../lib/db/drivers';
+import { displayTrackName } from '../../lib/versionTags';
 import {
   getAllBroadcastVideos,
   getAllPhotoAlbumLinks,
@@ -79,7 +80,8 @@ const loadTabContent = async () => {
           getCircuits(supabaseEnv),
           getAllTrackGuides(supabaseEnv),
         ]);
-        const circuitNameById = new Map(circuits.map((c) => [c.id, c.name]));
+        // Shown names only (headings, search keys and the A-Z sort), never matched against stored names.
+        const circuitNameById = new Map(circuits.map((c) => [c.id, displayTrackName(c.name)]));
         const layoutById = new Map(layouts.map((l) => [l.id, l]));
         const guidesByLayoutId = new Map<string, typeof allGuides>();
         for (const guide of allGuides) {
@@ -92,7 +94,7 @@ const loadTabContent = async () => {
         if (requestedLayout && guidesByLayoutId.has(requestedLayout.id)) {
           selectedLayout = {
             circuitName: circuitNameById.get(requestedLayout.circuit_id) ?? 'Unknown circuit',
-            layoutName: displayLayoutName(requestedLayout.name),
+            layoutName: displayTrackName(displayLayoutName(requestedLayout.name)),
           };
           trackGuidesForLayout = guidesByLayoutId.get(requestedLayout.id)!.map((g) => ({ title: g.title, url: g.url }));
         } else {
@@ -103,7 +105,7 @@ const loadTabContent = async () => {
               return {
                 layoutId,
                 circuitName: circuitNameById.get(layout.circuit_id) ?? 'Unknown circuit',
-                layoutName: displayLayoutName(layout.name),
+                layoutName: displayTrackName(displayLayoutName(layout.name)),
                 guideCount: guides.length,
                 firstUrl: guides[0].url,
               };
@@ -241,14 +243,14 @@ if (loadError) markUncacheable(Astro);
               {broadcastVideos.map((v) => {
                 const thumb = youtubeThumbnailUrl(v.broadcast_url);
                 return (
-                  <a href={v.broadcast_url} target="_blank" rel="noopener noreferrer" data-search={v.track_name.toLowerCase()} class="group overflow-hidden rounded-xl bg-brand-ink ring-1 ring-white/10 transition hover:ring-brand-primary/50">
+                  <a href={v.broadcast_url} target="_blank" rel="noopener noreferrer" data-search={displayTrackName(v.track_name).toLowerCase()} class="group overflow-hidden rounded-xl bg-brand-ink ring-1 ring-white/10 transition hover:ring-brand-primary/50">
                     {thumb ? (
                       <img src={thumb} alt="" class="aspect-video w-full object-cover transition group-hover:brightness-110" />
                     ) : (
                       <div class="aspect-video w-full bg-white/10"></div>
                     )}
                     <div class="p-3">
-                      <p class="font-semibold">{v.track_name}</p>
+                      <p class="font-semibold">{displayTrackName(v.track_name)}</p>
                       <p class="mt-0.5 text-xs text-white/50">
                         {v.season_label && `${v.season_label} · `}
                         {formatDate(v.start_time)}
@@ -355,14 +357,14 @@ if (loadError) markUncacheable(Astro);
           {photoAlbums.map((p) => (
             <a
               href={p.photo_album_url}
-              data-search={`${p.track_name} ${p.season_label ?? ''}`.toLowerCase()}
+              data-search={`${displayTrackName(p.track_name)} ${p.season_label ?? ''}`.toLowerCase()}
               target="_blank"
               rel="noopener noreferrer"
               class="group overflow-hidden rounded-xl bg-brand-ink ring-1 ring-white/10 transition hover:ring-brand-primary/50"
             >
               <div class="aspect-video w-full bg-white/10" data-album-thumb data-album-url={p.photo_album_url}></div>
               <div class="p-3">
-                <p class="font-semibold">{p.track_name}</p>
+                <p class="font-semibold">{displayTrackName(p.track_name)}</p>
                 <p class="mt-0.5 text-xs text-white/50">
                   {p.season_label && `${p.season_label} · `}
                   {formatDate(p.start_time)}
@@ -418,11 +420,11 @@ if (loadError) markUncacheable(Astro);
                 href={r.replay_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                data-search={r.track_name.toLowerCase()}
+                data-search={displayTrackName(r.track_name).toLowerCase()}
                 class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 transition hover:bg-white/[0.03]"
               >
                 <span>
-                  <span class="font-semibold">{r.track_name}</span>
+                  <span class="font-semibold">{displayTrackName(r.track_name)}</span>
                   <span class="ml-2 text-xs text-white/50">
                     {r.season_label && `${r.season_label} · `}
                     {formatDate(r.start_time)}

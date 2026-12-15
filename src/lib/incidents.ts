@@ -21,6 +21,7 @@ import { getAllRounds, computeDisplayRoundNumbers } from './results/rounds';
 import { shownCarNumber, type SeasonNumberBook } from './seasonCarNumbers';
 import { driversSelect, type DriverBasic, type RoundSummary } from './results/rows';
 import { getPostedSubsessionIds } from './incidentReports';
+import { stripVersionTag } from './versionTags';
 import {
   effectiveIsWarning,
   effectiveTimePenaltySeconds,
@@ -521,7 +522,10 @@ export function buildIncidentManagementRow(row: MyIncidentDbRow, now: Date): Inc
   const base = {
     id: row.id,
     subsessionId: row.subsession_id,
-    roundLabel: row.round_label ?? `Round ${row.subsession_id}`,
+    // "Season · Round N · Track" from the database; the track part is shown without its [Legacy]/[Retired] tag.
+    roundLabel: row.round_label
+      ? row.round_label.split(' · ').map(stripVersionTag).join(' · ')
+      : `Round ${row.subsession_id}`,
     occurredAt: row.occurred_at,
     involvedLabel: carList(row.involved_cars),
     sessionLabel: incidentSessionLabel(row.session),

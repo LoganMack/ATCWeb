@@ -21,6 +21,7 @@ import { getRoundsForSeason, getAllRounds, computeDisplayRoundNumbers } from '..
 import { isChampionshipSeason } from '../../lib/results/shared';
 import { getRoundLayoutsForSubsessions } from '../../lib/results/layoutLaps';
 import { normalizeTrackOrLayoutName } from '../../lib/results/layouts';
+import { displayTrackName } from '../../lib/versionTags';
 import { EVENT_TAG_CLASSES } from '../../lib/eventFormatting';
 import { seasonOptionAttrs } from '../../lib/seasonSelect';
 
@@ -182,7 +183,7 @@ if (loadError) markUncacheable(Astro);
           // Course").
           const layoutRaw = layoutBySubsession.get(round.subsession_id) ?? null;
           // Phones show the track only (BR4.1).
-          const layoutSuffix = layoutRaw ? `, ${displayLayoutName(layoutRaw)}` : '';
+          const layoutSuffix = layoutRaw ? `, ${displayTrackName(displayLayoutName(layoutRaw))}` : '';
           const races = winnersBySubsession.get(round.subsession_id) ?? [];
           return (
           <a
@@ -193,7 +194,7 @@ if (loadError) markUncacheable(Astro);
               <TeamLogo name={round.track_name} logoUrl={trackLogoByName.get(normalizeTrackOrLayoutName(round.track_name)) ?? null} size="h-10 w-10" logoBg={trackLogoBgByName.get(normalizeTrackOrLayoutName(round.track_name)) ?? null} />
               <div class="min-w-0">
               <p class="font-semibold">
-                {titlePrefix}{round.track_name}{layoutSuffix && <span class="hidden sm:inline" data-testid="round-layout-suffix">{layoutSuffix}</span>}
+                {titlePrefix}{displayTrackName(round.track_name)}{layoutSuffix && <span class="hidden sm:inline" data-testid="round-layout-suffix">{layoutSuffix}</span>}
               </p>
               <p class="text-sm text-white/50">
                 {formatDate(round.start_time)}

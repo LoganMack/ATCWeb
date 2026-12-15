@@ -19,6 +19,7 @@ import {
   type ScoreRow,
 } from './rows';
 import { computeDisplayRoundNumbers, getRoundsForSeason } from './rounds';
+import { displayTrackName } from '../versionTags';
 import { currentSeason, isChampionshipSeason } from './shared';
 import { competitionPositions, DEFAULT_PACE_MIN_PCT, paceMinRaces, pctHundredths } from './paceRanking';
 
@@ -112,7 +113,10 @@ const minOf = (values: (number | null)[]): number | null =>
 function buildSamples(input: PaceInput, filter: PaceFilter): RacePaceSample[] {
   const driverById = new Map(input.drivers.filter((d) => !d.is_ai).map((d) => [d.id, d]));
   const roundNumbers = computeDisplayRoundNumbers(input.rounds, input.excludedRoundIds, new Set());
-  const trackBySubsession = new Map(input.rounds.map((r) => [r.subsession_id, r.track_name]));
+  // Shown on the public Pace Analysis page only.
+  const trackBySubsession = new Map(
+    input.rounds.map((r) => [r.subsession_id, displayTrackName(r.track_name)]),
+  );
   const lapByKey = new Map(input.lapStats.map((l) => [`${l.subsession_id}:${l.race_number}:${l.cust_id}`, l]));
 
   const samples: RacePaceSample[] = [];

@@ -28,6 +28,7 @@ import {
 import { resolveLayout } from './layouts';
 import { createRecordKeyResolver } from './trackRecords';
 import { getRoundLayoutsForSubsessions } from './layoutLaps';
+import { displayCarName, displayTrackName } from '../versionTags';
 import { getAllRounds, computeDisplayRoundNumbers } from './rounds';
 import { formatMargin } from './format';
 import { classLeaders, classMarginText, marginSortValue, type ClassLeaderFieldRow } from './classMargin';
@@ -40,6 +41,7 @@ export interface DriverRaceHistoryRow {
   raceNumber: number;
   /** Null only if this round's curated_rounds row is somehow missing despite having race_score_results (shouldn't normally happen). */
   season: Season | null;
+  /** Shown name (displayTrackName): this model feeds public pages only. Car and layout names below are shown names too. */
   trackName: string;
   /** trackName plus this round's specific circuit_layouts configuration (curated_rounds.layout — e.g. "Autodromo Nazionale Monza — Junior" vs plain "Autodromo Nazionale Monza" when a track has only one configuration or the round's layout column is unset). Distinct from trackName alone: many tracks run several materially different configurations (oval vs road course, "Grand Prix" vs "National", etc.) under the exact same track_name — see resolveLayout's own doc comment. Used by the Splits card's Layout split so those don't get lumped into one row. */
   layoutLabel: string;
@@ -317,10 +319,12 @@ export async function getDriverRaceHistory(
       subsessionId,
       trackName ? recordKeys.resolve(trackName, roundLayouts.get(subsessionId) ?? null) : null,
     );
+    // A display label (and the Layout split's group key), so it drops the [Legacy]/[Retired] tag.
     const rawLayoutText = roundLayouts.get(subsessionId);
+    const shownTrack = trackName ? displayTrackName(trackName) : '—';
     layoutLabelBySubsession.set(
       subsessionId,
-      rawLayoutText ? `${trackName ?? '—'} — ${rawLayoutText}` : (trackName ?? '—'),
+      rawLayoutText ? `${shownTrack} — ${displayTrackName(rawLayoutText)}` : shownTrack,
     );
   }
 
@@ -389,13 +393,18 @@ export async function getDriverRaceHistory(
       subsessionId: score.subsession_id,
       raceNumber: score.race_number,
       season: round ? (seasonById.get(round.season_id) ?? null) : null,
-      trackName: round?.track_name ?? '—',
-      layoutLabel: layoutLabelBySubsession.get(score.subsession_id) ?? round?.track_name ?? '—',
+      trackName: round?.track_name ? displayTrackName(round.track_name) : '—',
+      layoutLabel:
+        layoutLabelBySubsession.get(score.subsession_id) ??
+        (round?.track_name ? displayTrackName(round.track_name) : '—'),
       startTime: round?.start_time ?? '',
       displayRoundNumber: displayNumberBySubsession.get(score.subsession_id) ?? null,
       classId: score.class_id,
       className: classNameById.get(score.class_id) ?? '',
-      car: raw.car_name ? { name: raw.car_name, logoUrl: carLogoByName.get(raw.car_name) ?? null } : null,
+      // The logo is looked up by the stored name; only the shown name drops the tag.
+      car: raw.car_name
+        ? { name: displayCarName(raw.car_name), logoUrl: carLogoByName.get(raw.car_name) ?? null }
+        : null,
       team: team
         ? { name: team.name, logoUrl: resolveTeamLogo(team, round?.season_id ?? null, seasonLogoMap) }
         : null,

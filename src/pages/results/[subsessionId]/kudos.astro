@@ -4,6 +4,7 @@ export const prerender = false;
 import Layout from '../../../layouts/Layout.astro';
 import { resolveSupabaseEnv } from '../../../lib/db/client';
 import { getRoundBySubsessionId } from '../../../lib/results/rounds';
+import { displayTrackNameOrNull } from '../../../lib/versionTags';
 
 // Shell: paints the frame, back link and a skeleton; kudos/fragment.astro holds the data and the POST
 // handling (its forms post to it and redirect here).
@@ -14,7 +15,8 @@ const subsessionId = Astro.params.subsessionId;
 let trackName: string | null = null;
 if (Number.isFinite(Number(subsessionId))) {
   try {
-    trackName = (await getRoundBySubsessionId(resolveSupabaseEnv(Astro.locals), Number(subsessionId)))?.track_name ?? null;
+    const round = await getRoundBySubsessionId(resolveSupabaseEnv(Astro.locals), Number(subsessionId));
+    trackName = displayTrackNameOrNull(round?.track_name);
   } catch (err) {
     console.error('Failed to look up round for page title:', err);
   }

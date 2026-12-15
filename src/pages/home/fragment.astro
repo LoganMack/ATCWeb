@@ -23,6 +23,7 @@ import { getScoringRulesets, getSeasons, type SeasonLogoPair } from '../../lib/d
 import { getDriverClasses } from '../../lib/db/lookups';
 import { getStandingsExcludedRoundIds } from '../../lib/db/rounds';
 import { getCarLogos } from '../../lib/db/assets';
+import { displayTrackName } from '../../lib/versionTags';
 import { getAllNewsPostTags, type NewsTag } from '../../lib/db/news';
 import type { TeamSeasonStanding } from '../../lib/results/teamStandings';
 import type { DriverSeasonExtras } from '../../lib/results/seasonCarTeam';
@@ -135,7 +136,10 @@ const loadPreviousBroadcast = async () => {
     broadcastEmbedUrl = previousBroadcast ? youtubeEmbedUrl(previousBroadcast.broadcast_url) : null;
     if (previousBroadcast && broadcastEmbedUrl) {
       const details = await getBroadcastRoundDetails(supabaseEnv, previousBroadcast.subsession_id, previousBroadcast.season_id);
-      const trackAndLayout = [previousBroadcast.track_name, details.layout ? displayLayoutName(details.layout) : null]
+      const trackAndLayout = [
+        displayTrackName(previousBroadcast.track_name),
+        details.layout ? displayTrackName(displayLayoutName(details.layout)) : null,
+      ]
         .filter(Boolean)
         .join(', ');
       const where = details.roundNumber !== null ? `Round ${details.roundNumber} at ${trackAndLayout}` : trackAndLayout;

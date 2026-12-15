@@ -63,6 +63,7 @@ import {
 import { EVENT_TAG_CLASSES } from '../../../lib/eventFormatting';
 import { isAdminView, isFullAdmin, requireAdminSession } from '../../../lib/auth';
 import { displayDriverName } from '../../../lib/db/circuits';
+import { displayTrackName } from '../../../lib/versionTags';
 import { parsePositionChanges, readIncidentChanges, saveRaceResults } from '../../../lib/db/raceIncidents';
 import { incidentsResultMessage, isIncidentsResultCode } from '../../../lib/results/incidentAdjustment';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
@@ -772,9 +773,9 @@ if (loadError) markUncacheable(Astro);
 
     {round && (
       <>
-        <span hidden data-page-title={round.track_name}></span>
+        <span hidden data-page-title={displayTrackName(round.track_name)}></span>
         <h1 class="reveal mt-3 font-display text-2xl sm:text-5xl" style="transition-delay: 40ms">
-          {round.track_name}
+          {displayTrackName(round.track_name)}
         </h1>
 
         {isExhibition && (

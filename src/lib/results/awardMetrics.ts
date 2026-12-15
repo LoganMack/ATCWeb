@@ -5,6 +5,7 @@
  */
 import type { Circuit, CircuitLayout } from '../db/circuits';
 import { resolveLayout } from './layouts';
+import { displayTrackName } from '../versionTags';
 import { penalisedGaps, timePenaltiesByRaceDriver, type LeaderLap } from './raceDisplay';
 import { resultKey, type CuratedRaceResultRow, type RawLapStatsRow, type ScoreRow } from './rows';
 import type { SeasonOverallContext } from './seasonContext';
@@ -282,8 +283,9 @@ export function computeMarginObservations(
     if (!classRaceGroups.has(key)) classRaceGroups.set(key, []);
     classRaceGroups.get(key)!.push(s);
   }
+  // Shown on public award labels only, so without the [Legacy]/[Retired] tag.
   const trackNameBySubsession = new Map(
-    overallContext.seasonRounds.map((r) => [r.subsession_id, r.track_name]),
+    overallContext.seasonRounds.map((r) => [r.subsession_id, displayTrackName(r.track_name)]),
   );
   // The race's on-track leader (finish_position 1), the reference laps down are counted from.
   const leaderByRace = new Map<string, LeaderLap>();

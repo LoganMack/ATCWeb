@@ -25,6 +25,7 @@ import { isChampionshipSeason } from '../../lib/results/shared';
 import { getRoundLayoutsForSubsessions, buildLayoutRoundCounter } from '../../lib/results/layoutLaps';
 import type { RoundSummary } from '../../lib/results/rows';
 import { buildEventIcsBlock } from '../../lib/ics';
+import { displayTrackName, displayTrackNameOrNull } from '../../lib/versionTags';
 import { seasonOptionAttrs } from '../../lib/seasonSelect';
 import { isTbdEvent, TBD_LABEL } from '../../lib/eventTbd';
 
@@ -167,9 +168,9 @@ const calendarEvents = events.map((e) => ({
   loc: (e.circuit_id && circuitInfoById.get(e.circuit_id)?.location) || null,
   round: e.round_number,
   season: e.seasons?.name ?? null,
-  circuit: e.title ?? e.circuits?.name ?? TBD_LABEL,
+  circuit: displayTrackName(e.title ?? e.circuits?.name ?? TBD_LABEL),
   logoUrl: eventImageUrl(e, e.circuits, layouts),
-  layout: e.layout,
+  layout: displayTrackNameOrNull(e.layout),
   format: isTbdEvent(e) ? null : e.format,
   category: e.category,
 }));

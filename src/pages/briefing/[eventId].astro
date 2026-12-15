@@ -43,6 +43,7 @@ import {
   type LayoutHighlights,
 } from '../../lib/results/layouts';
 import { getAllRounds } from '../../lib/results/rounds';
+import { displayCarNameOrNull, displayTrackName, displayTrackNameOrNull } from '../../lib/versionTags';
 import {
   getRoundLayoutsForSubsessions,
   resolveLapRecordCar,
@@ -177,12 +178,12 @@ if (!loadError && event && event.circuit_id) {
     classBestLaps = classBestLapsFor(league, recordKey, classIds, drivers, carLogos);
     if (trackRecord?.source === 'league') {
       // A league record names the car it was set in (BR1.5).
-      recordCarName = trackRecord.carName;
+      recordCarName = displayCarNameOrNull(trackRecord.carName);
       recordCarLogoUrl = trackRecord.carName
         ? (carLogos.find((c) => c.car_name === trackRecord!.carName)?.logo_url ?? null)
         : null;
     } else {
-      recordCarName = resolvedRecordCar?.carName ?? null;
+      recordCarName = displayCarNameOrNull(resolvedRecordCar?.carName);
       recordCarLogoUrl = resolvedRecordCar?.carLogoUrl ?? null;
     }
 
@@ -220,8 +221,9 @@ const deltaClass = classes.find((c) => c.name === 'Delta') ?? null;
 const gammaBestLap = gammaClass ? (classBestLaps.get(gammaClass.id) ?? null) : null;
 const deltaBestLap = deltaClass ? (classBestLaps.get(deltaClass.id) ?? null) : null;
 
-const circuitName = circuit?.name ?? event?.title ?? TBD_LABEL;
-const layoutDisplayName = event?.layout ? displayLayoutName(event.layout) : event?.subtitle ?? null;
+// Shown names only (heading, <title>, layout map), so the [Legacy]/[Retired] tag is dropped.
+const circuitName = displayTrackName(circuit?.name ?? event?.title ?? TBD_LABEL);
+const layoutDisplayName = displayTrackNameOrNull(event?.layout ? displayLayoutName(event.layout) : event?.subtitle);
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 if (loadError) markUncacheable(Astro);
@@ -335,8 +337,8 @@ if (loadError) markUncacheable(Astro);
                     {gammaBestLap.carLogoUrl && (
                       <img
                         src={gammaBestLap.carLogoUrl}
-                        alt={gammaBestLap.carName ?? ''}
-                        title={gammaBestLap.carName ?? ''}
+                        alt={displayCarNameOrNull(gammaBestLap.carName) ?? ''}
+                        title={displayCarNameOrNull(gammaBestLap.carName) ?? ''}
                         class="h-5 w-5 flex-none rounded object-contain"
                       />
                     )}
@@ -351,8 +353,8 @@ if (loadError) markUncacheable(Astro);
                     {deltaBestLap.carLogoUrl && (
                       <img
                         src={deltaBestLap.carLogoUrl}
-                        alt={deltaBestLap.carName ?? ''}
-                        title={deltaBestLap.carName ?? ''}
+                        alt={displayCarNameOrNull(deltaBestLap.carName) ?? ''}
+                        title={displayCarNameOrNull(deltaBestLap.carName) ?? ''}
                         class="h-5 w-5 flex-none rounded object-contain"
                       />
                     )}
