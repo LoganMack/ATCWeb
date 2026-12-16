@@ -9,6 +9,7 @@ import { canonicalSeasonNumber } from './compareRows';
 import { CHAMPIONSHIPS } from './calculator/types';
 import { isRatingDriverKey } from './db/seriesRatings';
 import { isAwardPageCategory } from './awardCategories';
+import { isGraphicCategory } from './mediaGraphics';
 
 const ROUTE_QUERY_PARAMS: [RegExp, string[]][] = [
   [/^\/calendar(\/fragment)?$/, ['season']],
@@ -31,7 +32,7 @@ const ROUTE_QUERY_PARAMS: [RegExp, string[]][] = [
   [/^\/drivers\/[^/]+\/kudos$/, []],
   [/^\/interviews(\/fragment)?$/, ['season']],
   [/^\/kudos(\/fragment)?$/, ['season']],
-  [/^\/media(\/fragment)?$/, ['filter', 'layout', 'tab']],
+  [/^\/media(\/fragment)?$/, ['category', 'filter', 'layout', 'tab']],
   [/^\/news(\/fragment)?$/, ['q', 'season']],
   [/^\/results(\/fragment)?$/, ['season']],
   [
@@ -86,6 +87,8 @@ const ROUTE_PARAM_VALUES: [RegExp, Record<string, (value: string) => boolean>][]
   // Awards (BR5.6, BR7.3): one of the fourteen category keys and a season number; an unknown category
   // renders the first one and an unknown season renders All, so both share the bare key.
   [/^\/awards(\/fragment)?$/, { category: isAwardPageCategory, season: isSeasonNumberValue }],
+  // Media > Graphics: only the four category keys; an unknown one renders Paint Decals like no category.
+  [/^\/media(\/fragment)?$/, { category: isGraphicCategory }],
   [
     /^\/advanced-stats(\/fragment)?$/,
     {

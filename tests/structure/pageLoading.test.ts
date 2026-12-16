@@ -192,7 +192,8 @@ const MAIN_FRAGMENTS: Record<string, string[]> = {
   'incidents/fragment.astro': [],
   'interviews/fragment.astro': ['season'],
   'kudos/fragment.astro': ['season'],
-  'media/fragment.astro': ['filter', 'layout', 'tab'],
+  // Graphics categories (logo-graphics-page FR3.4).
+  'media/fragment.astro': ['category', 'filter', 'layout', 'tab'],
   'news/fragment.astro': ['q', 'season'],
   // Numbers (pace-numbers-awards FR4.7).
   'number-stats/fragment.astro': ['class'],

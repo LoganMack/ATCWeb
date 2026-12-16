@@ -31,6 +31,13 @@ import { getAllRounds } from '../../../lib/results/rounds';
 import { driversSelect, type RoundSummary, type DriverBasic } from '../../../lib/results/rows';
 import { isHttpUrl } from '../../../lib/security';
 import { requireFullAdmin } from '../../../lib/auth';
+import {
+  GRAPHIC_CATEGORIES,
+  graphicCategoryLabel,
+  graphicFileExtension,
+  validateGraphicUpload,
+  type GraphicCategory,
+} from '../../../lib/mediaGraphics';
 
 // A restricted area (BR2.7): full Admin only.
 const admin = requireFullAdmin(Astro);
@@ -80,13 +87,38 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect('/admin/media', 302);
     } else if (intent === 'add-graphic') {
       const title = String(form.get('title') ?? '').trim();
-      const imageFile = form.get('image');
-      if (!title || !(imageFile instanceof File) || imageFile.size === 0) {
-        error = 'A title and an image file are both required.';
-      } else {
-        const path = `media-graphic-${Date.now()}.${extFromFile(imageFile)}`;
-        const image_url = await uploadToStorage(supabaseEnv, accessToken, 'photos', path, imageFile);
-        await createMediaGraphic(supabaseEnv, accessToken, { title, image_url });
+      const category = String(form.get('category') ?? '');
+      const file = form.get('file');
+      const preview = form.get('preview');
+      error = validateGraphicUpload({ title, category, file, preview });
+      if (!error && file instanceof File) {
+        // An image file is its own preview, unless a separate preview was given; any other file needs one.
+        const stamp = Date.now();
+        const fileUrl = await uploadToStorage(
+          supabaseEnv,
+          accessToken,
+          'photos',
+          `media-graphic-${stamp}.${graphicFileExtension(file)}`,
+          file,
+        );
+        let image_url = fileUrl;
+        let file_url: string | null = null;
+        if (preview instanceof File && preview.size > 0) {
+          image_url = await uploadToStorage(
+            supabaseEnv,
+            accessToken,
+            'photos',
+            `media-graphic-${stamp}-preview.${graphicFileExtension(preview)}`,
+            preview,
+          );
+          file_url = fileUrl;
+        }
+        await createMediaGraphic(supabaseEnv, accessToken, {
+          title,
+          category: category as GraphicCategory,
+          image_url,
+          file_url,
+        });
         return Astro.redirect('/admin/media', 302);
       }
     } else if (intent === 'delete-graphic') {
@@ -321,10 +353,7 @@ const racePhotoRows = rounds
 
       <section class="reveal mt-10 border-t border-white/10 pt-8" style="transition-delay: 80ms">
         <h2 class="text-lg font-semibold">Photo Management</h2>
-        <p class="mt-1 text-sm text-white/50">
-          Powers the public Media page's Race Photos and Posters tabs (originally split out of one combined
-          "Graphics" tab; Posters was itself relabeled from "Team Graphics" once that content was sunset).
-        </p>
+        <p class="mt-1 text-sm text-white/50">Powers the public Media page's Race Photos and Graphics tabs.</p>
 
         <div class="mt-6">
           <h3 class="text-sm font-semibold text-white/80">Race Photos</h3>
@@ -390,20 +419,22 @@ const racePhotoRows = rounds
         </div>
 
         <div class="mt-10 border-t border-white/10 pt-8">
-          <h3 class="text-sm font-semibold text-white/80">Posters</h3>
+          <h3 class="text-sm font-semibold text-white/80">Graphics</h3>
           <p class="mt-1 text-sm text-white/50">
-            Uploaded images shown in a gallery on the public Media page's Posters tab. This used to be "Team
-            Graphics" — Logan sunset that content (0064_posters_sunset_team_graphics.sql wiped the old rows) and
-            repurposed the same gallery for event posters instead; still the exact same mechanic (title + image),
-            still backed by the same `media_graphics` table, just relabeled.
+            Downloads on the public Media page's Graphics tab, in four categories. Visitors get the original file,
+            named after its title.
           </p>
 
-          <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="admin-graphics-list">
             {graphics.length === 0 && <p class="col-span-full text-sm text-white/40">No results.</p>}
             {graphics.map((g) => (
               <div class="flex flex-col gap-2 rounded-lg bg-brand-ink p-2 text-sm ring-1 ring-white/10">
-                <img src={g.image_url} alt="" class="h-24 w-full rounded object-cover" />
+                <img src={g.image_url} alt="" class="h-24 w-full rounded bg-white/5 object-contain" />
                 <p class="truncate text-xs font-semibold" title={g.title}>{g.title}</p>
+                <p class="text-xs text-white/50">
+                  <span class="rounded bg-white/10 px-1.5 py-0.5 uppercase tracking-wide">{graphicCategoryLabel(g.category)}</span>
+                  {g.file_url && <span class="ml-1">with file</span>}
+                </p>
                 <form method="POST" data-astro-reload>
                   <input type="hidden" name="intent" value="delete-graphic" />
                   <input type="hidden" name="id" value={g.id} />
@@ -415,26 +446,45 @@ const racePhotoRows = rounds
 
           <details class="relative mt-4">
             <summary class="btn btn-neutral list-none">
-              Add a poster
+              Add a graphic
             </summary>
-            <form method="POST" data-astro-reload enctype="multipart/form-data" class="mt-3 flex max-w-md flex-col gap-2 rounded-lg border border-white/10 bg-white/[0.03] p-4">
+            <form method="POST" data-astro-reload enctype="multipart/form-data" data-testid="admin-add-graphic-form" class="mt-3 flex max-w-md flex-col gap-2 rounded-lg border border-white/10 bg-white/[0.03] p-4">
               <input type="hidden" name="intent" value="add-graphic" />
+              <label class="flex flex-col gap-1.5 text-sm">
+                <span class="text-white/60">Category</span>
+                <select name="category" required class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary">
+                  {GRAPHIC_CATEGORIES.map((c) => (
+                    <option value={c.slug} class="bg-brand-ink text-white">{c.label}</option>
+                  ))}
+                </select>
+              </label>
               <label class="flex flex-col gap-1.5 text-sm">
                 <span class="text-white/60">Title</span>
                 <input type="text" name="title" required class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary" />
               </label>
               <label class="flex flex-col gap-1.5 text-sm">
-                <span class="text-white/60">Image</span>
+                <span class="text-white/60">File (any type)</span>
                 <input
                   type="file"
-                  name="image"
+                  name="file"
                   required
+                  class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white"
+                />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm">
+                <span class="text-white/60">Preview image (PNG, JPEG or WebP)</span>
+                <input
+                  type="file"
+                  name="preview"
                   accept="image/png,image/jpeg,image/webp"
                   class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white"
                 />
               </label>
+              <p class="text-xs text-white/50">
+                A PNG, JPEG or WebP file is its own preview. Any other file (TGA, ZIP, PDF...) needs a preview image.
+              </p>
               <button type="submit" class="btn btn-primary mt-1 self-start">
-                Add Poster
+                Add Graphic
               </button>
             </form>
           </details>

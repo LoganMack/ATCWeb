@@ -1,5 +1,6 @@
 import { restDelete, restGet, restPatch, restPost, type SupabaseEnv } from './client';
 import privacyReads from '../privacyReads.json';
+import type { GraphicCategory } from '../mediaGraphics';
 
 // --- Media page: videos, graphics, meetups (0049_media_page.sql) ---
 // Broadcasts come from race_links (getAllBroadcastRaceLinks in ./rounds) and track guides from track_guides
@@ -54,21 +55,33 @@ export function deleteMediaVideo(env: SupabaseEnv, accessToken: string, id: stri
 export interface MediaGraphic {
   id: string;
   title: string;
+  category: GraphicCategory;
+  /** The preview picture; also the downloadable file when file_url is null. */
   image_url: string;
+  /** The original file when it is not an image (TGA, ZIP, PDF...). */
+  file_url: string | null;
   created_at: string;
 }
 
-const MEDIA_GRAPHIC_SELECT = 'id,title,image_url,created_at';
+const MEDIA_GRAPHIC_SELECT = 'id,title,category,image_url,file_url,created_at';
 
-/** Every uploaded graphic, newest first — powers both the admin list and the public Media page's Graphics tab. */
+/** Every uploaded graphic in every category, newest first, for the admin list. */
 export function getAllMediaGraphics(env: SupabaseEnv) {
   return restGet<MediaGraphic[]>(env, `media_graphics?select=${MEDIA_GRAPHIC_SELECT}&order=created_at.desc`);
+}
+
+/** One category's graphics, newest first, for the public Media page's Graphics tab (one read per request). */
+export function getMediaGraphicsByCategory(env: SupabaseEnv, category: GraphicCategory) {
+  return restGet<MediaGraphic[]>(
+    env,
+    `media_graphics?select=${MEDIA_GRAPHIC_SELECT}&category=eq.${encodeURIComponent(category)}&order=created_at.desc`,
+  );
 }
 
 export function createMediaGraphic(
   env: SupabaseEnv,
   accessToken: string,
-  data: { title: string; image_url: string },
+  data: { title: string; category: GraphicCategory; image_url: string; file_url?: string | null },
 ) {
   return restPost<MediaGraphic>(env, accessToken, 'media_graphics', data);
 }
