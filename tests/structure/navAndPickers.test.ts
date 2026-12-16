@@ -118,6 +118,17 @@ describe('top navigation (BR6.1-BR6.4)', () => {
     ]);
     expect(linksBlock).not.toContain('Driver Stats');
   });
+
+  it('lists Graphics first in the Media menu and no Posters (logo-graphics-page FR2.1, FR2.2)', () => {
+    expect(menuOf('Media')).toEqual([
+      '/media?tab=graphics Graphics',
+      '/media?tab=videos Video',
+      '/media?tab=race-photos Photos',
+      '/media?tab=replays Replays',
+      '/media?tab=meetups Meetups',
+    ]);
+    expect(linksBlock).not.toContain('Posters');
+  });
 });
 
 describe('desktop side menus (nav-side-menus BR1.1-BR1.12, NFR4.1, NFR5.2-NFR5.4)', () => {

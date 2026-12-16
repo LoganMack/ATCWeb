@@ -132,6 +132,9 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
   },
 };
 
+/** Shells whose own scripts create the hook at runtime, so no markup carries it: the Media meetup popup's photos. */
+const RUNTIME_RENDERERS: Record<string, string[]> = { lightbox: ['media.astro'] };
+
 const PRELOAD_SHELLS = [
   'index.astro',
   'standings.astro',
@@ -204,7 +207,15 @@ describe('front-end loading (U5)', () => {
   it('imports each moved script in exactly the pages that render its hook (BR2.2)', () => {
     for (const [script, { hooks, shells }] of Object.entries(SCRIPT_MAP)) {
       const expected = shells.map((s) => P + s).sort();
-      expect(requiredShells(hooks), `${script}: pages rendering ${hooks.join(', ')}`).toEqual(expected);
+      const runtime = (RUNTIME_RENDERERS[script] ?? []).map((s) => P + s);
+      for (const shell of runtime) {
+        expect(
+          hooks.some((hook) => SRC[shell].includes(`setAttribute('${hook}'`)),
+          `${shell} creates ${hooks}`,
+        ).toBe(true);
+      }
+      const rendering = [...new Set([...requiredShells(hooks), ...runtime])].sort();
+      expect(rendering, `${script}: pages rendering ${hooks.join(', ')}`).toEqual(expected);
       const importers = Object.keys(SRC).filter((file) => importsScript(SRC[file], script));
       expect(importers.sort(), `${script}: importers`).toEqual(expected);
     }

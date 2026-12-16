@@ -133,9 +133,9 @@ const links: NavLink[] = [
     href: '/media',
     label: 'Media',
     menu: [
+      { href: '/media?tab=graphics', label: 'Graphics' },
       { href: '/media?tab=videos', label: 'Video' },
       { href: '/media?tab=race-photos', label: 'Photos' },
-      { href: '/media?tab=posters', label: 'Posters' },
       { href: '/media?tab=replays', label: 'Replays' },
       { href: '/media?tab=meetups', label: 'Meetups' },
     ],
@@ -154,12 +154,14 @@ const PHONE_CHIP =
 
 <header class="sticky top-0 z-50 border-b border-white/10 bg-brand-ink/80 backdrop-blur">
   <div class="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-4">
-    <a href="/" class="relative flex items-center" transition:name="site-logo">
+    {/* min-w-0 lets the logo give way when the link row is tight; the image keeps its proportions and scales
+        down as a whole (max-h-9, max-w-full) instead of narrowing at a fixed height. */}
+    <a href="/" class="relative flex min-w-0 items-center" transition:name="site-logo">
       <SeasonLogo
         darkUrl={navLogoDarkUrl}
         lightUrl={navLogoLightUrl}
         alt="Alpha Touring Challenge"
-        class="h-9 w-auto object-contain"
+        class="h-auto max-h-9 w-auto max-w-full object-contain"
       />
     </a>
 

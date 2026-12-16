@@ -725,6 +725,7 @@ This was scaffolded in a sandboxed session without access to the npm registry, P
 - The news editor's free-text "Season tag" and the edit page's Author field were removed (Logan); a post's season_label now comes from its linked round, and editing never reassigns authorship. (`src/pages/admin/news/new.astro`)
 - Publishing a draft used to bump its date to "now" automatically; since v0.21 the published date is set by hand on the edit form, which is also how posts are backdated. (`src/pages/admin/news/[id]/edit.astro`)
 - The Media page's Graphics tab was split into Race Photos and a second tab, first "Team Graphics"; Logan then retired team graphics and repurposed that tab for event Posters (0064 cleared the old rows), keeping the `media_graphics` table. (`src/pages/media/fragment.astro`)
+- In December 2026 the Posters tab became the Posters category of a new Graphics tab (Paint Decals, Logos, Posters, Misc), where each item downloads its original file; `media_graphics` gained `category` and `file_url` (20261216120000), and `/media?tab=posters` redirects to Graphics > Posters. (`src/pages/media/fragment.astro`)
 - The news recap's "new track record" marker used to compare driver names with the typed record holder. Since November 2026 it compares the round's fastest lap, in milliseconds, with the typed record and the league's earlier laps on that layout, in one extra read. (`src/lib/newsRecap.ts`)
 
 ## 2026-10-22: Homepage and page loading
