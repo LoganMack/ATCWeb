@@ -6,7 +6,16 @@
  * TIME_LIMITED_RACE_ASSUMED_MINUTES; only `raceEndUtc` changes once one exists.
  */
 
-import { restGet, restGetAuthed, restPatch, restRpc, withAccessToken, type SupabaseEnv } from './db/client';
+import {
+  restGet,
+  restGetAll,
+  restGetAuthed,
+  restPatch,
+  restRpc,
+  withAccessToken,
+  type SupabaseEnv,
+} from './db/client';
+import type { TurnReport } from './incidentReportNumbers';
 import { clipWriteFailure, type ClipWriteResult } from './clipLink';
 import { getSiteSettings } from './db/assets';
 import { siteSettingInt, INCIDENT_REPORT_PERIOD_HOURS_KEY } from './siteSettings';
@@ -432,6 +441,29 @@ export async function getIncidentReportsForSubsession(
     ...r,
     driver_ids: incident_report_drivers.map((d) => d.driver_id),
   }));
+}
+
+/**
+ * Every report's turn in the given rounds, for the layout map's pin editor (FR2): one paged read with the
+ * admin's own token, so RLS decides what comes back (NFR2). Returns [] on failure so the editor still loads,
+ * just without turns (NFR3).
+ */
+export async function getIncidentReportTurnRows(
+  env: SupabaseEnv,
+  accessToken: string,
+  subsessionIds: readonly number[],
+): Promise<TurnReport[]> {
+  const ids = subsessionIds.filter((id) => Number.isInteger(id));
+  if (ids.length === 0) return [];
+  try {
+    return await restGetAll<TurnReport>(
+      withAccessToken(env, accessToken),
+      `incident_reports?select=id,subsession_id,turn&subsession_id=in.(${ids.join(',')})&order=id.asc`,
+    );
+  } catch (err) {
+    console.error('Failed to load incident report turns:', err instanceof Error ? err.message : err);
+    return [];
+  }
 }
 
 /**
