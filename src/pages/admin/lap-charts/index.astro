@@ -1,0 +1,152 @@
+---
+export const prerender = false;
+
+// Admin › Lap Charts (C9, FR2): one season's rounds, newest first, with a dot per session showing whether it
+// has a lap chart, a "missing only" filter, and a drop zone that matches many files to their rounds at once
+// (the shared upload dialog in bulk mode). Staff can use it; only full admins delete charts, on the results
+// page.
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import LapChartUploadDialog from '../../../components/LapChartUploadDialog.astro';
+import { resolveSupabaseEnv } from '../../../lib/db/client';
+import { getSeasons, type Season } from '../../../lib/db/seasons';
+import { getLapChartStatus, lapChartSessionLabel, type LapChartRoundStatus } from '../../../lib/db/lapCharts';
+import { formatDate } from '../../../lib/db/circuits';
+import { sessionParam } from '../../../lib/lapCharts/types';
+import { requireAdmin } from '../../../lib/auth';
+
+const admin = requireAdmin(Astro);
+if (admin instanceof Response) return admin;
+
+const supabaseEnv = resolveSupabaseEnv(Astro.locals);
+let seasons: Season[] = [];
+try {
+  seasons = await getSeasons(supabaseEnv);
+} catch (err) {
+  console.error('Failed to load seasons for lap charts:', err);
+}
+const ordered = [...seasons].sort((a, b) => b.number - a.number);
+const requested = Astro.url.searchParams.get('season');
+const season = ordered.find((s) => s.id === requested) ?? ordered.find((s) => s.is_current) ?? ordered[0] ?? null;
+const missingOnly = Astro.url.searchParams.get('missing') === '1';
+
+let rounds: LapChartRoundStatus[] = [];
+let loadError = false;
+if (season) {
+  try {
+    rounds = await getLapChartStatus(supabaseEnv, admin.accessToken, season.id);
+  } catch (err) {
+    console.error('Failed to load lap chart status:', err);
+    loadError = true;
+  }
+}
+const missing = (r: LapChartRoundStatus) => r.sessions.some((s) => s.hasResults && !s.hasChart);
+const shown = missingOnly ? rounds.filter(missing) : rounds;
+const selectClass =
+  'h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<AdminLayout title="Lap Charts">
+  <div class="reveal mt-6 flex flex-col gap-4">
+    <form method="GET" class="flex flex-wrap items-end gap-3 rounded-xl border border-white/10 bg-brand-ink p-4" data-testid="lap-charts-filters">
+      <label class="flex flex-col gap-1.5">
+        <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Season</span>
+        <select name="season" class={selectClass} data-testid="lap-charts-season">
+          {ordered.map((s) => (
+            <option value={s.id} selected={s.id === season?.id} class="bg-brand-ink text-white">{s.name}</option>
+          ))}
+        </select>
+      </label>
+      <label class="flex h-9 items-center gap-2 text-sm text-white/70">
+        <input type="checkbox" name="missing" value="1" checked={missingOnly} data-testid="lap-charts-missing" />
+        Missing only
+      </label>
+      <button type="submit" class="btn btn-neutral btn-sm" data-testid="lap-charts-apply">Show</button>
+    </form>
+
+    <div
+      class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-4 py-8 text-center text-sm text-white/60"
+      data-lap-chart-drop
+      data-testid="lap-charts-drop-zone"
+    >
+      <span class="font-semibold text-white">Drop iRacing lap-chart JSON files here</span>
+      <span>Files for any rounds: each one is matched to its round and session.</span>
+      <button type="button" class="btn btn-primary btn-sm" data-open-lap-chart-upload data-testid="lap-charts-choose">
+        Choose files
+      </button>
+    </div>
+
+    {loadError && (
+      <p class="rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-4 text-sm text-white/80" role="alert">
+        Couldn't load the rounds. Try again in a moment.
+      </p>
+    )}
+    {!loadError && shown.length === 0 && (
+      <p class="text-sm text-white/40">{missingOnly ? 'Every session with results has a lap chart.' : 'No rounds in this season yet.'}</p>
+    )}
+
+    {shown.length > 0 && (
+      <div class="overflow-x-auto rounded-xl border border-white/10">
+        <table class="data-table w-full border-collapse text-sm" data-testid="lap-charts-table">
+          <thead>
+            <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/40">
+              <th class="py-3 pl-4 pr-3 font-medium">Date</th>
+              <th class="py-3 pr-3 font-medium">Round</th>
+              <th class="py-3 pr-3 font-medium">Sessions</th>
+              <th class="py-3 pr-4 font-medium"><span class="sr-only">Upload</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr class="border-b border-white/5" data-testid={`lap-charts-row-${r.subsessionId}`}>
+                <td class="whitespace-nowrap py-2.5 pl-4 pr-3 text-white/60">{formatDate(r.startTime)}</td>
+                <td class="py-2.5 pr-3">
+                  <a href={`/results/${r.subsessionId}`} class="font-semibold hover:text-brand-primary" data-testid={`lap-charts-round-${r.subsessionId}`}>{r.trackName}</a>
+                </td>
+                <td class="py-2.5 pr-3">
+                  <ul class="flex flex-wrap gap-3">
+                    {r.sessions.map((s) => {
+                      const label = lapChartSessionLabel(s.key);
+                      const state = s.hasChart ? 'lap chart saved' : s.hasResults ? 'no lap chart' : 'no results';
+                      return (
+                        <li class="inline-flex items-center gap-1.5 text-xs text-white/60" title={`${label}: ${state}`}>
+                          <span
+                            class={`inline-block h-2.5 w-2.5 rounded-full ${s.hasChart ? 'bg-brand-primary text-fixed-white' : s.hasResults ? 'bg-brand-gold' : 'bg-white/10'}`}
+                            aria-hidden="true"
+                          ></span>
+                          <a
+                            href={`/results/${r.subsessionId}?session=${sessionParam(s.key)}`}
+                            class="hover:text-white"
+                            data-testid={`lap-charts-session-${r.subsessionId}-${sessionParam(s.key)}`}
+                          >{label}</a>
+                          <span class="sr-only">: {state}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </td>
+                <td class="py-2.5 pr-4 text-right">
+                  <button type="button" class="btn btn-neutral btn-sm" data-open-lap-chart-upload data-testid={`lap-charts-upload-${r.subsessionId}`}>
+                    Upload
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    <p class="text-xs text-white/40">
+      <span class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-brand-primary text-fixed-white align-middle" aria-hidden="true"></span>Lap chart saved
+      <span class="ml-3 mr-1 inline-block h-2.5 w-2.5 rounded-full bg-brand-gold align-middle" aria-hidden="true"></span>Results, no lap chart
+      <span class="ml-3 mr-1 inline-block h-2.5 w-2.5 rounded-full bg-white/10 align-middle" aria-hidden="true"></span>No results
+    </p>
+  </div>
+
+  <LapChartUploadDialog mode="bulk" apiUrl="/admin/lap-charts/api" />
+</AdminLayout>
+
+<script>
+  import '../../../scripts/lapChartUpload';
+</script>

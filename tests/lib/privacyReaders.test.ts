@@ -182,7 +182,7 @@ describe('public readers use the masked views with the same columns (BR9.14, NFR
     await getMemberInterviews(anonEnv(), 'member-jwt', [1]);
     expect(calls.map((c) => c.table)).toEqual(['kudos_shown', 'kudos_shown', 'race_interviews_shown']);
     expect(calls[0].select).toBe(
-      '*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden)),involved_match:kudos_drivers!inner(driver_id)',
+      '*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden)),involved_match:kudos_drivers!inner(driver_id,is_giver)',
     );
     expect(calls[1].select).toBe(
       '*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden))',

@@ -13,6 +13,11 @@ function toggleExpandRow(row: HTMLElement) {
   row.setAttribute('aria-expanded', String(!expanded));
   detail.classList.toggle('hidden', expanded);
   row.querySelector<HTMLElement>('[data-chevron]')?.classList.toggle('rotate-90', !expanded);
+  // The first expand tells listeners (lapChart.ts draws the lap strip) the detail row is now on screen.
+  if (!expanded && !detail.hasAttribute('data-expanded-once')) {
+    detail.setAttribute('data-expanded-once', '');
+    detail.dispatchEvent(new CustomEvent('row:expand', { bubbles: true }));
+  }
 }
 
 function initExpandRows() {
@@ -25,8 +30,8 @@ function initExpandRows() {
     if ((e.target as HTMLElement).closest('[data-hof-class-select]')) return;
     // A driver's name inside the row links to their profile — follow it instead of toggling the row.
     if ((e.target as HTMLElement).closest('a.driver-link')) return;
-    // Form fields inside a row (Edit Results' incident inputs) take their own clicks.
-    if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+    // Form fields inside a row (Edit Results' incident inputs) and buttons (kudos) take their own clicks.
+    if ((e.target as HTMLElement).closest('input, select, textarea, button')) return;
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-expand-row]');
     if (row) toggleExpandRow(row);
   });
@@ -36,7 +41,7 @@ function initExpandRows() {
     if ((e.target as HTMLElement).closest('[data-lightbox]')) return;
     if ((e.target as HTMLElement).closest('[data-hof-class-select]')) return;
     if ((e.target as HTMLElement).closest('a.driver-link')) return;
-    if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+    if ((e.target as HTMLElement).closest('input, select, textarea, button')) return;
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-expand-row]');
     if (!row) return;
     e.preventDefault();

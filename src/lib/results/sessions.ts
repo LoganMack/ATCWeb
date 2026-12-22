@@ -33,6 +33,8 @@ function sessionDriversByCustId(
 
 export interface QualifyingRow {
   driver: DriverBasic;
+  /** The cust_id as the masked view returns it (a stand-in for a hidden driver), to match lap-chart rows. */
+  custId: number;
   /** From `race_score_results.class_id` for this driver in this round — NOT `curated_qualifying.car_class_name` (an unverified text field never cross-checked against this app's class names). Null when this driver qualified but has no `race_score_results` row anywhere in the round (e.g. DNS'd every race, or unrostered) — can't be placed in a per-class view, but still shown in Overall. */
   classId: number | null;
   qualPosition: number | null;
@@ -101,6 +103,7 @@ export async function getQualifyingForSubsession(
           is_ai: false,
         },
         classId: null,
+        custId: q.cust_id,
         qualPosition: q.qual_position,
         bestLapFormatted: formatLapTime(bestLapSeconds),
         bestLapTenThousandths: q.best_lap_ten_thousandths,
@@ -110,6 +113,7 @@ export async function getQualifyingForSubsession(
     return {
       driver,
       classId: classIdByDriverId.get(driver.id) ?? null,
+      custId: q.cust_id,
       qualPosition: q.qual_position,
       bestLapFormatted: formatLapTime(bestLapSeconds),
       bestLapTenThousandths: q.best_lap_ten_thousandths,
@@ -134,6 +138,8 @@ export async function getQualifyingForSubsession(
 
 export interface PracticeRow {
   driver: DriverBasic;
+  /** The cust_id as the masked view returns it (a stand-in for a hidden driver), to match lap-chart rows. */
+  custId: number;
   /** Same "from race_score_results.class_id, not the curated table's own text field" reasoning as QualifyingRow.classId. */
   classId: number | null;
   /** curated_practice_results has no stored position field at all (a practice session isn't a grid) — this is derived here purely by ranking best lap time ascending across the whole session, then reused unchanged in the per-class view rather than re-ranked to 1..N within a class filter, mirroring how QualifyingRow.qualPosition (a real stored field) is reused as-is in getQualifyingForSubsession's byClass. Null for a driver with no recorded best lap. */
@@ -221,6 +227,7 @@ export async function getPracticeForSubsession(
           is_ai: false,
         },
         classId: null,
+        custId: p.cust_id,
         position,
         bestLapFormatted: formatLapTime(bestLapSeconds),
         bestLapTenThousandths: p.best_lap_ten_thousandths,
@@ -231,6 +238,7 @@ export async function getPracticeForSubsession(
     return {
       driver,
       classId: classIdByDriverId.get(driver.id) ?? null,
+      custId: p.cust_id,
       position,
       bestLapFormatted: formatLapTime(bestLapSeconds),
       bestLapTenThousandths: p.best_lap_ten_thousandths,

@@ -14,9 +14,11 @@ interface Props {
   action?: string;
   /** Admin only: the link field the last save refused (not an http(s) URL). */
   fieldError?: string | null;
+  /** False renders only the dialog, for a page whose own control opens it (the results page's media line). */
+  showButton?: boolean;
 }
 
-const { links: storedLinks, isAdmin, subsessionId, canonicalRaceNumber, action, fieldError } = Astro.props;
+const { links: storedLinks, isAdmin, subsessionId, canonicalRaceNumber, action, fieldError, showButton = true } = Astro.props;
 // Backstop for rows saved before saves were checked: only http(s) links render.
 const safeUrl = (url: string | null | undefined) => (isHttpUrl(url) ? url : null);
 const links = storedLinks
@@ -43,7 +45,7 @@ const dialogId = `race-links-dialog-${subsessionId}`;
 {(hasAnyLink || isAdmin) && (
   <>
     {/* Icon-only; "Event Media" shows on hover/keyboard focus (same tooltip look as the incident button's). */}
-    <span class="group relative">
+    {showButton && <span class="group relative">
       <button
         type="button"
         data-open-race-links={dialogId}
@@ -63,7 +65,7 @@ const dialogId = `race-links-dialog-${subsessionId}`;
         </svg>
       </button>
       <span class="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 w-max -translate-x-1/2 rounded-md bg-brand-ink px-2 py-1 text-[11px] font-semibold text-white opacity-0 shadow-lg ring-1 ring-white/15 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" role="tooltip">Event Media</span>
-    </span>
+    </span>}
     {/* A native modal <dialog>: showModal() puts it in the top layer, above the sticky header and `.reveal`
        stacking contexts. */}
     <dialog

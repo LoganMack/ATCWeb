@@ -294,6 +294,18 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/media-graphics-categories-fixtures.sql
 
+      # Same convention: lap charts (no direct reads or writes, Staff save and replace, full-Admin delete, the
+      # upload checks in SQL, the masked view per caller, the original-file path and the lap-charts bucket).
+      - name: Lap charts fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/lap-charts-fixtures.sql
+
+      # Same convention: quick kudos (one-click kudos with the giver's car flagged, one per driver per session,
+      # the refusals, the author filling in details, and undo).
+      - name: Quick kudos fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/quick-kudos-fixtures.sql
+
       # Every select string the readers send through the masked views, called through the local PostgREST
       # as anon and as an admin (NFR8.6). It seeds and commits its own rows and removes them at the end.
       - name: Masked view embeds through PostgREST

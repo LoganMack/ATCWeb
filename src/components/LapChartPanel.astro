@@ -1,0 +1,134 @@
+---
+// The lap chart panel (C5, FR3.1, FR3.3). An empty mount until lapChart.ts fetches laps.json and draws the
+// SVG: Gaps (default), Positions and Lap times for a race, Lap times only for practice and qualifying
+// (BR4.3). The driver names for the drivers on screen come in as escaped JSON; the lap data never names
+// anyone, and hidden drivers arrive under the same stand-in id as their table row. Admins get Replace, and
+// full admins Delete behind a confirm dialog.
+import { safeJson } from '../lib/security';
+
+export interface LapChartDriverMeta {
+  cust_id: number;
+  name: string;
+  short: string;
+  className: string | null;
+  car: string | null;
+  start: number | null;
+}
+
+interface Props {
+  /** laps.json address with its ?v= cache-buster. */
+  src: string;
+  kind: 'race' | 'practice' | 'qualifying';
+  /** The class shown ('all' or a class key); its drivers are the ones in driverMeta. */
+  classKey: string;
+  driverMeta: LapChartDriverMeta[];
+  canReplace: boolean;
+  canDelete: boolean;
+  sessionLabel: string;
+  /** For Delete: the API and the session it removes. */
+  apiUrl: string;
+  subsessionId: number;
+  session: string;
+  raceNumber: number;
+}
+
+const { src, kind, classKey, driverMeta, canReplace, canDelete, sessionLabel, apiUrl, subsessionId, session, raceNumber } =
+  Astro.props;
+const views = kind === 'race' ? ['gaps', 'positions', 'laps'] : ['laps'];
+const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions', laps: 'Lap times' };
+---
+
+<section
+  id="results-panel-chart"
+  role="tabpanel"
+  aria-labelledby="results-tab-chart"
+  hidden
+  class="mt-6"
+  data-lap-chart
+  data-src={src}
+  data-kind={kind}
+  data-class-key={classKey}
+  data-default-view={views[0]}
+  data-testid="lap-chart-panel"
+>
+  <script type="application/json" is:inline data-lap-chart-meta set:html={safeJson(driverMeta)} />
+  <div class="rounded-xl border border-white/10 bg-brand-ink p-4">
+    <div class="flex flex-wrap items-center gap-2">
+      {views.length > 1 && (
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Chart view">
+          {views.map((v, i) => (
+            <button
+              type="button"
+              class="btn btn-neutral btn-sm"
+              data-lap-chart-view={v}
+              data-active={i === 0 ? 'true' : undefined}
+              aria-pressed={i === 0 ? 'true' : 'false'}
+              data-testid={`lap-chart-view-${v}`}
+            >
+              {viewLabel[v]}
+            </button>
+          ))}
+        </div>
+      )}
+      {views.length === 1 && <h2 class="font-display text-xl">Lap times</h2>}
+      <p class="ml-auto text-xs text-white/40" data-lap-chart-legend>
+        {kind === 'race'
+          ? 'Hover or tap a line to highlight it. Gold dots mark pit stops.'
+          : 'Laps over 107% of a driver’s best are cut short.'}
+      </p>
+    </div>
+
+    <div class="mt-4 overflow-x-auto" data-lap-chart-scroll>
+      <div class="min-w-[640px]">
+        <div data-lap-chart-skeleton class="h-80 animate-pulse rounded-md bg-white/5" aria-hidden="true"></div>
+        <div data-lap-chart-plot role="img" aria-label="Lap chart" class="hidden" data-testid="lap-chart-plot"></div>
+      </div>
+    </div>
+
+    <div data-lap-chart-error hidden class="mt-4 flex flex-wrap items-center gap-3 text-sm text-white/70" role="alert">
+      <span>Couldn’t load the lap chart — try again.</span>
+      <button type="button" class="btn btn-neutral btn-sm" data-lap-chart-retry data-testid="lap-chart-retry">Retry</button>
+    </div>
+
+    <table class="sr-only" data-layout-table data-lap-chart-table>
+      <caption>Positions by lap</caption>
+    </table>
+
+    {(canReplace || canDelete) && (
+      <div class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+        {canReplace && (
+          <button type="button" class="btn btn-neutral btn-sm" data-open-lap-chart-upload data-testid="lap-chart-replace">
+            Replace lap chart
+          </button>
+        )}
+        {canDelete && (
+          <button type="button" class="btn btn-danger btn-sm" data-open-lap-chart-delete data-testid="lap-chart-delete">
+            Delete lap chart
+          </button>
+        )}
+      </div>
+    )}
+  </div>
+
+  {canDelete && (
+    <dialog
+      data-lap-chart-delete-dialog
+      data-api={apiUrl}
+      data-subsession-id={subsessionId}
+      data-session={session}
+      data-race-number={raceNumber}
+      class="w-full max-w-sm rounded-xl border border-white/10 bg-brand-ink p-0 text-white backdrop:bg-black/60"
+      aria-labelledby="lap-chart-delete-title"
+    >
+      <div class="flex flex-col gap-4 p-5">
+        <h2 id="lap-chart-delete-title" class="font-display text-xl">Delete the {sessionLabel} lap chart?</h2>
+        <p class="text-sm text-white/60">The chart, its lap strips and the stored original file are removed. This can’t be undone.</p>
+        <p class="text-sm text-brand-pink" data-lap-chart-delete-error hidden role="alert"></p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn btn-neutral" data-lap-chart-delete-cancel data-testid="lap-chart-delete-cancel">Cancel</button>
+          <button type="button" class="btn btn-danger" data-lap-chart-delete-confirm data-testid="lap-chart-delete-confirm">Delete</button>
+        </div>
+      </div>
+    </dialog>
+  )}
+</section>

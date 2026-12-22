@@ -1,0 +1,84 @@
+---
+// The lap-chart upload dialog (C8, FR1, FR2): a native <dialog> opened with showModal(). Files are parsed in
+// the browser (lapChartUpload.ts), matched through the API, listed one row each with their session, and
+// saved one request per file. `round` mode is the results page (files matched to this round); `bulk` mode
+// is Admin › Lap Charts (files matched to their own rounds by subsession id).
+import { safeJson } from '../lib/security';
+
+export interface UploadSession {
+  /** practice, qualifying or race-<n>. */
+  key: string;
+  label: string;
+  hasChart: boolean;
+}
+
+interface Props {
+  mode: 'round' | 'bulk';
+  apiUrl: string;
+  subsessionId?: number;
+  sessions?: UploadSession[];
+}
+
+const { mode, apiUrl, subsessionId, sessions = [] } = Astro.props;
+---
+
+<dialog
+  data-lap-chart-upload
+  data-mode={mode}
+  data-api={apiUrl}
+  data-subsession-id={subsessionId}
+  class="w-full max-w-2xl rounded-xl border border-white/10 bg-brand-ink p-0 text-white backdrop:bg-black/60"
+  aria-labelledby="lap-chart-upload-title"
+  data-testid="lap-chart-upload-dialog"
+>
+  <script type="application/json" is:inline data-lap-chart-sessions set:html={safeJson(sessions)} />
+  <form method="dialog" class="flex flex-col gap-4 p-5" data-lap-chart-upload-form>
+    <div class="flex items-center justify-between gap-3">
+      <h2 id="lap-chart-upload-title" class="font-display text-2xl">Upload lap charts</h2>
+      <button type="button" class="btn btn-neutral btn-sm !px-2" data-lap-chart-upload-close aria-label="Close" data-testid="lap-chart-upload-close">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <label
+      class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 px-4 py-8 text-center text-sm text-white/60 transition hover:border-brand-blue/60 hover:text-white"
+      data-lap-chart-drop
+      data-testid="lap-chart-drop"
+    >
+      <span class="font-semibold text-white">Drop iRacing lap-chart JSON files here</span>
+      <span>or choose them. One file per session; several at once is fine.</span>
+      <input type="file" accept="application/json,.json" multiple class="sr-only" data-lap-chart-files data-testid="lap-chart-files" />
+    </label>
+
+    <p class="text-sm text-white/50" data-lap-chart-upload-hint>
+      {mode === 'round'
+        ? 'Each file is matched to this round’s Practice, Qualifying or Race by its drivers.'
+        : 'Each file is matched to its round by its subsession id, then to a session by its drivers.'}
+    </p>
+
+    <div class="overflow-x-auto" data-lap-chart-rows-wrap hidden>
+      <table class="data-table w-full text-left text-sm">
+        <thead class="text-xs uppercase tracking-wide text-white/40">
+          <tr>
+            <th class="py-2 pr-2 font-medium"><span class="sr-only">Save</span></th>
+            <th class="py-2 pr-3 font-medium">File</th>
+            <th class="py-2 pr-3 font-medium">Session</th>
+            <th class="py-2 pr-3 font-medium">Status</th>
+          </tr>
+        </thead>
+        <tbody data-lap-chart-rows></tbody>
+      </table>
+    </div>
+
+    <p class="text-sm text-brand-gold" data-lap-chart-upload-note hidden role="status"></p>
+
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <button type="button" class="btn btn-neutral" data-lap-chart-upload-cancel data-testid="lap-chart-upload-cancel">Cancel</button>
+      <button type="button" class="btn btn-primary" data-lap-chart-upload-save disabled data-testid="lap-chart-upload-save">
+        Save lap charts
+      </button>
+    </div>
+  </form>
+</dialog>

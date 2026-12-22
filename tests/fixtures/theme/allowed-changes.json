@@ -133,5 +133,15 @@
     "file": "src/lib/newsMarkdown.ts",
     "classes": ["news-caption"],
     "reason": "A news body image's caption is muted text under the image (white/50, the themed muted text), in both themes (news-markdown-images FR2.3)."
+  },
+  {
+    "file": "src/components/QuickKudosButton.astro",
+    "classes": ["absolute", "flex", "items-center", "pr-2", "quick-kudos-gutter", "right-0", "top-0"],
+    "reason": "Results table kudos button in the column beside each row: hidden (opacity 0) until the row is hovered, focused or expanded, a new state with no colour change (lap-chart-results owner feedback, quick kudos)."
+  },
+  {
+    "file": "src/components/QuickKudosButton.astro",
+    "classes": ["quick-kudos-thumb"],
+    "reason": "The kudos thumb fills with the button's own text colour once the driver has been given kudos (lap-chart-results owner feedback, quick kudos)."
   }
 ]

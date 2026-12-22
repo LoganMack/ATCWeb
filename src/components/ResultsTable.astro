@@ -1,8 +1,9 @@
 ---
-// One race's results table for both the overall and per-class views. Columns: Pos, Driver / Number, Class
-// (overall only), Margin, Start, Incidents, Laps, Led, Best, Class Pts; pole and penalty markers sit inline
-// on Start/Pos and tags beside the name. Penalties are read-only here (managed on the Incident Report). Each
-// row expands (expandRows.ts) to lap times, overall race time (rule 18.3.2) and a points breakdown.
+// One race's results table for both the overall and per-class views. Columns (C6): Pos, +/-, Driver / Number,
+// Class (overall only), Gap, Start, Incidents, Laps, Led, Best, Avg, Pits, Class Pts; pole and penalty markers
+// sit inline on Start/Pos and tags beside the name. Penalties are read-only here (managed on the Incident
+// Report). Each row expands (expandRows.ts) to its lap strip when the race has a lap chart (lapChart.ts draws
+// it), lap times, overall race time (rule 18.3.2) and a points breakdown.
 import DriverLink from './DriverLink.astro';
 import type { RaceResultRow } from '../lib/results/roundResults';
 import type { Penalty } from '../lib/db/penalties';
@@ -18,7 +19,9 @@ import { classTagFull } from '../lib/classColors';
 import TeamLogo from './TeamLogo.astro';
 import DriverFlag from './DriverFlag.astro';
 import IconTip from './IconTip.astro';
+import QuickKudosButton from './QuickKudosButton.astro';
 import { resultAdjustmentLabel } from '../lib/results/incidentAdjustment';
+import { avgCell, displayMargin, pitsCell, plusMinus } from '../lib/results/resultsColumns';
 
 /** `total_points` minus every bonus/deduction component — the base points this driver earned purely from their overall finishing position (see RaceResultRow.bonusPoints' own doc comment on the total_points formula). Shown as the "Base Points" row in the expanded detail panel's points-breakdown table. */
 function finishPoints(row: RaceResultRow): number {
@@ -113,6 +116,17 @@ interface Props {
    * input too; editIncidents.ts shows them in edit mode. Null for everyone else, who get no inputs at all.
    */
   editIncidentsFormId?: string | null;
+  /** A single class is shown, so +/- ranks start and finish within the class (BR4.1). */
+  classView?: boolean;
+  /** cust_id -> pit stops from this race's lap chart; null without one, so Pits shows a dash (BR4.2). */
+  lapPitStops?: ReadonlyMap<number, number> | null;
+  /** The race has a lap chart, so each expanded row gets a lap strip mount. */
+  hasLapChart?: boolean;
+  /**
+   * Kudos buttons for each rostered driver (QuickKudosButton.astro): the caller's own driver gets none, and
+   * `given` maps a driver id to the caller's kudos for that driver in this session. Null hides them.
+   */
+  quickKudos?: { ownDriverId: string | null; given: ReadonlyMap<string, string> } | null;
 }
 
 const {
@@ -129,12 +143,16 @@ const {
   raceBestLapTenThousandths = null,
   showPenaltyTags = true,
   editIncidentsFormId = null,
+  classView = false,
+  lapPitStops = null,
+  hasLapChart = false,
+  quickKudos = null,
 } = Astro.props;
 
-/** Margins to the leader are shown with a leading "+" ("+1.234"); the "-1L" laps-down flag and the leader's "—" stay as they are. */
-function displayMargin(margin: string): string {
-  return /^\d/.test(margin) ? `+${margin}` : margin;
-}
+const plusMinusCells = plusMinus(rows, classView);
+const toneClass = { gain: 'text-brand-blue', loss: 'text-brand-pink', none: 'text-white/40', missing: 'text-white/40' };
+// The detail row spans every column: 12 without Class, 13 with it.
+const columnCount = showClass ? 13 : 12;
 
 // By scoringRaceNumber, so qualifying/practice penalties (stored as race 0) show on race 1, where they score.
 const racePenalties = penalties.filter((p) => scoringRaceNumber(p) === raceNumber);
@@ -151,24 +169,40 @@ for (const p of racePenalties) {
 // Sorting (BR3.1): Class sorts by class order (the map is in Alpha, Gamma, Delta order) and Margin by the
 // finishing order the rows arrive in. A '' attribute value marks a missing value, which the shared sorter
 // keeps last (sortable-table.ts).
+// Kudos buttons, one per rostered driver but the caller's own; notInRoster rows carry no real drivers.id.
+const kudosButtons = rows.map((row) =>
+  quickKudos && !row.notInRoster && row.driver.id !== quickKudos.ownDriverId
+    ? { driverId: row.driver.id, driverName: displayDriverName(row.driver.name), givenKudosId: quickKudos.given.get(row.driver.id) ?? null }
+    : null,
+);
 const classOrder = new Map([...(classNameById?.keys() ?? [])].map((id, index) => [id, index]));
 const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
 ---
 
-<div class="mt-6">
+<div class="relative mt-6">
+  {/* The kudos buttons sit in a column just left of the table, outside the bordered box (which clips its
+      overflow for the frozen header); quickKudos.ts lines each one up with its row. */}
+  {kudosButtons.some((b) => b !== null) && (
+    <div class="absolute bottom-0 right-full top-2 w-11" data-quick-kudos-column>
+      {kudosButtons.map((b) => b && <QuickKudosButton {...b} variant="gutter" />)}
+    </div>
+  )}
   <div class="mt-2 rounded-xl border border-white/10" data-sticky-thead>
     <table class="data-table w-full border-collapse" data-sortable>
       <thead>
         <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/40">
           <th class="py-3 pl-4 pr-2 font-medium" data-sort-key="pos">Pos</th>
+          <th class="hidden py-3 pr-3 text-center font-medium sm:table-cell" data-sort-key="plusminus" title="Places gained or lost from the start">+/-</th>
           <th class="py-3 pr-3 font-medium" data-sort-key="driver">Driver / Number</th>
           {showClass && <th class="hidden py-3 pr-3 font-medium sm:table-cell" data-sort-key="class">Class</th>}
-          <th class="hidden py-3 pr-3 text-center font-medium md:table-cell" data-sort-key="margin">Margin</th>
+          <th class="hidden py-3 pr-3 text-center font-medium md:table-cell" data-sort-key="margin">Gap</th>
           <th class="hidden py-3 pr-3 text-center font-medium sm:table-cell" data-sort-key="start">Start</th>
           <th class="hidden py-3 pr-3 text-center font-medium sm:table-cell" data-sort-key="incidents">Incidents</th>
           <th class="hidden py-3 pr-3 text-center font-medium md:table-cell" data-sort-key="laps">Laps</th>
           <th class="hidden py-3 pr-3 text-center font-medium lg:table-cell" data-sort-key="led">Led</th>
           <th class="hidden py-3 pr-3 text-center font-medium lg:table-cell" data-sort-key="best">Best</th>
+          <th class="hidden py-3 pr-3 text-center font-medium lg:table-cell" data-sort-key="avg">Avg</th>
+          <th class="hidden py-3 pr-3 text-center font-medium lg:table-cell" data-sort-key="pits">Pits</th>
           <th class="py-3 pr-4 text-center font-medium" data-sort-key="classpts">Class Pts</th>
         </tr>
       </thead>
@@ -219,10 +253,15 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
           const editable = editIncidentsFormId !== null && row.custId !== undefined && row.custId > 0;
           // Positions are race-wide, so they are edited in the Overall view only, where every entrant is listed.
           const positionEditable = editable && showClass;
+          const plusMinusCell = plusMinusCells[finishIndex];
+          const avg = avgCell(row.averageLapFormatted, row.averageLapTenThousandths);
+          const pits = pitsCell(row.custId, lapPitStops);
+          const kudosButton = kudosButtons[finishIndex];
           return (
           <>
           <tr
             data-expand-row
+            data-kudos-driver={kudosButton?.driverId}
             tabindex="0"
             role="button"
             aria-expanded="false"
@@ -278,6 +317,15 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
                   </div>
                 )}
               </div>
+            </td>
+            <td
+              class={`hidden py-2.5 pr-3 text-center text-xs font-semibold sm:table-cell ${toneClass[plusMinusCell.tone]}`}
+              data-col="plusminus"
+              data-sort-value={plusMinusCell.sort}
+              data-sort-missing={missing(plusMinusCell.missing)}
+              aria-label={plusMinusCell.tone === 'gain' ? `Gained ${plusMinusCell.sort}` : plusMinusCell.tone === 'loss' ? `Lost ${-Number(plusMinusCell.sort)}` : undefined}
+            >
+              {plusMinusCell.label}
             </td>
             <td class="py-2.5 pr-3 font-semibold" data-col="driver" data-sort-value={displayDriverName(row.driver.name)}>
               <div class="flex flex-wrap items-center gap-2" data-fit-name>
@@ -439,6 +487,22 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
               )}
             </td>
             <td
+              class="hidden py-2.5 pr-3 text-center text-white/60 lg:table-cell"
+              data-col="avg"
+              data-sort-value={avg.sort}
+              data-sort-missing={missing(avg.missing)}
+            >
+              {avg.label}
+            </td>
+            <td
+              class="hidden py-2.5 pr-3 text-center text-white/60 lg:table-cell"
+              data-col="pits"
+              data-sort-value={pits.sort}
+              data-sort-missing={missing(pits.missing)}
+            >
+              {pits.label}
+            </td>
+            <td
               class="py-2.5 pr-4 text-center font-semibold"
               data-col="classpts"
               data-sort-value={row.notInRoster ? '' : row.totalPoints}
@@ -448,7 +512,14 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
             </td>
           </tr>
           <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-xs">
-            <td colspan={showClass ? 10 : 9} class="px-4 py-4 sm:pl-11">
+            <td colspan={columnCount} class="px-4 py-4 sm:pl-11">
+              {kudosButton && <QuickKudosButton {...kudosButton} variant="inline" />}
+              {hasLapChart && row.custId !== undefined && (
+                <div class="mb-4" data-lap-strip data-cust-id={row.custId}>
+                  <div class="text-[10px] uppercase tracking-wide text-white/30">Laps</div>
+                  <div class="mt-1 h-12 overflow-x-auto" data-lap-strip-plot></div>
+                </div>
+              )}
               <div class="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
                 <div>
                   <div class="text-[10px] uppercase tracking-wide text-white/30">Timings</div>
@@ -469,16 +540,20 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
                         <td class="py-1 text-white/50">Average Lap</td>
                         <td class="py-1 text-right text-white/90">{row.averageLapFormatted}</td>
                       </tr>
-                      <tr class={timePenalty !== 0 ? 'border-b border-white/5' : ''}>
+                      <tr class="border-b border-white/5">
                         <td class="py-1 text-white/50">Race Time</td>
                         <td class="py-1 text-right text-white/90">{row.overallRaceTimeFormatted}</td>
                       </tr>
                       {timePenalty !== 0 && (
-                        <tr>
+                        <tr class="border-b border-white/5">
                           <td class="py-1 text-white/50">Time Penalty</td>
                           <td class="py-1 text-right font-semibold text-brand-pink">+{timePenalty}s</td>
                         </tr>
                       )}
+                      <tr>
+                        <td class="py-1 text-white/50">Pit stops</td>
+                        <td class="py-1 text-right text-white/90" data-pit-stops>{pits.label}</td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>

@@ -1,0 +1,47 @@
+---
+// The session control (C2, FR4.2): Practice, Qualifying and Race 1..n as .btn links. The current one is
+// marked data-active and aria-current; a session without results is shown faded and is not a link. Each
+// link carries data-keep-view, so lapChart.ts adds the open tab and chart view to it (BR4.4).
+export interface SessionChoice {
+  key: string;
+  label: string;
+  href: string;
+  available: boolean;
+}
+
+interface Props {
+  choices: SessionChoice[];
+  activeKey: string;
+}
+
+const { choices, activeKey } = Astro.props;
+---
+
+<div class="flex flex-col gap-1.5" data-session-links>
+  <span class="text-xs font-semibold uppercase tracking-wide text-white/40" id="session-links-label">Session</span>
+  <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="session-links-label">
+    {choices.map((choice) =>
+      choice.available || choice.key === activeKey ? (
+        <a
+          href={choice.href}
+          class="btn btn-neutral h-9 py-0"
+          data-active={choice.key === activeKey ? 'true' : undefined}
+          aria-current={choice.key === activeKey ? 'page' : undefined}
+          data-keep-view
+          data-testid={`session-link-${choice.key}`}
+        >
+          {choice.label}
+        </a>
+      ) : (
+        <span
+          class="btn btn-neutral h-9 cursor-not-allowed py-0 opacity-40"
+          aria-disabled="true"
+          title="No results for this session"
+          data-testid={`session-link-${choice.key}`}
+        >
+          {choice.label}
+        </span>
+      ),
+    )}
+  </div>
+</div>

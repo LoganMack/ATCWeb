@@ -55,6 +55,7 @@ const SUBSESSION_KEYED_TABLES = new Set([
   'round_driver_stats',
   'round_team_stats',
   'round_penalty_points',
+  'session_lap_charts_shown',
 ]);
 
 export function withHiddenRounds(env: SupabaseEnv, path: string): string {
