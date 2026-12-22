@@ -6,15 +6,7 @@
  * Colours come from theme tokens through currentColor, so both themes work.
  */
 import { CLASS_BADGE_COLOR } from '../lib/classColors';
-import {
-  GAP_BAND,
-  buildChartModel,
-  formatGap,
-  formatLapTime,
-  lapStrip,
-  type ChartModel,
-  type DriverSeries,
-} from '../lib/lapCharts/chartModel';
+import { GAP_BAND, buildChartModel, formatGap, formatLapTime, lapStrip, type ChartModel, type DriverSeries } from '../lib/lapCharts/chartModel';
 import type { DriverLaps, LapChartPayload } from '../lib/lapCharts/types';
 
 export type ResultsView = 'results' | 'chart';
@@ -56,12 +48,7 @@ export function readChartView(search: string, offered: readonly ChartView[]): Ch
 }
 
 /** `href` with ?view= and ?chart= set for the open tab; Results and the default chart view drop them. */
-export function withViewParams(
-  href: string,
-  view: ResultsView,
-  chart: ChartView,
-  defaultChart: ChartView,
-): string {
+export function withViewParams(href: string, view: ResultsView, chart: ChartView, defaultChart: ChartView): string {
   const url = new URL(href, 'http://x');
   url.searchParams.delete('view');
   url.searchParams.delete('chart');
@@ -101,8 +88,7 @@ function plotFor(model: ChartModel, view: ChartView): Plot {
   if (view === 'positions') {
     const count = Math.max(1, model.series.length);
     const step = (bottom - PAD.top) / Math.max(1, count - 1);
-    for (let p = 1; p <= count; p += count > 20 ? 5 : count > 10 ? 2 : 1)
-      ticks += tick(PAD.top + (p - 1) * step, `P${p}`);
+    for (let p = 1; p <= count; p += count > 20 ? 5 : count > 10 ? 2 : 1) ticks += tick(PAD.top + (p - 1) * step, `P${p}`);
     return {
       width,
       x,
@@ -166,11 +152,7 @@ function plotFor(model: ChartModel, view: ChartView): Plot {
 }
 
 /** The SVG for one view: a line per driver in its class colour, gold pit dots and end labels. */
-export function renderChartSvg(
-  model: ChartModel,
-  view: ChartView,
-  meta: ReadonlyMap<number, DriverMeta>,
-): string {
+export function renderChartSvg(model: ChartModel, view: ChartView, meta: ReadonlyMap<number, DriverMeta>): string {
   const plot = plotFor(model, view);
   const bottom = HEIGHT - PAD.bottom;
   let xTicks = '';
@@ -229,30 +211,19 @@ export function renderChartSvg(
 }
 
 /** One-sentence label for the plot's role="img". */
-export function chartSummary(
-  model: ChartModel,
-  view: ChartView,
-  meta: ReadonlyMap<number, DriverMeta>,
-): string {
+export function chartSummary(model: ChartModel, view: ChartView, meta: ReadonlyMap<number, DriverMeta>): string {
   const what = view === 'gaps' ? 'Gap to the leader' : view === 'positions' ? 'Position' : 'Lap times';
-  const names = model.series.map(
-    (s) => meta.get(s.cust_id)?.name ?? (s.car_number ? `#${s.car_number}` : 'Driver'),
-  );
+  const names = model.series.map((s) => meta.get(s.cust_id)?.name ?? (s.car_number ? `#${s.car_number}` : 'Driver'));
   const leader = model.series.find((s) => s.positions[model.lapCount] === 1);
   const leaderName = leader ? (meta.get(leader.cust_id)?.name ?? null) : null;
   return `${what} by lap for ${names.length} drivers over ${model.lapCount} laps${leaderName ? `; ${leaderName} led at the end` : ''}. The table below lists every value.`;
 }
 
 /** The hidden table's rows: one per driver, a cell per lap, for the view shown. */
-export function renderDataTable(
-  model: ChartModel,
-  view: ChartView,
-  meta: ReadonlyMap<number, DriverMeta>,
-): string {
+export function renderDataTable(model: ChartModel, view: ChartView, meta: ReadonlyMap<number, DriverMeta>): string {
   const first = view === 'laps' ? 1 : 0;
   const head = ['<th scope="col">Driver</th>'];
-  for (let lap = first; lap <= model.lapCount; lap++)
-    head.push(`<th scope="col">${lap === 0 ? 'Start' : `Lap ${lap}`}</th>`);
+  for (let lap = first; lap <= model.lapCount; lap++) head.push(`<th scope="col">${lap === 0 ? 'Start' : `Lap ${lap}`}</th>`);
   const cell = (s: DriverSeries, lap: number): string => {
     if (view === 'positions') return s.positions[lap] == null ? '—' : `P${s.positions[lap]}`;
     if (view === 'gaps') {
@@ -269,8 +240,7 @@ export function renderDataTable(
     for (let lap = first; lap <= model.lapCount; lap++) cells.push(`<td>${escapeHtml(cell(s, lap))}</td>`);
     return `<tr><th scope="row">${escapeHtml(name)}</th>${cells.join('')}</tr>`;
   });
-  const caption =
-    view === 'gaps' ? 'Gap to the leader by lap' : view === 'positions' ? 'Positions by lap' : 'Lap times';
+  const caption = view === 'gaps' ? 'Gap to the leader by lap' : view === 'positions' ? 'Positions by lap' : 'Lap times';
   return `<caption>${caption}</caption><thead><tr>${head.join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
 
@@ -293,12 +263,7 @@ export function renderStripSvg(driver: DriverLaps): string {
   const rects = bars
     .map((b, i) => {
       const barH = b.display === null ? 3 : Math.max(3, b.height * h);
-      const notes = [
-        b.kind === 'pit' ? 'pit stop' : '',
-        b.kind === 'contact' ? 'contact' : '',
-        b.kind === 'off' ? 'off track' : '',
-        b.clipped ? 'slow lap, cut short' : '',
-      ]
+      const notes = [b.kind === 'pit' ? 'pit stop' : '', b.kind === 'contact' ? 'contact' : '', b.kind === 'off' ? 'off track' : '', b.clipped ? 'slow lap, cut short' : '']
         .filter(Boolean)
         .join(' · ');
       const title = `Lap ${b.lap}: ${b.time > 0 ? formatLapTime(b.time) : 'no time'}${notes ? ` · ${notes}` : ''}${b.kind === 'best' ? ' · best' : ''}`;
@@ -359,21 +324,11 @@ function syncLinks(state: PanelState): void {
   }
   // The Session and Class dropdowns navigate to their option values, so those carry the view as well.
   for (const select of document.querySelectorAll<HTMLSelectElement>('select[data-keep-view]')) {
-    for (const option of select.options)
-      option.value = withViewParams(option.value, state.view, state.chart, defaultChart);
+    for (const option of select.options) option.value = withViewParams(option.value, state.view, state.chart, defaultChart);
     const reset = select.getAttribute('data-filter-default');
-    if (reset)
-      select.setAttribute(
-        'data-filter-default',
-        withViewParams(reset, state.view, state.chart, defaultChart),
-      );
+    if (reset) select.setAttribute('data-filter-default', withViewParams(reset, state.view, state.chart, defaultChart));
   }
-  const next = withViewParams(
-    window.location.pathname + window.location.search,
-    state.view,
-    state.chart,
-    defaultChart,
-  );
+  const next = withViewParams(window.location.pathname + window.location.search, state.view, state.chart, defaultChart);
   window.history.replaceState(window.history.state, '', next + window.location.hash);
 }
 
@@ -504,9 +459,7 @@ async function drawStrip(mount: HTMLElement): Promise<void> {
   try {
     const data = await loadLaps(panel.dataset.src);
     const driver = data.drivers.find((d) => d.cust_id === custId);
-    plot.innerHTML = driver
-      ? renderStripSvg(driver)
-      : '<p class="text-white/40">No laps for this driver.</p>';
+    plot.innerHTML = driver ? renderStripSvg(driver) : '<p class="text-white/40">No laps for this driver.</p>';
   } catch (err) {
     console.error('Failed to load the lap strip:', err);
     plot.innerHTML = '<p class="text-white/40">Couldn’t load the laps.</p>';
@@ -530,9 +483,7 @@ async function confirmDelete(dialog: HTMLDialogElement): Promise<void> {
     });
     const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     if (!res.ok || !body.ok) throw new Error(body.error ?? 'Couldn’t delete the lap chart — try again.');
-    window.location.replace(
-      withViewParams(window.location.pathname + window.location.search, 'results', 'gaps', 'gaps'),
-    );
+    window.location.replace(withViewParams(window.location.pathname + window.location.search, 'results', 'gaps', 'gaps'));
   } catch (err) {
     if (error) {
       error.textContent = err instanceof Error ? err.message : 'Couldn’t delete the lap chart — try again.';
@@ -574,14 +525,7 @@ export function initLapCharts(): void {
     const state = currentState();
     if (!state) return;
     e.preventDefault();
-    const next =
-      e.key === 'Home'
-        ? 'results'
-        : e.key === 'End'
-          ? 'chart'
-          : tab.dataset.resultsTab === 'chart'
-            ? 'results'
-            : 'chart';
+    const next = e.key === 'Home' ? 'results' : e.key === 'End' ? 'chart' : tab.dataset.resultsTab === 'chart' ? 'results' : 'chart';
     selectTab(state, next, true);
   });
 
