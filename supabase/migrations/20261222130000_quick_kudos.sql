@@ -96,7 +96,7 @@ begin
   -- Only cars that raced in this round (same set as the dialog's picker);
   -- anything else is dropped, and none left aborts the whole kudos.
   insert into kudos_drivers (kudos_id, driver_id, is_giver)
-  select v_id, d.id, d.id = v_own_driver from drivers d
+  select v_id, d.id, d.id is not distinct from v_own_driver from drivers d
   where d.id = any (p_driver_ids)
     and exists (select 1 from race_score_results rs where rs.subsession_id = p_subsession_id and rs.driver_id = d.id);
   if not found then raise exception 'no valid cars'; end if;
@@ -156,7 +156,7 @@ begin
 
   -- The driver given kudos, plus the giver's own car when it raced in the round.
   insert into kudos_drivers (kudos_id, driver_id, is_giver)
-  select v_id, d.id, d.id = v_own_driver from drivers d
+  select v_id, d.id, d.id is not distinct from v_own_driver from drivers d
   where d.id = p_driver_id
      or (d.id = v_own_driver
          and exists (select 1 from race_score_results rs where rs.subsession_id = p_subsession_id and rs.driver_id = d.id));
@@ -220,7 +220,7 @@ begin
 
   delete from kudos_drivers kd where kd.kudos_id = p_kudos_id;
   insert into kudos_drivers (kudos_id, driver_id, is_giver)
-  select p_kudos_id, d.id, d.id = v_own_driver from drivers d
+  select p_kudos_id, d.id, d.id is not distinct from v_own_driver from drivers d
   where d.id = any (p_driver_ids)
     and exists (select 1 from race_score_results rs where rs.subsession_id = v_subsession_id and rs.driver_id = d.id);
 

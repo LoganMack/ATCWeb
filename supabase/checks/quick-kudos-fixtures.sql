@@ -2,7 +2,7 @@
 -- one-click kudos with no lap or turn, naming the driver and the giver's own car with is_giver set; a repeat
 -- click returning the same kudos; the refusals (signed out, own driver, a driver not in the round, a race
 -- the round did not run); the author filling in details and nobody else being able to; submit_kudos setting
--- is_giver; is_giver readable through the public kudos_drivers read; and the author's undo (Q01-Q08).
+-- is_giver; is_giver readable through the public kudos_drivers read; and the author's undo (Q01-Q09).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/quick-kudos-fixtures.sql
@@ -268,6 +268,33 @@ begin
   perform kudos_fixture.expect('Q08 its cars went with it',
     (select count(*)::int from public.kudos_drivers where kudos_id = v_id::uuid), 0);
   raise notice 'ok Q08 undo';
+end $$;
+rollback to savepoint fixture;
+
+-- Q09 A giver with no linked driver: every car is_giver false, never null (all three functions) ---------------
+do $$
+declare
+  v_id text;
+begin
+  v_id := kudos_fixture.text_as('eeeeeeee-0000-0000-0000-000000000872',
+    $q$select public.give_quick_kudos(9923001, 'race:1', '99999999-0000-0000-0000-000000000871')::text$q$);
+  perform kudos_fixture.expect('Q09 quick kudos with no linked driver',
+    (select string_agg(d.name || ':' || coalesce(kd.is_giver::text, 'null'), ',' order by d.car_number)
+     from public.kudos_drivers kd join public.drivers d on d.id = kd.driver_id where kd.kudos_id = v_id::uuid),
+    'Qk Giver:false');
+  perform kudos_fixture.text_as('eeeeeeee-0000-0000-0000-000000000872', format(
+    $q$select public.update_kudos_details(%L, 'race:1', 3, 'T2', null, null,
+       array['99999999-0000-0000-0000-000000000871'::uuid, '99999999-0000-0000-0000-000000000872'::uuid])::text$q$, v_id));
+  perform kudos_fixture.expect('Q09 details with no linked driver',
+    (select string_agg(coalesce(kd.is_giver::text, 'null'), ',') from public.kudos_drivers kd where kd.kudos_id = v_id::uuid),
+    'false,false');
+  v_id := kudos_fixture.text_as('eeeeeeee-0000-0000-0000-000000000872',
+    $q$select public.submit_kudos(9923001, 'race:1', 1, 'T1', null, null,
+       array['99999999-0000-0000-0000-000000000871'::uuid])::text$q$);
+  perform kudos_fixture.expect('Q09 full form with no linked driver',
+    (select string_agg(coalesce(kd.is_giver::text, 'null'), ',') from public.kudos_drivers kd where kd.kudos_id = v_id::uuid),
+    'false');
+  raise notice 'ok Q09 giver with no linked driver';
 end $$;
 rollback to savepoint fixture;
 
