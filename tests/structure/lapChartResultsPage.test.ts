@@ -26,28 +26,24 @@ const DASHBOARD = SRC['/src/pages/admin/fragment.astro'];
 const LAPS = SRC['/src/pages/results/[subsessionId]/laps.json.ts'];
 const NEW_MARKUP = [
   '/src/components/RaceMediaLine.astro',
-  '/src/components/SessionLinks.astro',
-  '/src/components/ClassLinks.astro',
   '/src/components/ResultsTabs.astro',
   '/src/components/LapChartPanel.astro',
   '/src/components/LapChartUploadDialog.astro',
   '/src/pages/admin/lap-charts/index.astro',
 ];
 
-describe('results page session and class links (C2, C3)', () => {
-  it('replaces the Session and Class selects with link groups that mark the current one', () => {
-    expect(FRAGMENT).toContain('<SessionLinks choices={sessionLinkChoices} activeKey={sessionKey} />');
-    expect(FRAGMENT).toMatch(/<ClassLinks allHref=\{resultsHref\(sessionKey, 'all'\)\}/);
-    expect(FRAGMENT).not.toContain('aria-label="Session"');
-    expect(FRAGMENT).not.toMatch(/<select aria-label="Class"/);
-    for (const path of ['/src/components/SessionLinks.astro', '/src/components/ClassLinks.astro']) {
-      expect(SRC[path], path).toContain('aria-current={');
-      expect(SRC[path], path).toContain("'page'");
-      expect(SRC[path], path).toContain('aria-disabled="true"');
-      expect(SRC[path], path).toContain('data-keep-view');
+describe('results page Session and Class dropdowns (owner feedback: back to dropdowns)', () => {
+  it('keeps the Round, Session and Class selects, sized alike and carrying the open view', () => {
+    for (const label of ['Round', 'Session', 'Class']) {
+      expect(FRAGMENT).toMatch(
+        new RegExp(`<select aria-label="${label}" class=\\{selectClass\\}[^>]*data-filter-default=`),
+      );
     }
-    // The Round picker stays, with the default the phone filters popup compares against.
-    expect(FRAGMENT).toMatch(/<select aria-label="Round"[^>]*data-filter-default=/);
+    expect(FRAGMENT).toMatch(/<select aria-label="Session"[^>]*data-keep-view/);
+    expect(FRAGMENT).toMatch(/<select aria-label="Class"[^>]*data-keep-view/);
+    expect(FRAGMENT).not.toContain('<SessionLinks');
+    expect(FRAGMENT).not.toContain('<ClassLinks');
+    expect(SRC['/src/scripts/lapChart.ts']).toContain('select[data-keep-view]');
   });
 });
 
@@ -167,20 +163,7 @@ describe('laps.json (BR3.2)', () => {
 });
 
 describe('filter card and quick kudos (owner feedback at Build and Test)', () => {
-  const CLASS_LINKS = SRC['/src/components/ClassLinks.astro'];
-  const SESSION_LINKS = SRC['/src/components/SessionLinks.astro'];
   const KUDOS_PAGE = SRC['/src/pages/results/[subsessionId]/kudos/fragment.astro'];
-
-  it('gives the session and class chips the same height as the Round dropdown', () => {
-    expect(SESSION_LINKS).toContain('btn btn-neutral h-9 py-0');
-    expect(CLASS_LINKS).toContain('btn btn-neutral h-9 py-0');
-    expect(SESSION_LINKS).not.toContain('btn-sm');
-  });
-
-  it('shows class chips as icons, with the class name in a tooltip and the label', () => {
-    expect(CLASS_LINKS).toContain('data-class-tooltip');
-    expect(CLASS_LINKS).toMatch(/aria-label=/);
-  });
 
   it('drops the kudos button from the filter card and puts the buttons beside the table', () => {
     expect(FRAGMENT).not.toMatch(/<FilterCard[\s\S]*?kudos[\s\S]*?<\/FilterCard>/i);

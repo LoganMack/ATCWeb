@@ -322,6 +322,12 @@ function syncLinks(state: PanelState): void {
     const href = link.getAttribute('href');
     if (href) link.setAttribute('href', withViewParams(href, state.view, state.chart, defaultChart));
   }
+  // The Session and Class dropdowns navigate to their option values, so those carry the view as well.
+  for (const select of document.querySelectorAll<HTMLSelectElement>('select[data-keep-view]')) {
+    for (const option of select.options) option.value = withViewParams(option.value, state.view, state.chart, defaultChart);
+    const reset = select.getAttribute('data-filter-default');
+    if (reset) select.setAttribute('data-filter-default', withViewParams(reset, state.view, state.chart, defaultChart));
+  }
   const next = withViewParams(window.location.pathname + window.location.search, state.view, state.chart, defaultChart);
   window.history.replaceState(window.history.state, '', next + window.location.hash);
 }

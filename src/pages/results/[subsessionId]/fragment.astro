@@ -14,8 +14,6 @@ import InterviewDialog from '../../../components/InterviewDialog.astro';
 import RaceMediaLine from '../../../components/RaceMediaLine.astro';
 import KudosDialog from '../../../components/KudosDialog.astro';
 import { deleteKudos, getKudosForSubsession, giveQuickKudos, isKudosId } from '../../../lib/kudos';
-import SessionLinks, { type SessionChoice } from '../../../components/SessionLinks.astro';
-import ClassLinks, { type ClassChoice } from '../../../components/ClassLinks.astro';
 import ResultsTabs from '../../../components/ResultsTabs.astro';
 import LapChartPanel, { type LapChartDriverMeta } from '../../../components/LapChartPanel.astro';
 import LapChartUploadDialog from '../../../components/LapChartUploadDialog.astro';
@@ -806,14 +804,6 @@ for (const [raceNumber, overallRows] of roundResults.overall) {
 const canonicalRaceNumber = overallRaceNumbers[0] ?? 1;
 const raceLinks = raceLinksByRace.get(canonicalRaceNumber) ?? null;
 
-// Session and class links (C2, C3). Each keeps the class (or session) and the season; lapChart.ts adds the
-// open tab and chart view on the client, so the server never reads them (BR4.4).
-const sessionLinkChoices: SessionChoice[] = sessionChoices.map((o) => ({
-  key: o.key,
-  label: o.label,
-  href: resultsHref(o.key, classKey),
-  available: true,
-}));
 const sessionRowsByClass = (classId: number | null): number => {
   if (category === 'race') {
     return classId === null
@@ -823,12 +813,6 @@ const sessionRowsByClass = (classId: number | null): number => {
   const session = category === 'qualifying' ? qualifying : practice;
   return classId === null ? session.overall.length : (session.byClass.get(classId)?.length ?? 0);
 };
-const classLinkChoices: ClassChoice[] = classes.map((c) => ({
-  key: c.name.toLowerCase(),
-  name: c.name,
-  count: sessionRowsByClass(c.id),
-  href: resultsHref(sessionKey, c.name.toLowerCase()),
-}));
 
 // The session's lap chart (FR3): the tab, the chart panel and the Pits column appear only when it has one.
 const lapChartKey = parseSessionParam(sessionKey);
@@ -967,8 +951,23 @@ if (loadError) markUncacheable(Astro);
               </select>
             </label>
           )}
-          <SessionLinks choices={sessionLinkChoices} activeKey={sessionKey} />
-          <ClassLinks allHref={resultsHref(sessionKey, 'all')} allCount={sessionRowsByClass(null)} classes={classLinkChoices} activeKey={classKey} />
+          <label class="flex flex-col gap-1.5 sm:w-[6.6rem]">
+            <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Session</span>
+            <select aria-label="Session" class={selectClass} data-navigate-on-change data-keep-view data-filter-default={resultsHref(defaultSessionKey, classKey)}>
+              {sessionChoices.map((o) => (
+                <option value={resultsHref(o.key, classKey)} selected={o.key === sessionKey} class="bg-brand-ink text-white">{o.label}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 sm:w-[6.6rem]">
+            <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Class</span>
+            <select aria-label="Class" class={selectClass} data-navigate-on-change data-keep-view data-filter-default={resultsHref(sessionKey, 'all')}>
+              <option value={resultsHref(sessionKey, 'all')} selected={!activeClass} class="bg-brand-ink text-white">All</option>
+              {classes.map((c) => (
+                <option value={resultsHref(sessionKey, c.name.toLowerCase())} selected={activeClass?.id === c.id} class="bg-brand-ink text-white">{c.name}</option>
+              ))}
+            </select>
+          </label>
           <div slot="keep-end" class="flex flex-wrap items-center gap-2 sm:ml-auto">
             {showReportButton && (
               <IncidentButton state="report" incidentsHref={incidentsHref} closesAtIso={reportingWindow?.closesUtc.toISOString() ?? null} />
