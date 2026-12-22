@@ -174,6 +174,8 @@ rollback to savepoint fixture;
 
 -- Q04 Refusals ---------------------------------------------------------------------------------------------
 do $$
+declare
+  v_id text;
 begin
   perform kudos_fixture.expect('Q04 anon cannot call it',
     left(kudos_fixture.text_as('anon',
@@ -191,11 +193,11 @@ begin
     kudos_fixture.text_as('eeeeeeee-0000-0000-0000-000000000871',
       $q$select public.give_quick_kudos(9923001, 'race:2', '99999999-0000-0000-0000-000000000872')::text$q$),
     'error: invalid session');
+  -- Given first, counted after: one query can't see rows its own function call inserts.
+  v_id := kudos_fixture.text_as('eeeeeeee-0000-0000-0000-000000000872',
+    $q$select public.give_quick_kudos(9923001, 'qualifying:0', '99999999-0000-0000-0000-000000000871')::text$q$);
   perform kudos_fixture.expect('Q04 an unlinked account gives kudos with one car',
-    kudos_fixture.text_as('eeeeeeee-0000-0000-0000-000000000872',
-      $q$select count(*)::text from public.kudos_drivers
-         where kudos_id = public.give_quick_kudos(9923001, 'qualifying:0', '99999999-0000-0000-0000-000000000871')$q$),
-    '1');
+    (select count(*)::int from public.kudos_drivers where kudos_id = v_id::uuid), 1);
   raise notice 'ok Q04 refusals';
 end $$;
 rollback to savepoint fixture;
