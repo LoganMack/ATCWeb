@@ -228,7 +228,7 @@ begin
       has_table_privilege(v_role, 'public.session_lap_charts_shown', 'insert'), false);
   end loop;
   perform lap_fixture.expect('L01 bucket private, 5 MB, gzip only',
-    (select concat_ws('|', public, file_size_limit, array_to_string(allowed_mime_types, ','))
+    (select concat_ws('|', public::text, file_size_limit, array_to_string(allowed_mime_types, ','))
      from storage.buckets where id = 'lap-charts'), 'false|5242880|application/gzip');
   raise notice 'ok L01 settings and grants';
 end $$;
