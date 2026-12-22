@@ -1,0 +1,43 @@
+---
+// One driver's kudos button on the results table. The gutter variant sits in a column just left of the table,
+// lined up with its row by quickKudos.ts, and shows while the row is hovered, focused or expanded; the inline
+// variant sits in the expanded row and shows only when the window has no room beside the table.
+// Clicking gives the driver kudos at once; signed-out visitors are sent to sign in.
+interface Props {
+  driverId: string;
+  driverName: string;
+  /** The caller's kudos for this driver in this session, when they already gave one. */
+  givenKudosId: string | null;
+  variant: 'gutter' | 'inline';
+}
+
+const { driverId, driverName, givenKudosId, variant } = Astro.props;
+const label = givenKudosId ? `Kudos given to ${driverName}` : `Give ${driverName} kudos`;
+---
+
+{/* The gutter wrapper covers the gap to the table, so the pointer stays on the row's button on its way. */}
+<span
+  class={variant === 'gutter' ? 'quick-kudos-gutter absolute right-0 top-0 flex items-center pr-2' : 'quick-kudos-inline'}
+  data-kudos-driver={variant === 'gutter' ? driverId : undefined}
+>
+<button
+  type="button"
+  class={variant === 'gutter' ? 'btn btn-primary h-8 w-8 !p-0' : 'btn btn-primary btn-sm mb-4 gap-1.5'}
+  data-quick-kudos={driverId}
+  data-driver-name={driverName}
+  data-kudos-id={givenKudosId ?? undefined}
+  data-given={givenKudosId ? 'true' : undefined}
+  aria-label={label}
+  title={label}
+>
+  {/* Thumbs up with a sparkle; filled once given */}
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true">
+    <g transform="translate(0 1) scale(0.92)">
+      <path d="M7 10v12" />
+      <path class="quick-kudos-thumb" d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+    </g>
+    <path d="M20 2v4M18 4h4" stroke-width="1.6" />
+  </svg>
+  {variant === 'inline' && <span data-quick-kudos-text>{givenKudosId ? 'Kudos given' : 'Give kudos'}</span>}
+</button>
+</span>

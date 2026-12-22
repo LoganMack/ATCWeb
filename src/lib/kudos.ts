@@ -13,8 +13,9 @@ export interface Kudos {
   subsession_id: number;
   /** 'race:N' | 'qualifying:0' | 'practice:0' — same as incident reports. */
   session: string;
-  lap: number;
-  turn: string;
+  /** Null for a quick kudos from the results table that nobody has filled in yet. */
+  lap: number | null;
+  turn: string | null;
   description: string | null;
   clip_url: string | null;
   author_id: string;
@@ -78,11 +79,16 @@ export interface KudosCar {
 /** A kudos with its cars in car-number order, for lists that span rounds (profile dialog, History > Kudos). */
 export interface KudosEntry extends Omit<Kudos, 'driver_ids'> {
   cars: KudosCar[];
+  /**
+   * From the kudosInvolving read only: the driver it was read for gave this kudos themselves (their own car is
+   * one of the cars), so it is listed on their profile but not counted.
+   */
+  self_given?: boolean;
 }
 
 export interface KudosFeedRow extends Omit<Kudos, 'driver_ids'> {
   kudos_drivers: { driver_id: string; drivers: KudosCar | null }[];
-  involved_match?: unknown;
+  involved_match?: { driver_id: string; is_giver?: boolean }[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -92,8 +98,9 @@ export const KUDOS_FEED_LIMIT = 300;
 
 /** Rows from the kudosFeed / kudosInvolving reads to entries; a car whose driver row is gone is dropped. */
 export function toKudosEntries(rows: KudosFeedRow[]): KudosEntry[] {
-  return rows.map(({ kudos_drivers, involved_match: _match, ...k }) => ({
+  return rows.map(({ kudos_drivers, involved_match, ...k }) => ({
     ...k,
+    ...(involved_match ? { self_given: involved_match.some((m) => m.is_giver === true) } : {}),
     cars: kudos_drivers
       .map((link) => link.drivers)
       .filter((d): d is KudosCar => d !== null)
@@ -111,6 +118,14 @@ export function kudosSessionLabel(session: string): string {
   if (type === 'practice') return 'Practice';
   if (type === 'race') return num ? `Race ${num}` : 'Race';
   return session;
+}
+
+/** "Race 2 · Lap 5 · Turn 3", or just "Race 2" for a quick kudos with no lap or turn yet. */
+export function kudosWhereLabel(k: { session: string; lap: number | null; turn: string | null }): string {
+  const parts = [kudosSessionLabel(k.session)];
+  if (k.lap !== null) parts.push(`Lap ${k.lap}`);
+  if (k.turn) parts.push(`Turn ${k.turn}`);
+  return parts.join(' · ');
 }
 
 /** "youtube.com": just the host, for a clip link's label. */
@@ -177,6 +192,60 @@ export async function createKudos(env: SupabaseEnv, accessToken: string, input: 
     }),
   });
   if (!res.ok) throw new Error(`Supabase rpc error ${res.status} on submit_kudos: ${await res.text()}`);
+}
+
+async function kudosRpc(env: SupabaseEnv, accessToken: string, fn: string, body: unknown): Promise<string> {
+  const res = await fetch(`${env.url}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: {
+      apikey: env.anonKey,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Supabase rpc error ${res.status} on ${fn}: ${await res.text()}`);
+  return String(await res.json());
+}
+
+/**
+ * One-click kudos from the results table (give_quick_kudos, 20261222130000): the session and the cars only,
+ * the driver given kudos plus the giver's own car. Returns the kudos id; a second call for the same driver
+ * and session returns the first kudos. Throws on any failure, including the caller's own driver.
+ */
+export async function giveQuickKudos(
+  env: SupabaseEnv,
+  accessToken: string,
+  input: { subsession_id: number; session: string; driver_id: string },
+): Promise<string> {
+  return kudosRpc(env, accessToken, 'give_quick_kudos', {
+    p_subsession_id: input.subsession_id,
+    p_session: input.session,
+    p_driver_id: input.driver_id,
+  });
+}
+
+/** Fills in the caller's own kudos (update_kudos_details, 20261222130000), with the submit_kudos checks. */
+export async function updateKudosDetails(
+  env: SupabaseEnv,
+  accessToken: string,
+  kudosId: string,
+  input: Omit<NewKudos, 'subsession_id'>,
+): Promise<void> {
+  await kudosRpc(env, accessToken, 'update_kudos_details', {
+    p_kudos_id: kudosId,
+    p_session: input.session,
+    p_lap: input.lap,
+    p_turn: input.turn,
+    p_description: input.description,
+    p_clip_url: input.clip_url,
+    p_driver_ids: input.driver_ids,
+  });
+}
+
+/** True for a kudos id in the shape the database uses (a UUID). */
+export function isKudosId(id: string): boolean {
+  return UUID.test(id);
 }
 
 /**

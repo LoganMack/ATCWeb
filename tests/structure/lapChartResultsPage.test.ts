@@ -10,10 +10,11 @@ const read = (files: Record<string, string>) =>
   Object.fromEntries(Object.entries(files).map(([path, text]) => [path, text.replace(/\r\n/g, '\n')]));
 
 const SRC = read(
-  import.meta.glob(['/src/**/*.astro', '/src/**/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<
-    string,
-    string
-  >,
+  import.meta.glob(['/src/**/*.astro', '/src/**/*.ts'], {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }) as Record<string, string>,
 );
 
 const FRAGMENT = SRC['/src/pages/results/[subsessionId]/fragment.astro'];
@@ -40,7 +41,7 @@ describe('results page session and class links (C2, C3)', () => {
     expect(FRAGMENT).not.toContain('aria-label="Session"');
     expect(FRAGMENT).not.toMatch(/<select aria-label="Class"/);
     for (const path of ['/src/components/SessionLinks.astro', '/src/components/ClassLinks.astro']) {
-      expect(SRC[path], path).toContain("aria-current={");
+      expect(SRC[path], path).toContain('aria-current={');
       expect(SRC[path], path).toContain("'page'");
       expect(SRC[path], path).toContain('aria-disabled="true"');
       expect(SRC[path], path).toContain('data-keep-view');
@@ -64,12 +65,17 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     expect(panel).toContain('role="img"');
     expect(panel).toContain('set:html={safeJson(driverMeta)}');
     expect(panel).toContain('min-w-[640px]');
-    expect(panel).toContain("Couldn’t load the lap chart — try again.");
+    expect(panel).toContain('Couldn’t load the lap chart — try again.');
   });
 
   it('reads the lap-chart index in the first stage and carries on without it', () => {
-    const firstStage = FRAGMENT.slice(FRAGMENT.indexOf('await Promise.all(['), FRAGMENT.indexOf('if (!loadError && !round)'));
-    expect(firstStage).toContain("getRoundLapChartIndex(supabaseEnv, subsessionId).catch(optional(\"this round's lap charts\"");
+    const firstStage = FRAGMENT.slice(
+      FRAGMENT.indexOf('await Promise.all(['),
+      FRAGMENT.indexOf('if (!loadError && !round)'),
+    );
+    expect(firstStage).toContain(
+      'getRoundLapChartIndex(supabaseEnv, subsessionId).catch(optional("this round\'s lap charts"',
+    );
     expect(FRAGMENT).toContain('v=${lapChartUrlVersion(sessionLapChart)}');
     // ?view= and ?chart= are never read by the server.
     expect(FRAGMENT).not.toMatch(/searchParams\.get\('(?:view|chart)'\)/);
@@ -83,8 +89,11 @@ describe('media line (C1)', () => {
     const line = SRC['/src/components/RaceMediaLine.astro'];
     expect(line).toContain('<nav aria-label="Race media"');
     expect(line).toContain('data-open-race-links={dialogId}');
-    expect(line).toContain('Add media links');
-    expect(SRC['/src/components/RaceLinksBlock.astro']).toContain('{showButton && <span class="group relative">');
+    expect(line).toContain('data-testid="race-media-kudos"');
+    expect(FRAGMENT).toMatch(/<RaceMediaLine [^>]*kudosHref=\{kudosHref\}/);
+    expect(SRC['/src/components/RaceLinksBlock.astro']).toContain(
+      '{showButton && <span class="group relative">',
+    );
   });
 });
 
@@ -97,7 +106,9 @@ describe('results table columns (C6, C7)', () => {
     expect(TABLE).toMatch(/data-sort-key="margin">Gap</);
     expect(TABLE).toContain('const columnCount = showClass ? 13 : 12;');
     expect(TABLE).toContain('<td colspan={columnCount}');
-    expect(TABLE).toMatch(/\{hasLapChart && row\.custId !== undefined && \(\s*<div class="mb-4" data-lap-strip/);
+    expect(TABLE).toMatch(
+      /\{hasLapChart && row\.custId !== undefined && \(\s*<div class="mb-4" data-lap-strip/,
+    );
     expect(TABLE).toContain('>Pit stops</td>');
   });
 });
@@ -113,7 +124,9 @@ describe('script loading and the upload dialog (C8)', () => {
 
   it('opens the upload dialog as a native <dialog> with showModal()', () => {
     expect(SRC['/src/components/LapChartUploadDialog.astro']).toMatch(/<dialog\s+data-lap-chart-upload/);
-    expect(SRC['/src/scripts/lapChartUpload.ts']).toContain("querySelector<HTMLDialogElement>('dialog[data-lap-chart-upload]')?.showModal()");
+    expect(SRC['/src/scripts/lapChartUpload.ts']).toContain(
+      "querySelector<HTMLDialogElement>('dialog[data-lap-chart-upload]')?.showModal()",
+    );
     expect(FRAGMENT).toMatch(/\{isAdmin && !sessionLapChart && sessionHasResults && \(/);
     expect(FRAGMENT).toContain('border-dashed border-brand-gold/60');
   });
@@ -145,8 +158,40 @@ describe('Admin › Lap Charts (C9)', () => {
 
 describe('laps.json (BR3.2)', () => {
   it('caches anonymous reads at the edge and never signed-in ones', () => {
-    expect(LAPS).toContain("signedIn ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=300'");
+    expect(LAPS).toContain(
+      "signedIn ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=300'",
+    );
     expect(LAPS).toContain('getSessionLapChart(');
     expect(LAPS).toContain('export const prerender = false;');
+  });
+});
+
+describe('filter card and quick kudos (owner feedback at Build and Test)', () => {
+  const CLASS_LINKS = SRC['/src/components/ClassLinks.astro'];
+  const SESSION_LINKS = SRC['/src/components/SessionLinks.astro'];
+  const KUDOS_PAGE = SRC['/src/pages/results/[subsessionId]/kudos/fragment.astro'];
+
+  it('gives the session and class chips the same height as the Round dropdown', () => {
+    expect(SESSION_LINKS).toContain('btn btn-neutral h-9 py-0');
+    expect(CLASS_LINKS).toContain('btn btn-neutral h-9 py-0');
+    expect(SESSION_LINKS).not.toContain('btn-sm');
+  });
+
+  it('shows class chips as icons, with the class name in a tooltip and the label', () => {
+    expect(CLASS_LINKS).toContain('data-class-tooltip');
+    expect(CLASS_LINKS).toMatch(/aria-label=/);
+  });
+
+  it('drops the kudos button from the filter card and puts the buttons beside the table', () => {
+    expect(FRAGMENT).not.toMatch(/<FilterCard[\s\S]*?kudos[\s\S]*?<\/FilterCard>/i);
+    expect(FRAGMENT).toContain('data-quick-kudos-root');
+    expect(FRAGMENT).toContain('quickKudos={quickKudos}');
+    expect(TABLE).toContain('data-quick-kudos-column');
+    expect(TABLE).toContain('variant="inline"');
+    expect(SHELL).toContain("import '../../scripts/quickKudos'");
+  });
+
+  it('removes the subtitle from the round kudos page', () => {
+    expect(KUDOS_PAGE).not.toMatch(/<h1[\s\S]{0,400}?<p class="mt-[0-9]/);
   });
 });

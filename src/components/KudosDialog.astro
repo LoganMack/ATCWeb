@@ -1,7 +1,9 @@
 ---
 /**
  * Share Kudos dialog for [data-open-kudos-dialog] buttons, laid out like ReportIncidentDialog.astro plus a
- * clip link; posts `intent=submit-kudos` (re-validated server-side). Signed-in users only.
+ * clip link; posts `intent=submit-kudos` (re-validated server-side). Signed-in users only. kudosDialog.ts
+ * also opens it filled in for one of the caller's own kudos ("Add details"), when it posts
+ * `intent=update-kudos` with the kudos id instead.
  */
 interface Props {
   sessionOptions: { value: string; label: string }[];
@@ -27,9 +29,10 @@ const fieldClass =
   class="w-full max-w-xl rounded-xl border border-white/10 bg-brand-ink p-0 text-white backdrop:bg-black/60"
 >
   <form method="POST" action={action} data-astro-reload data-kudos-form class="flex flex-col gap-3 p-5">
-    <input type="hidden" name="intent" value="submit-kudos" />
+    <input type="hidden" name="intent" value="submit-kudos" data-kudos-intent />
+    <input type="hidden" name="kudos_id" value="" data-kudos-id-input />
     <div class="flex items-center justify-between">
-      <h4 class="font-display text-xl">Share Kudos</h4>
+      <h4 class="font-display text-xl" data-kudos-dialog-title>Share Kudos</h4>
       <button type="button" data-close-kudos-dialog class="text-white/40 hover:text-white" aria-label="Close">✕</button>
     </div>
 

@@ -32,7 +32,8 @@ function buttonWith(marker: string): string {
 
 describe('the files under test', () => {
   it('are all found', () => {
-    for (const text of [RESULTS, ROUND_INCIDENTS, ALL_INCIDENTS, PODIUM, CSS, TAILWIND]) expect(text).toBeDefined();
+    for (const text of [RESULTS, ROUND_INCIDENTS, ALL_INCIDENTS, PODIUM, CSS, TAILWIND])
+      expect(text).toBeDefined();
   });
 });
 
@@ -59,7 +60,9 @@ describe('Edit Results icon buttons (FR1.1-FR1.4)', () => {
   });
 
   it('places the column out of the flow, just right of the table, and hidden until it fits', () => {
-    expect(RESULTS).toMatch(/<div class="relative">\s*\{\/\*[\s\S]*?\*\/\}\s*\{canEditResults && \(\s*<form/);
+    expect(RESULTS).toMatch(
+      /<div\s+class="relative"[^>]*>\s*\{\/\*[\s\S]*?\*\/\}\s*\{canEditResults && \(\s*<form/,
+    );
     expect(RESULTS).toContain('class="absolute left-full top-0 ml-2 hidden flex-col gap-2"');
   });
 });

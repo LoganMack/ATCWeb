@@ -6,7 +6,6 @@ import { markUncacheable } from '../../../../lib/security';
 import KudosDialog from '../../../../components/KudosDialog.astro';
 import DriverLink from '../../../../components/DriverLink.astro';
 import { resolveSupabaseEnv } from '../../../../lib/db/client';
-import { formatDate } from '../../../../lib/db/circuits';
 import { getRoundBySubsessionId } from '../../../../lib/results/rounds';
 import { displayTrackName } from '../../../../lib/versionTags';
 import { getRoundResults, type RoundResults } from '../../../../lib/results/roundResults';
@@ -15,6 +14,9 @@ import {
   getKudosForSubsession,
   createKudos,
   deleteKudos,
+  updateKudosDetails,
+  isKudosId,
+  kudosWhereLabel,
   normalizeClipUrl,
   truncateChars,
   KUDOS_MAX_LAP,
@@ -96,7 +98,7 @@ if (Astro.request.method === 'POST') {
   const intent = String(form.get('intent') ?? '');
   if (!session) return back('signin');
 
-  if (intent === 'submit-kudos') {
+  if (intent === 'submit-kudos' || intent === 'update-kudos') {
     const sessionValue = String(form.get('session') ?? '');
     const lapRaw = String(form.get('lap') ?? '').trim();
     const lap = /^\d{1,5}$/.test(lapRaw) && Number(lapRaw) <= KUDOS_MAX_LAP ? Number(lapRaw) : NaN;
@@ -112,21 +114,21 @@ if (Astro.request.method === 'POST') {
     if (!sessionLabelByValue.has(sessionValue) || !Number.isFinite(lap) || !turn || involved.length === 0) {
       return back('invalid');
     }
+    const fields = { session: sessionValue, lap, turn, description, clip_url: clipUrl, driver_ids: involved };
     try {
-      await createKudos(supabaseEnv, session.accessToken, {
-        subsession_id: subsessionId,
-        session: sessionValue,
-        lap,
-        turn,
-        description,
-        clip_url: clipUrl,
-        driver_ids: involved,
-      });
+      if (intent === 'update-kudos') {
+        // Filling in a quick kudos from the results table; update_kudos_details refuses anyone but its author.
+        const kudosId = String(form.get('kudos_id') ?? '');
+        if (!isKudosId(kudosId)) return back('invalid');
+        await updateKudosDetails(supabaseEnv, session.accessToken, kudosId, fields);
+      } else {
+        await createKudos(supabaseEnv, session.accessToken, { subsession_id: subsessionId, ...fields });
+      }
     } catch (err) {
       console.error('Failed to save kudos:', err);
       return back('failed');
     }
-    return back('ok');
+    return back(intent === 'update-kudos' ? 'updated' : 'ok');
   }
 
   if (intent === 'delete-kudos') {
@@ -147,6 +149,7 @@ let flash: { kind: 'ok' | 'error'; message: string } | null = null;
 {
   const code = Astro.url.searchParams.get('kudos');
   if (code === 'ok') flash = { kind: 'ok', message: 'Thanks — your kudos has been shared.' };
+  else if (code === 'updated') flash = { kind: 'ok', message: 'Thanks — your kudos details have been saved.' };
   else if (code === 'deleted') flash = { kind: 'ok', message: 'Kudos deleted.' };
   else if (code === 'notdeleted') flash = { kind: 'error', message: 'That kudos couldn’t be deleted — it may already be gone, or it isn’t yours.' };
   else if (code === 'signin') flash = { kind: 'error', message: 'Sign in to share kudos.' };
@@ -157,7 +160,8 @@ let flash: { kind: 'ok' | 'error'; message: string } | null = null;
 
 // Chronological, like the Incident Report queue: Practice → Qualifying →
 // Race 1 → Race 2 → …, then lap, then turn (free text, so a natural sort —
-// 3 before 10 before 10b), then when it was shared.
+// 3 before 10 before 10b), then when it was shared. A quick kudos with no lap
+// or turn yet comes after the session's detailed ones.
 function sessionRank(value: string): number {
   const [type, num] = value.split(':');
   if (type === 'practice') return 0;
@@ -168,8 +172,8 @@ function sessionRank(value: string): number {
 kudos.sort(
   (a, b) =>
     sessionRank(a.session) - sessionRank(b.session) ||
-    a.lap - b.lap ||
-    a.turn.localeCompare(b.turn, undefined, { numeric: true, sensitivity: 'base' }) ||
+    (a.lap ?? Number.MAX_SAFE_INTEGER) - (b.lap ?? Number.MAX_SAFE_INTEGER) ||
+    (a.turn ?? '').localeCompare(b.turn ?? '', undefined, { numeric: true, sensitivity: 'base' }) ||
     new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
 );
 
@@ -210,9 +214,6 @@ if (loadError) markUncacheable(Astro);
       <span class="hidden sm:inline"> — </span>
       <span class="mt-1 block font-body text-lg not-italic sm:mt-0 sm:inline sm:font-display sm:text-5xl sm:italic">{displayTrackName(round.track_name)}</span>
     </h1>
-    <p class="reveal mt-3 text-white/60" style="transition-delay: 80ms">
-      {formatDate(round.start_time)} · Good racing and highlights shared by the grid. Find them in the replay by session, lap and turn.
-    </p>
 
     {flash && (
       <p class={`mt-4 rounded-lg border p-3 text-sm ${flash.kind === 'ok' ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-brand-pink/30 bg-brand-pink/10 text-white/80'}`}>
@@ -241,13 +242,28 @@ if (loadError) markUncacheable(Astro);
           <li class="rounded-lg border border-white/10 bg-brand-ink p-3 text-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="font-semibold text-white/80">
-                {sessionLabelByValue.get(k.session) ?? k.session} · Lap {k.lap} · Turn {k.turn}
+                {kudosWhereLabel(k)}
               </p>
               <div class="flex flex-wrap items-center gap-2">
                 {k.clip_url && (
                   <a href={k.clip_url} target="_blank" rel="noopener noreferrer nofollow ugc" class="btn btn-gold btn-sm">
                     Watch clip ({clipHost(k.clip_url)}) ↗
                   </a>
+                )}
+                {session && k.author_id === session.user.id && (
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    data-edit-kudos={k.id}
+                    data-kudos-session={k.session}
+                    data-kudos-drivers={k.driver_ids.join(',')}
+                    data-kudos-lap={k.lap ?? undefined}
+                    data-kudos-turn={k.turn ?? undefined}
+                    data-kudos-description={k.description ?? undefined}
+                    data-kudos-clip={k.clip_url ?? undefined}
+                  >
+                    {k.lap === null ? 'Add details' : 'Edit'}
+                  </button>
                 )}
                 {session && (isAdmin || k.author_id === session.user.id) && (
                   <form method="POST" action={formAction} data-astro-reload data-confirm="Delete this kudos?">

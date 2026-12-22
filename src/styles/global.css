@@ -1640,3 +1640,29 @@ tr[data-driver-link]:focus-visible .driver-row-name {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Results table kudos buttons (QuickKudosButton.astro, quickKudos.ts). The gutter buttons sit in a column left
+   of the table, outside it; quickKudos.ts lines each up with its row and sets data-shown while the row is
+   hovered, focused or expanded. When the window has no room beside the table, it marks the wrapper
+   data-kudos-gutter="off" and the button in the expanded row shows instead. */
+.quick-kudos-gutter {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.quick-kudos-gutter[data-shown] {
+  opacity: 1;
+  pointer-events: auto;
+}
+[data-kudos-gutter='off'] [data-quick-kudos-column] {
+  display: none;
+}
+.quick-kudos-inline {
+  display: none;
+}
+[data-kudos-gutter='off'] .quick-kudos-inline {
+  display: block;
+}
+[data-quick-kudos][data-given='true'] .quick-kudos-thumb {
+  fill: currentColor;
+}

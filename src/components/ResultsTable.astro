@@ -19,6 +19,7 @@ import { classTagFull } from '../lib/classColors';
 import TeamLogo from './TeamLogo.astro';
 import DriverFlag from './DriverFlag.astro';
 import IconTip from './IconTip.astro';
+import QuickKudosButton from './QuickKudosButton.astro';
 import { resultAdjustmentLabel } from '../lib/results/incidentAdjustment';
 import { avgCell, displayMargin, pitsCell, plusMinus } from '../lib/results/resultsColumns';
 
@@ -121,6 +122,11 @@ interface Props {
   lapPitStops?: ReadonlyMap<number, number> | null;
   /** The race has a lap chart, so each expanded row gets a lap strip mount. */
   hasLapChart?: boolean;
+  /**
+   * Kudos buttons for each rostered driver (QuickKudosButton.astro): the caller's own driver gets none, and
+   * `given` maps a driver id to the caller's kudos for that driver in this session. Null hides them.
+   */
+  quickKudos?: { ownDriverId: string | null; given: ReadonlyMap<string, string> } | null;
 }
 
 const {
@@ -140,6 +146,7 @@ const {
   classView = false,
   lapPitStops = null,
   hasLapChart = false,
+  quickKudos = null,
 } = Astro.props;
 
 const plusMinusCells = plusMinus(rows, classView);
@@ -162,11 +169,24 @@ for (const p of racePenalties) {
 // Sorting (BR3.1): Class sorts by class order (the map is in Alpha, Gamma, Delta order) and Margin by the
 // finishing order the rows arrive in. A '' attribute value marks a missing value, which the shared sorter
 // keeps last (sortable-table.ts).
+// Kudos buttons, one per rostered driver but the caller's own; notInRoster rows carry no real drivers.id.
+const kudosButtons = rows.map((row) =>
+  quickKudos && !row.notInRoster && row.driver.id !== quickKudos.ownDriverId
+    ? { driverId: row.driver.id, driverName: displayDriverName(row.driver.name), givenKudosId: quickKudos.given.get(row.driver.id) ?? null }
+    : null,
+);
 const classOrder = new Map([...(classNameById?.keys() ?? [])].map((id, index) => [id, index]));
 const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
 ---
 
-<div class="mt-6">
+<div class="relative mt-6">
+  {/* The kudos buttons sit in a column just left of the table, outside the bordered box (which clips its
+      overflow for the frozen header); quickKudos.ts lines each one up with its row. */}
+  {kudosButtons.some((b) => b !== null) && (
+    <div class="absolute bottom-0 right-full top-2 w-11" data-quick-kudos-column>
+      {kudosButtons.map((b) => b && <QuickKudosButton {...b} variant="gutter" />)}
+    </div>
+  )}
   <div class="mt-2 rounded-xl border border-white/10" data-sticky-thead>
     <table class="data-table w-full border-collapse" data-sortable>
       <thead>
@@ -236,10 +256,12 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
           const plusMinusCell = plusMinusCells[finishIndex];
           const avg = avgCell(row.averageLapFormatted, row.averageLapTenThousandths);
           const pits = pitsCell(row.custId, lapPitStops);
+          const kudosButton = kudosButtons[finishIndex];
           return (
           <>
           <tr
             data-expand-row
+            data-kudos-driver={kudosButton?.driverId}
             tabindex="0"
             role="button"
             aria-expanded="false"
@@ -491,6 +513,7 @@ const missing = (isMissing: boolean) => (isMissing ? '' : undefined);
           </tr>
           <tr data-detail-row data-no-stripe class="hidden border-b border-white/5 bg-white/[0.02] text-xs">
             <td colspan={columnCount} class="px-4 py-4 sm:pl-11">
+              {kudosButton && <QuickKudosButton {...kudosButton} variant="inline" />}
               {hasLapChart && row.custId !== undefined && (
                 <div class="mb-4" data-lap-strip data-cust-id={row.custId}>
                   <div class="text-[10px] uppercase tracking-wide text-white/30">Laps</div>

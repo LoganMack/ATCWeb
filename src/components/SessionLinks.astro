@@ -24,7 +24,7 @@ const { choices, activeKey } = Astro.props;
       choice.available || choice.key === activeKey ? (
         <a
           href={choice.href}
-          class="btn btn-neutral btn-sm"
+          class="btn btn-neutral h-9 py-0"
           data-active={choice.key === activeKey ? 'true' : undefined}
           aria-current={choice.key === activeKey ? 'page' : undefined}
           data-keep-view
@@ -34,7 +34,7 @@ const { choices, activeKey } = Astro.props;
         </a>
       ) : (
         <span
-          class="btn btn-neutral btn-sm cursor-not-allowed opacity-40"
+          class="btn btn-neutral h-9 cursor-not-allowed py-0 opacity-40"
           aria-disabled="true"
           title="No results for this session"
           data-testid={`session-link-${choice.key}`}

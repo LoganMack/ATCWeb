@@ -43,7 +43,7 @@
   },
   "kudosInvolving": {
     "path": "kudos_shown",
-    "select": "*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden)),involved_match:kudos_drivers!inner(driver_id)",
+    "select": "*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden)),involved_match:kudos_drivers!inner(driver_id,is_giver)",
     "embeds": ["kudos_drivers", "involved_match"],
     "callers": ["anon", "admin"]
   },

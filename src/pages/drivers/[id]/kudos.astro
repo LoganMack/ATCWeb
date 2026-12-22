@@ -19,14 +19,15 @@ const { notFound, privateProfile, loadError, entries, rounds } = await loadDrive
 // Not a UUID, or no such driver: answered before any kudos is read, and never cached.
 if (notFound) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
-const count = entries.length;
+// A kudos the driver gave themselves (their own car is one of the cars) is listed but not counted.
+const count = entries.filter((e) => !e.self_given).length;
 const label = `${count} kudos`;
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=3600');
 if (loadError) markUncacheable(Astro);
 ---
 
-{!privateProfile && !loadError && count > 0 && (
+{!privateProfile && !loadError && entries.length > 0 && (
   <>
     <button
       type="button"
