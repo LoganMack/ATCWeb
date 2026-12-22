@@ -41,7 +41,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 ---
 
 <Layout title={trackName ?? 'Race Results'} description="Race-by-race results for this round." preloadFragment={fragmentUrl}>
-  <section class="relative mx-auto max-w-5xl px-6 pb-24 pt-8">
+  <section class="relative mx-auto max-w-6xl px-6 pb-24 pt-8">
     <PageBanner imageUrl={bannerUrl} />
     <a href={backHref} class="text-sm text-white/50 hover:text-white">&larr; Back to Race Results</a>
 
@@ -75,6 +75,8 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
   import '../../scripts/editIncidents';
   import '../../scripts/filterPopup';
   import '../../scripts/fitDriverNames';
+  import '../../scripts/lapChart';
+  import '../../scripts/lapChartUpload';
 </script>
 
 <script>

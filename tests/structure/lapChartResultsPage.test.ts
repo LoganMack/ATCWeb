@@ -1,0 +1,152 @@
+/**
+ * Lap charts on the results page and Admin › Lap Charts (C1-C9, FR2-FR4, BR3.2, BR4.3, BR4.4), checked in the
+ * source: the session and class links, the tabs behind a chart, the media line, script loading, the upload
+ * dialog, the corner radius rule, the Admin Tools entry and the laps.json cache headers.
+ */
+import { describe, expect, it } from 'vitest';
+import { isStaffRestrictedPath } from '../../src/lib/auth';
+
+const read = (files: Record<string, string>) =>
+  Object.fromEntries(Object.entries(files).map(([path, text]) => [path, text.replace(/\r\n/g, '\n')]));
+
+const SRC = read(
+  import.meta.glob(['/src/**/*.astro', '/src/**/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<
+    string,
+    string
+  >,
+);
+
+const FRAGMENT = SRC['/src/pages/results/[subsessionId]/fragment.astro'];
+const SHELL = SRC['/src/pages/results/[subsessionId].astro'];
+const LAYOUT = SRC['/src/layouts/Layout.astro'];
+const TABLE = SRC['/src/components/ResultsTable.astro'];
+const ADMIN_PAGE = SRC['/src/pages/admin/lap-charts/index.astro'];
+const DASHBOARD = SRC['/src/pages/admin/fragment.astro'];
+const LAPS = SRC['/src/pages/results/[subsessionId]/laps.json.ts'];
+const NEW_MARKUP = [
+  '/src/components/RaceMediaLine.astro',
+  '/src/components/SessionLinks.astro',
+  '/src/components/ClassLinks.astro',
+  '/src/components/ResultsTabs.astro',
+  '/src/components/LapChartPanel.astro',
+  '/src/components/LapChartUploadDialog.astro',
+  '/src/pages/admin/lap-charts/index.astro',
+];
+
+describe('results page session and class links (C2, C3)', () => {
+  it('replaces the Session and Class selects with link groups that mark the current one', () => {
+    expect(FRAGMENT).toContain('<SessionLinks choices={sessionLinkChoices} activeKey={sessionKey} />');
+    expect(FRAGMENT).toMatch(/<ClassLinks allHref=\{resultsHref\(sessionKey, 'all'\)\}/);
+    expect(FRAGMENT).not.toContain('aria-label="Session"');
+    expect(FRAGMENT).not.toMatch(/<select aria-label="Class"/);
+    for (const path of ['/src/components/SessionLinks.astro', '/src/components/ClassLinks.astro']) {
+      expect(SRC[path], path).toContain("aria-current={");
+      expect(SRC[path], path).toContain("'page'");
+      expect(SRC[path], path).toContain('aria-disabled="true"');
+      expect(SRC[path], path).toContain('data-keep-view');
+    }
+    // The Round picker stays, with the default the phone filters popup compares against.
+    expect(FRAGMENT).toMatch(/<select aria-label="Round"[^>]*data-filter-default=/);
+  });
+});
+
+describe('results tabs and the chart panel (C4, C5)', () => {
+  it('shows the Lap Chart tab and panel only when the session has a chart', () => {
+    expect(FRAGMENT).toContain('<ResultsTabs hasChart={sessionLapChart !== null}');
+    expect(FRAGMENT).toMatch(/\{sessionLapChart && lapChartKey && \(\s*<LapChartPanel/);
+    const tabs = SRC['/src/components/ResultsTabs.astro'];
+    expect(tabs).toMatch(/\{hasChart && \(/);
+    expect(tabs).toContain('role="tablist"');
+    expect(tabs.match(/role="tab"/g)).toHaveLength(2);
+    expect(tabs).toContain('aria-controls="results-panel-chart"');
+    const panel = SRC['/src/components/LapChartPanel.astro'];
+    expect(panel).toContain('role="tabpanel"');
+    expect(panel).toContain('role="img"');
+    expect(panel).toContain('set:html={safeJson(driverMeta)}');
+    expect(panel).toContain('min-w-[640px]');
+    expect(panel).toContain("Couldn’t load the lap chart — try again.");
+  });
+
+  it('reads the lap-chart index in the first stage and carries on without it', () => {
+    const firstStage = FRAGMENT.slice(FRAGMENT.indexOf('await Promise.all(['), FRAGMENT.indexOf('if (!loadError && !round)'));
+    expect(firstStage).toContain("getRoundLapChartIndex(supabaseEnv, subsessionId).catch(optional(\"this round's lap charts\"");
+    expect(FRAGMENT).toContain('v=${lapChartUrlVersion(sessionLapChart)}');
+    // ?view= and ?chart= are never read by the server.
+    expect(FRAGMENT).not.toMatch(/searchParams\.get\('(?:view|chart)'\)/);
+  });
+});
+
+describe('media line (C1)', () => {
+  it('replaces the film-strip button and keeps the race-links dialog for the pencil', () => {
+    expect(FRAGMENT).toContain('<RaceMediaLine links={raceLinks}');
+    expect(FRAGMENT).toMatch(/<RaceLinksBlock [^>]*showButton=\{false\} \/>/);
+    const line = SRC['/src/components/RaceMediaLine.astro'];
+    expect(line).toContain('<nav aria-label="Race media"');
+    expect(line).toContain('data-open-race-links={dialogId}');
+    expect(line).toContain('Add media links');
+    expect(SRC['/src/components/RaceLinksBlock.astro']).toContain('{showButton && <span class="group relative">');
+  });
+});
+
+describe('results table columns (C6, C7)', () => {
+  it('adds +/-, Gap, Avg and Pits, and a lap strip mount in the expanded row', () => {
+    for (const key of ['plusminus', 'margin', 'avg', 'pits']) {
+      expect(TABLE, key).toContain(`data-sort-key="${key}"`);
+      expect(TABLE, key).toContain(`data-col="${key}"`);
+    }
+    expect(TABLE).toMatch(/data-sort-key="margin">Gap</);
+    expect(TABLE).toContain('const columnCount = showClass ? 13 : 12;');
+    expect(TABLE).toContain('<td colspan={columnCount}');
+    expect(TABLE).toMatch(/\{hasLapChart && row\.custId !== undefined && \(\s*<div class="mb-4" data-lap-strip/);
+    expect(TABLE).toContain('>Pit stops</td>');
+  });
+});
+
+describe('script loading and the upload dialog (C8)', () => {
+  it('imports the lap chart scripts in the shell and the admin page, never the site layout', () => {
+    expect(SHELL).toContain("import '../../scripts/lapChart';");
+    expect(SHELL).toContain("import '../../scripts/lapChartUpload';");
+    expect(ADMIN_PAGE).toContain("import '../../../scripts/lapChartUpload';");
+    expect(LAYOUT).not.toContain('lapChart');
+    expect(SHELL).toContain('max-w-6xl');
+  });
+
+  it('opens the upload dialog as a native <dialog> with showModal()', () => {
+    expect(SRC['/src/components/LapChartUploadDialog.astro']).toMatch(/<dialog\s+data-lap-chart-upload/);
+    expect(SRC['/src/scripts/lapChartUpload.ts']).toContain("querySelector<HTMLDialogElement>('dialog[data-lap-chart-upload]')?.showModal()");
+    expect(FRAGMENT).toMatch(/\{isAdmin && !sessionLapChart && sessionHasResults && \(/);
+    expect(FRAGMENT).toContain('border-dashed border-brand-gold/60');
+  });
+
+  it('styles buttons through .btn and keeps rounded-full for the status dots only', () => {
+    for (const path of NEW_MARKUP) {
+      const text = SRC[path];
+      expect(text, path).toBeDefined();
+      for (const tag of text.match(/<button\b[^>]*>/g) ?? []) expect(tag, path).toMatch(/class="btn\b/);
+      for (const m of text.matchAll(/class=\{?[`"][^`"]*\brounded-full\b[^`"]*[`"]/g)) {
+        expect(m[0], path).toMatch(/h-2\.5 w-2\.5/);
+      }
+      expect(text, path).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+    }
+  });
+});
+
+describe('Admin › Lap Charts (C9)', () => {
+  it('is listed in Admin Tools with an icon, open to Staff', () => {
+    const tools = DASHBOARD.slice(DASHBOARD.indexOf('const allTools'), DASHBOARD.indexOf('const tools ='));
+    expect(tools).toContain("{ href: '/admin/lap-charts', label: 'Lap Charts'");
+    expect(DASHBOARD).toMatch(/\n {2}'Lap Charts': \['/);
+    expect(isStaffRestrictedPath('/admin/lap-charts')).toBe(false);
+    expect(isStaffRestrictedPath('/admin/lap-charts/api')).toBe(false);
+    expect(ADMIN_PAGE).toContain('<LapChartUploadDialog mode="bulk"');
+    expect(ADMIN_PAGE).toContain('requireAdmin(Astro)');
+  });
+});
+
+describe('laps.json (BR3.2)', () => {
+  it('caches anonymous reads at the edge and never signed-in ones', () => {
+    expect(LAPS).toContain("signedIn ? 'private, no-store' : 'public, s-maxage=60, stale-while-revalidate=300'");
+    expect(LAPS).toContain('getSessionLapChart(');
+    expect(LAPS).toContain('export const prerender = false;');
+  });
+});

@@ -172,6 +172,21 @@ describe('check-view-embeds: public embed reads (embedReads.json)', () => {
     assert.match(check([{ linked: null, pinned: [{ id: 'x', race1_wet_affected: false }] }]), /linked/);
   });
 
+  it('runs every lap-chart read through the masked view, with a seeded chart after the round', () => {
+    const lapReads = Object.entries(reads).filter(([, r]) => r.path === 'session_lap_charts_shown');
+    assert.deepEqual(lapReads.map(([name]) => name).sort(), ['lapChartIndex', 'lapChartKeys', 'lapChartSession']);
+    assert.deepEqual(reads.lapChartIndex.callers, ['anon', 'admin']);
+    assert.deepEqual(reads.lapChartSession.callers, ['anon', 'admin']);
+    assert.ok(!reads.lapChartIndex.select.split(',').includes('drivers'));
+    const roundAt = SEED_SQL.indexOf('insert into public.curated_rounds');
+    const chartAt = SEED_SQL.indexOf('insert into public.session_lap_charts');
+    assert.ok(roundAt > -1 && chartAt > roundAt);
+    // The seeded chart holds the hidden driver's customer id, so anon's read goes through the mask.
+    assert.match(SEED_SQL.slice(chartAt), /"cust_id": 990000701/);
+    const chartDeleteAt = CLEANUP_SQL.indexOf('delete from public.session_lap_charts');
+    assert.ok(chartDeleteAt > -1 && chartDeleteAt < CLEANUP_SQL.indexOf('delete from public.curated_rounds'));
+  });
+
   it('seeds the linked event before the round and the pinned one after, and deletes both before the round', () => {
     const linkedAt = SEED_SQL.indexOf('insert into public.events (id, event_date, race1_wet_affected');
     const roundAt = SEED_SQL.indexOf('insert into public.curated_rounds');

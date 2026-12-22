@@ -82,5 +82,23 @@
     "select": "id,name,car_number,is_hidden",
     "embeds": [],
     "callers": ["anon", "admin"]
+  },
+  "lapChartIndex": {
+    "path": "session_lap_charts_shown",
+    "select": "session,race_number,version,uploaded_at,summaries",
+    "embeds": [],
+    "callers": ["anon", "admin"]
+  },
+  "lapChartSession": {
+    "path": "session_lap_charts_shown",
+    "select": "session,race_number,version,lap_count,drivers",
+    "embeds": [],
+    "callers": ["anon", "admin"]
+  },
+  "lapChartKeys": {
+    "path": "session_lap_charts_shown",
+    "select": "subsession_id,session,race_number",
+    "embeds": [],
+    "callers": ["admin"]
   }
 }

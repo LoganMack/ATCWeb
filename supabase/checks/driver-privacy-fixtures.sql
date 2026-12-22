@@ -198,6 +198,15 @@ insert into public.curated_practice_results (subsession_id, cust_id, display_nam
   (9906001, 990000001, 'Zq Marker Driver', 10),
   (9906001, 990000003, 'Vic Visible', 12);
 
+-- A lap chart holding the hidden driver's customer id, so the view checks below cover
+-- session_lap_charts_shown with a marker in it (lap-chart-results BR3.1).
+insert into public.session_lap_charts (subsession_id, session, race_number, source_subsession_id, lap_count,
+  driver_count, drivers, summaries) values
+  (9906001, 'race', 1, 9906001, 1, 2,
+   '[{"cust_id": 990000001, "car_number": "91", "lap_times": [900000], "flags": [0], "crossings": [0, 900000]},
+     {"cust_id": 990000003, "car_number": "93", "lap_times": [910000], "flags": [0], "crossings": [0, 910000]}]',
+   '[{"cust_id": 990000001, "pit_stops": 0, "laps": 1}, {"cust_id": 990000003, "pit_stops": 0, "laps": 1}]');
+
 insert into public.kudos (id, subsession_id, session, lap, turn, description, author_id, author_name) values
   ('cccccccc-0000-0000-0000-000000000601', 9906001, 'race', 3, 'Turn 1', 'Clean pass',
    'eeeeeeee-0000-0000-0000-000000000602', 'Zq Marker Driver'),
@@ -275,7 +284,8 @@ declare
 begin
   foreach v_view in array array['drivers_shown', 'curated_race_results_shown', 'curated_qualifying_shown',
     'curated_practice_results_shown', 'kudos_shown', 'news_posts_shown', 'circuit_layouts_shown',
-    'penalties_shown', 'round_penalties_shown', 'champion_photos_shown', 'hall_of_fame_photos_shown'] loop
+    'penalties_shown', 'round_penalties_shown', 'champion_photos_shown', 'hall_of_fame_photos_shown',
+    'session_lap_charts_shown'] loop
     perform privacy_fixture.expect('P02 is a view: ' || v_view,
       (select relkind::text from pg_class where oid = ('public.' || v_view)::regclass), 'v');
     perform privacy_fixture.expect('P02 security_barrier: ' || v_view,
@@ -305,7 +315,8 @@ declare
 begin
   foreach v_view in array array['drivers_shown', 'curated_race_results_shown', 'curated_qualifying_shown',
     'curated_practice_results_shown', 'kudos_shown', 'news_posts_shown', 'circuit_layouts_shown',
-    'penalties_shown', 'round_penalties_shown', 'champion_photos_shown', 'hall_of_fame_photos_shown'] loop
+    'penalties_shown', 'round_penalties_shown', 'champion_photos_shown', 'hall_of_fame_photos_shown',
+    'session_lap_charts_shown'] loop
     select a.attname into v_col from pg_attribute a
     where a.attrelid = ('public.' || v_view)::regclass and a.attnum = 1;
     foreach v_who in array array['anon', 'eeeeeeee-0000-0000-0000-000000000604'] loop
@@ -606,7 +617,8 @@ declare
 begin
   foreach v_view in array array['drivers_shown', 'curated_race_results_shown', 'curated_qualifying_shown',
     'curated_practice_results_shown', 'kudos_shown', 'news_posts_shown', 'circuit_layouts_shown',
-    'penalties_shown', 'round_penalties_shown', 'champion_photos_shown', 'hall_of_fame_photos_shown'] loop
+    'penalties_shown', 'round_penalties_shown', 'champion_photos_shown', 'hall_of_fame_photos_shown',
+    'session_lap_charts_shown'] loop
     foreach v_who in array array['anon', 'eeeeeeee-0000-0000-0000-000000000605'] loop
       v_found := privacy_fixture.marker_in(v_who, 'public.' || v_view);
       perform privacy_fixture.expect_quiet(format('P14 %s leaks a %s to %s', v_view, v_found, v_who), v_found = '');
@@ -817,7 +829,10 @@ begin
       -- (season-race-summaries-fixtures.sql S01):
       'season_race_summaries',
       -- Driver ids only, no names (driver-delete-admin-only-fixtures.sql checks it):
-      'prior_veteran_driver_ids'
+      'prior_veteran_driver_ids',
+      -- Refuse callers who are not admins or staff (is_admin()), or not full admins for the delete; return a
+      -- version, a time and storage paths, no names (lap-charts-fixtures.sql L02, L04 and L08):
+      'save_session_lap_chart', 'set_session_lap_chart_original', 'delete_session_lap_chart'
     );
   perform privacy_fixture.expect('P21 unlisted functions', coalesce(v_unlisted, ''), '');
   raise notice 'ok P21 function allow-list';

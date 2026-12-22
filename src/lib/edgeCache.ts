@@ -57,6 +57,8 @@ const ROUTE_QUERY_PARAMS: [RegExp, string[]][] = [
     ],
   ],
   [/^\/results\/[^/]+\/kudos(\/fragment)?$/, ['kudos', 'season']],
+  // One copy per session and lap-chart version; ?v= changes on every replacement (BR3.2).
+  [/^\/results\/[^/]+\/laps\.json$/, ['session', 'v']],
   [/^\/season-stats(\/fragment)?$/, ['class']],
   [/^\/standings(\/fragment)?$/, ['championship', 'class', 'mode', 'round', 'season', 'view']],
   [/^\/team-stats(\/fragment)?$/, ['view']],
@@ -107,6 +109,11 @@ const ROUTE_PARAM_VALUES: [RegExp, Record<string, (value: string) => boolean>][]
   [/^\/advanced-stats\/lineups\/fragment$/, { season: (value) => canonicalSeasonNumber(value) !== null }],
   // Overall and unknown values render as Overall (parseSeasonStatsScope), so they share the bare key.
   [/^\/season-stats(\/fragment)?$/, { class: (value) => ['alpha', 'gamma', 'delta'].includes(value) }],
+  // laps.json answers 400 to anything else, so junk never gets a copy of its own.
+  [
+    /^\/results\/[^/]+\/laps\.json$/,
+    { session: (value) => /^(practice|qualifying|race-[1-9]\d?)$/.test(value), v: (value) => /^\d{1,6}-\d{1,12}$/.test(value) },
+  ],
 ];
 
 // Old values a route still accepts but renders as another value: keyed as that value, so the old address

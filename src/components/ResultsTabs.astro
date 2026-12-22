@@ -1,0 +1,49 @@
+---
+// Results | Lap Chart tabs (C4, FR3.1). Links with ?view=, so a shared address opens the chart; lapChart.ts
+// switches panels on the client and keeps ?view= in the address with replaceState. The Lap Chart tab is
+// left out when the session has no lap chart. The server renders Results selected and ignores ?view=, so the
+// fragment has one cached copy (BR4.4).
+interface Props {
+  hasChart: boolean;
+  /** The current page address without ?view=, for the tab links. */
+  baseHref: string;
+}
+
+const { hasChart, baseHref } = Astro.props;
+const withView = (view: string) => `${baseHref}${baseHref.includes('?') ? '&' : '?'}view=${view}`;
+// lapChart.ts swaps the two state class sets (TAB_ON / TAB_OFF there) when the tab changes.
+const tabClass = '-mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm font-semibold transition hover:text-white';
+const on = 'border-brand-primary text-white';
+const off = 'border-transparent text-white/50';
+---
+
+{hasChart && (
+  <div class="mt-6 flex gap-2 border-b border-white/10" role="tablist" aria-label="Results views" data-results-tabs>
+    <a
+      href={withView('results')}
+      role="tab"
+      id="results-tab-results"
+      aria-selected="true"
+      aria-controls="results-panel-results"
+      tabindex="0"
+      class={`${tabClass} ${on}`}
+      data-results-tab="results"
+      data-testid="results-tab-results"
+    >
+      Results
+    </a>
+    <a
+      href={withView('chart')}
+      role="tab"
+      id="results-tab-chart"
+      aria-selected="false"
+      aria-controls="results-panel-chart"
+      tabindex="-1"
+      class={`${tabClass} ${off}`}
+      data-results-tab="chart"
+      data-testid="results-tab-chart"
+    >
+      Lap Chart
+    </a>
+  </div>
+)}

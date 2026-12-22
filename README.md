@@ -45,6 +45,8 @@ Everything is managed in the browser under `/admin`: seasons, events, rulesets, 
 
 **Rulebook.** Admin > Rulebook (`/admin/rulebook`) edits the rulebook as markdown with a live preview. Each save becomes the new public version, and the 10 most recent versions are kept, each viewable and restorable. The table `rulebook_versions` is public to read; writes go only through `save_rulebook_version()`, which refuses non-admins, empty input and a save from an editor opened before someone else's save (`supabase/checks/rulebook-fixtures.sql` checks this in CI). Raw HTML in the markdown is shown as text and only web, email and in-page links stay links (`src/lib/rulebookMarkdown.ts`, shared by the page and the preview).
 
+**Lap charts.** Admins and Staff upload iRacing lap-chart JSON exports, one file per session, from a round's results page ("Upload lap chart") or from Admin > Lap Charts (`/admin/lap-charts`), which lists a season's rounds with a dot per session and takes many files at once. Each file is read in the browser, matched to Practice, Qualifying or Race N by its drivers, and saved as a compact record through `save_session_lap_chart()`, which re-checks every limit; the gzipped original goes to the private `lap-charts` bucket. Visitors see the chart (Gaps, Positions and Lap times) on the results page's Lap Chart tab and a lap strip in each expanded row, read through the masked view `session_lap_charts_shown` via `/results/<id>/laps.json`. Only full Admins can delete a chart (`supabase/checks/lap-charts-fixtures.sql` checks this in CI).
+
 ## Architecture
 
 - **Hybrid rendering.** Astro runs with `output: 'hybrid'` on the Cloudflare adapter. Most data-driven pages set `export const prerender = false` and render at the edge on each request.

@@ -1,0 +1,66 @@
+---
+// The class chips (C3, FR4.1): "All N", then one chip per class with its badge, name and driver count in the
+// session shown. The current chip is marked data-active and aria-current; a class with nobody in this
+// session is shown disabled. On phones (inside the filters dialog) the name is kept for screen readers.
+import ClassBadge from './ClassBadge.astro';
+
+export interface ClassChoice {
+  key: string;
+  name: string;
+  count: number;
+  href: string;
+}
+
+interface Props {
+  allHref: string;
+  allCount: number;
+  classes: ClassChoice[];
+  activeKey: string;
+}
+
+const { allHref, allCount, classes, activeKey } = Astro.props;
+---
+
+<div class="flex flex-col gap-1.5" data-class-links>
+  <span class="text-xs font-semibold uppercase tracking-wide text-white/40" id="class-links-label">Class</span>
+  <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="class-links-label">
+    <a
+      href={allHref}
+      class="btn btn-neutral btn-sm rounded-lg"
+      data-active={activeKey === 'all' ? 'true' : undefined}
+      aria-current={activeKey === 'all' ? 'page' : undefined}
+      data-keep-view
+      data-testid="class-link-all"
+    >
+      All <span class="text-white/50">{allCount}</span>
+    </a>
+    {classes.map((c) =>
+      c.count > 0 || c.key === activeKey ? (
+        <a
+          href={c.href}
+          class="btn btn-neutral btn-sm gap-1.5 rounded-lg"
+          data-active={c.key === activeKey ? 'true' : undefined}
+          aria-current={c.key === activeKey ? 'page' : undefined}
+          aria-label={`${c.name}, ${c.count} drivers`}
+          data-keep-view
+          data-testid={`class-link-${c.key}`}
+        >
+          <ClassBadge className={c.name} size="sm" decorative />
+          <span>{c.name}</span>
+          <span class="text-white/50">{c.count}</span>
+        </a>
+      ) : (
+        <span
+          class="btn btn-neutral btn-sm cursor-not-allowed gap-1.5 rounded-lg opacity-40"
+          aria-disabled="true"
+          title={`No ${c.name} drivers in this session`}
+          data-testid={`class-link-${c.key}`}
+        >
+          <ClassBadge className={c.name} size="sm" decorative />
+          <span>{c.name}</span>
+          <span>0</span>
+        </span>
+      ),
+    )}
+  </div>
+</div>

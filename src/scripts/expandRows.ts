@@ -13,6 +13,11 @@ function toggleExpandRow(row: HTMLElement) {
   row.setAttribute('aria-expanded', String(!expanded));
   detail.classList.toggle('hidden', expanded);
   row.querySelector<HTMLElement>('[data-chevron]')?.classList.toggle('rotate-90', !expanded);
+  // The first expand tells listeners (lapChart.ts draws the lap strip) the detail row is now on screen.
+  if (!expanded && !detail.hasAttribute('data-expanded-once')) {
+    detail.setAttribute('data-expanded-once', '');
+    detail.dispatchEvent(new CustomEvent('row:expand', { bubbles: true }));
+  }
 }
 
 function initExpandRows() {
