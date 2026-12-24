@@ -64,6 +64,31 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     expect(panel).toContain('Couldn’t load the lap chart — try again.');
   });
 
+  it('switches views with icon buttons, never links, so the router does not reload the fragment', () => {
+    const tabs = SRC['/src/components/ResultsTabs.astro'];
+    expect(tabs).not.toContain('<a ');
+    expect(tabs.match(/<button\s+type="button"\s+role="tab"/g)).toHaveLength(2);
+    expect(FRAGMENT).toMatch(
+      /<div class="relative" data-results-views-anchor>\s*<ResultsTabs hasChart=\{sessionLapChart !== null\} \/>/,
+    );
+  });
+
+  it('hides the load error with the hidden class, because flex beats the hidden attribute', () => {
+    const panel = SRC['/src/components/LapChartPanel.astro'];
+    expect(panel).toMatch(/<div data-lap-chart-error class="[^"]*\bhidden\b[^"]*"/);
+    expect(panel).not.toMatch(/data-lap-chart-error hidden/);
+  });
+
+  it('offers the chart filters and drops the hover subtitle', () => {
+    const panel = SRC['/src/components/LapChartPanel.astro'];
+    expect(panel).toContain('Lead Lap Finishers Only');
+    expect(panel).toContain('data-chart-stepper="min-finish"');
+    expect(panel).toContain('value={gridSize}');
+    expect(panel).toMatch(/data-chart-stepper="floor" data-chart-laps-only/);
+    expect(panel).toContain('value="10"');
+    expect(panel).not.toContain('Hover or tap a line');
+  });
+
   it('reads the lap-chart index in the first stage and carries on without it', () => {
     const firstStage = FRAGMENT.slice(
       FRAGMENT.indexOf('await Promise.all(['),
@@ -94,7 +119,7 @@ describe('media line (C1)', () => {
 });
 
 describe('results table columns (C6, C7)', () => {
-  it('adds +/-, Gap, Avg and Pits, and a lap strip mount in the expanded row', () => {
+  it('adds +/-, Gap, Avg and Pits, and the driver chart mounts in the expanded row', () => {
     for (const key of ['plusminus', 'margin', 'avg', 'pits']) {
       expect(TABLE, key).toContain(`data-sort-key="${key}"`);
       expect(TABLE, key).toContain(`data-col="${key}"`);
@@ -103,8 +128,13 @@ describe('results table columns (C6, C7)', () => {
     expect(TABLE).toContain('const columnCount = showClass ? 13 : 12;');
     expect(TABLE).toContain('<td colspan={columnCount}');
     expect(TABLE).toMatch(
-      /\{hasLapChart && row\.custId !== undefined && \(\s*<div class="mb-4" data-lap-strip/,
+      /\{hasLapChart && row\.custId !== undefined && \(\s*<div class="mb-4 grid[^"]*sm:grid-cols-2" data-lap-strip/,
     );
+    expect(TABLE).toContain('data-driver-chart="gaps"');
+    expect(TABLE).toContain('data-driver-chart="positions"');
+    // +/- sits right after Start.
+    expect(TABLE).toMatch(/data-sort-key="start">Start<\/th>\s*<th[^>]*data-sort-key="plusminus"/);
+    expect(TABLE.indexOf('data-col="start"')).toBeLessThan(TABLE.indexOf('data-col="plusminus"'));
     expect(TABLE).toContain('>Pit stops</td>');
   });
 });
@@ -131,7 +161,10 @@ describe('script loading and the upload dialog (C8)', () => {
     for (const path of NEW_MARKUP) {
       const text = SRC[path];
       expect(text, path).toBeDefined();
-      for (const tag of text.match(/<button\b[^>]*>/g) ?? []) expect(tag, path).toMatch(/class="btn\b/);
+      // The chart's steppers copy the Incidents page's Minimum Starts stepper, whose buttons are not .btn.
+      for (const tag of text.match(/<button\b[^>]*>/g) ?? []) {
+        if (!tag.includes('data-chart-step')) expect(tag, path).toMatch(/class="btn\b/);
+      }
       for (const m of text.matchAll(/class=\{?[`"][^`"]*\brounded-full\b[^`"]*[`"]/g)) {
         expect(m[0], path).toMatch(/h-2\.5 w-2\.5/);
       }

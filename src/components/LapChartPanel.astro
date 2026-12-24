@@ -13,6 +13,8 @@ export interface LapChartDriverMeta {
   className: string | null;
   car: string | null;
   start: number | null;
+  /** Place in the table shown (1 = winner, or class winner in a class view). */
+  finish: number;
 }
 
 interface Props {
@@ -35,6 +37,13 @@ interface Props {
 const { src, kind, classKey, driverMeta, canReplace, canDelete, sessionLabel, apiUrl, subsessionId, session, raceNumber } =
   Astro.props;
 const views = kind === 'race' ? ['gaps', 'positions', 'laps'] : ['laps'];
+// Minimum Finish starts at the full grid shown, so every driver is drawn.
+const gridSize = Math.max(1, driverMeta.length);
+const stepperBox = 'flex h-9 items-stretch overflow-hidden rounded-md border border-white/15 focus-within:border-brand-primary';
+const stepButton = 'w-9 text-lg leading-none text-white/70 hover:bg-white/5 hover:text-white';
+const stepInput =
+  'w-14 border-x border-white/15 bg-transparent px-1 text-center text-sm text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+const filterLabel = 'text-xs font-semibold uppercase tracking-wide text-white/40';
 const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions', laps: 'Lap times' };
 ---
 
@@ -53,9 +62,9 @@ const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions'
 >
   <script type="application/json" is:inline data-lap-chart-meta set:html={safeJson(driverMeta)} />
   <div class="rounded-xl border border-white/10 bg-brand-ink p-4">
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
       {views.length > 1 && (
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Chart view">
+        <div class="flex h-9 flex-wrap items-center gap-1.5" role="group" aria-label="Chart view">
           {views.map((v, i) => (
             <button
               type="button"
@@ -70,22 +79,65 @@ const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions'
           ))}
         </div>
       )}
-      {views.length === 1 && <h2 class="font-display text-xl">Lap times</h2>}
-      <p class="ml-auto text-xs text-white/40" data-lap-chart-legend>
-        {kind === 'race'
-          ? 'Hover or tap a line to highlight it. Gold dots mark pit stops.'
-          : 'Laps over 107% of a driver’s best are cut short.'}
-      </p>
+      {views.length === 1 && <h2 class="flex h-9 items-center font-display text-xl">Lap times</h2>}
+
+      {/* Chart filters (lapChart.ts). They change only what the chart draws, never the table. */}
+      {kind === 'race' && (
+        <label class="flex h-9 cursor-pointer items-center gap-2 text-sm text-white/80">
+          <input type="checkbox" class="h-4 w-4 accent-brand-primary" data-chart-lead-lap data-testid="lap-chart-lead-lap" />
+          Lead Lap Finishers Only
+        </label>
+      )}
+      <div class="flex flex-col gap-1.5" data-chart-stepper="min-finish">
+        <span class={filterLabel}>Minimum Finish</span>
+        <div class={stepperBox}>
+          <button type="button" class={stepButton} data-chart-step="-1" aria-label="Decrease minimum finish">&minus;</button>
+          <input
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max={gridSize}
+            step="1"
+            value={gridSize}
+            aria-label="Minimum Finish"
+            class={stepInput}
+            data-chart-stepper-input
+            data-testid="lap-chart-min-finish"
+          />
+          <button type="button" class={stepButton} data-chart-step="1" aria-label="Increase minimum finish">+</button>
+        </div>
+      </div>
+      {/* Lap times only: how many seconds below the fastest lap the chart reaches before it floors. */}
+      <div class="hidden flex-col gap-1.5" data-chart-stepper="floor" data-chart-laps-only>
+        <span class={filterLabel}>Seconds to Floor</span>
+        <div class={stepperBox}>
+          <button type="button" class={stepButton} data-chart-step="-1" aria-label="Decrease seconds to floor">&minus;</button>
+          <input
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="600"
+            step="1"
+            value="10"
+            aria-label="Seconds to Floor"
+            class={stepInput}
+            data-chart-stepper-input
+            data-testid="lap-chart-floor"
+          />
+          <button type="button" class={stepButton} data-chart-step="1" aria-label="Increase seconds to floor">+</button>
+        </div>
+      </div>
     </div>
 
     <div class="mt-4 overflow-x-auto" data-lap-chart-scroll>
       <div class="min-w-[640px]">
         <div data-lap-chart-skeleton class="h-80 animate-pulse rounded-md bg-white/5" aria-hidden="true"></div>
-        <div data-lap-chart-plot role="img" aria-label="Lap chart" class="hidden" data-testid="lap-chart-plot"></div>
+        <div data-lap-chart-plot role="img" aria-label="Lap chart" class="relative hidden" data-testid="lap-chart-plot"></div>
       </div>
     </div>
 
-    <div data-lap-chart-error hidden class="mt-4 flex flex-wrap items-center gap-3 text-sm text-white/70" role="alert">
+    {/* Hidden with the `hidden` class: `flex` would beat the hidden attribute and always show it. */}
+    <div data-lap-chart-error class="mt-4 hidden flex-wrap items-center gap-3 text-sm text-white/70" role="alert">
       <span>Couldn’t load the lap chart — try again.</span>
       <button type="button" class="btn btn-neutral btn-sm" data-lap-chart-retry data-testid="lap-chart-retry">Retry</button>
     </div>

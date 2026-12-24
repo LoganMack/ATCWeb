@@ -1,6 +1,7 @@
 /**
  * The lap chart scripts' pure parts (C4, C5, C7, C8; BR2.2, BR4.4): the address state, one fetch per laps.json
- * address and a retry after a failure, the SVG views, the lap strip and the upload dialog's request bodies.
+ * address and a retry after a failure, the SVG views and their filters, pit stop labels, a row's driver charts,
+ * the view buttons' room check and the upload dialog's request bodies.
  * Runs in Node: no `document`, so the scripts bind nothing on import.
  */
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,11 @@ import {
   readView,
   renderChartSvg,
   renderDataTable,
-  renderStripSvg,
+  DEFAULT_FLOOR_SECONDS,
+  fitsBeside,
+  inOutLabel,
+  renderDriverChartSvg,
+  visibleDrivers,
   withViewParams,
   type DriverMeta,
 } from '../../src/scripts/lapChart';
@@ -34,7 +39,7 @@ const parsed = parseLapChartText(FIXTURE);
 const meta = new Map<number, DriverMeta>(
   parsed.drivers.map((d, i) => [
     d.cust_id,
-    { cust_id: d.cust_id, name: `Driver <${i}>`, short: `D. ${i}`, className: i % 2 ? 'Gamma' : 'Alpha', car: d.car_number, start: i + 1 },
+    { cust_id: d.cust_id, name: `Driver <${i}>`, short: `D. ${i}`, className: i % 2 ? 'Gamma' : 'Alpha', car: d.car_number, start: i + 1, finish: i + 1 },
   ]),
 );
 
@@ -114,13 +119,103 @@ describe('chart rendering (C5)', () => {
   });
 });
 
-describe('lap strip (C7)', () => {
-  it('draws a bar per lap with a title naming the lap and its time', () => {
-    const driver = parsed.drivers[0];
-    const svg = renderStripSvg(driver);
-    expect(svg.match(/<rect /g)).toHaveLength(driver.lap_times.length);
-    expect(svg).toMatch(/<title>Lap 1: \d+:\d{2}\.\d{3}/);
-    expect(svg).toContain('class="text-brand-blue"');
+describe('chart filters (owner feedback)', () => {
+  const model = buildChartModel(parsed.drivers);
+  const ids = parsed.drivers.map((d) => d.cust_id);
+  const leadLapCount = Math.max(...parsed.drivers.map((d) => d.lap_times.length));
+
+  it('keeps every driver by default, and drops drivers who finished below Minimum Finish', () => {
+    expect(visibleDrivers(parsed.drivers, meta, { leadLapOnly: false, minFinish: ids.length, leadLapCount }).size).toBe(ids.length);
+    expect([...visibleDrivers(parsed.drivers, meta, { leadLapOnly: false, minFinish: 2, leadLapCount })]).toEqual(ids.slice(0, 2));
+  });
+
+  it('keeps only lead lap finishers when asked', () => {
+    const short = { ...parsed.drivers[1], lap_times: parsed.drivers[1].lap_times.slice(0, -1) };
+    const drivers = [parsed.drivers[0], short];
+    expect([...visibleDrivers(drivers, meta, { leadLapOnly: true, minFinish: 99, leadLapCount })]).toEqual([ids[0]]);
+    expect(visibleDrivers(drivers, meta, { leadLapOnly: false, minFinish: 99, leadLapCount }).size).toBe(2);
+  });
+
+  it('draws only the visible drivers, in the chart and in the hidden table', () => {
+    const visible = new Set(ids.slice(0, 2));
+    const svg = renderChartSvg(model, 'gaps', meta, { visible, floorSeconds: DEFAULT_FLOOR_SECONDS });
+    expect(svg.match(/data-series=/g)).toHaveLength(2);
+    expect(renderDataTable(model, 'gaps', meta, visible).match(/<tr><th scope="row">/g)).toHaveLength(2);
+  });
+
+  it('floors the lap times view Seconds to Floor below the fastest lap', () => {
+    const fastest = Math.min(...parsed.drivers.flatMap((d) => d.lap_times.filter((t) => t > 0)));
+    const svg = renderChartSvg(model, 'laps', meta, { visible: null, floorSeconds: 5 });
+    // The bottom tick is the fastest lap plus 5 s.
+    const bottom = Math.round(fastest + 50000);
+    const ms = Math.round(bottom / 10);
+    const label = `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
+    expect(svg).toContain(`>${label}</text>`);
+  });
+});
+
+describe('pit stop labels (owner feedback)', () => {
+  const series = {
+    cust_id: 1,
+    car_number: '1',
+    positions: [],
+    gaps: [],
+    pitLaps: [2],
+    best: 900000,
+    lapTimes: [
+      { lap: 1, time: 900000, display: 900000, clipped: false },
+      { lap: 2, time: 1200000, display: 963000, clipped: true },
+      { lap: 3, time: 1100000, display: 963000, clipped: true },
+      { lap: 4, time: -1, display: null, clipped: false },
+    ],
+  };
+
+  it('adds the in-lap and out-lap times together', () => {
+    expect(inOutLabel(series, 2)).toBe('In+Out Lap Time: 3:50.000');
+  });
+
+  it('says N/A when either lap has no time', () => {
+    expect(inOutLabel(series, 3)).toBe('In+Out Lap Time: N/A');
+    expect(inOutLabel(series, 4)).toBe('In+Out Lap Time: N/A');
+  });
+
+  it('puts the label on the chart’s pit dots instead of a title', () => {
+    // The trimmed fixture has no stops, so the first driver pits on lap 3 (the pitted flag is 2).
+    const pitted = parsed.drivers.map((d, i) => (i === 0 ? { ...d, flags: d.flags.map((f, lap) => (lap === 2 ? f | 2 : f)) } : d));
+    const model = buildChartModel(pitted);
+    const svg = renderChartSvg(model, 'gaps', meta);
+    expect(model.series[0].pitLaps).toEqual([3]);
+    expect(svg).toContain('data-pit-label="In+Out Lap Time: ');
+    // Drawn after every line, so no driver's wide hit line covers a dot.
+    expect(svg.indexOf('data-pit-label')).toBeGreaterThan(svg.lastIndexOf('data-series='));
+    expect(svg).not.toContain('<title>Pit stop');
+  });
+});
+
+describe('a row’s driver charts (C7, owner feedback)', () => {
+  const model = buildChartModel(parsed.drivers);
+  const id = parsed.drivers[0].cust_id;
+
+  it('draws the driver’s gap and position lines across the row', () => {
+    const gaps = renderDriverChartSvg(model, id, 'gaps', meta)!;
+    const positions = renderDriverChartSvg(model, id, 'positions', meta)!;
+    expect(gaps).toContain('aria-label="Gap to the leader by lap for Driver &#60;0&#62;"');
+    expect(positions).toContain('>P1</text>');
+    for (const svg of [gaps, positions]) {
+      expect(svg).toContain('class="block h-auto w-full text-white"');
+      expect(svg.match(/<path /g)).toHaveLength(1);
+    }
+  });
+
+  it('draws nothing for a driver without laps', () => {
+    expect(renderDriverChartSvg(model, -1, 'gaps', meta)).toBeNull();
+  });
+});
+
+describe('view buttons room check (owner feedback)', () => {
+  it('floats the buttons only when they fit beside the table', () => {
+    expect(fitsBeside(1000, 1100, 36)).toBe(true);
+    expect(fitsBeside(1000, 1040, 36)).toBe(false);
   });
 });
 
