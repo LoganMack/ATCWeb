@@ -60,7 +60,10 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     expect(panel).toContain('role="tabpanel"');
     expect(panel).toContain('role="img"');
     expect(panel).toContain('set:html={safeJson(driverMeta)}');
-    expect(panel).toContain('min-w-[640px]');
+    // Drawn at the frame's width: no sideways scroll wrapper.
+    expect(panel).toContain('data-lap-chart-frame');
+    expect(panel).not.toContain('overflow-x-auto');
+    expect(panel).not.toMatch(/min-w-\[\d+px\]/);
     expect(panel).toContain('Couldn’t load the lap chart — try again.');
   });
 
@@ -79,13 +82,20 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     expect(panel).not.toMatch(/data-lap-chart-error hidden/);
   });
 
-  it('offers the chart filters and drops the hover subtitle', () => {
+  it('offers the chart filters in order: Graph, the steppers, then the checkbox, and drops the subtitle', () => {
     const panel = SRC['/src/components/LapChartPanel.astro'];
-    expect(panel).toContain('Lead Lap Finishers Only');
-    expect(panel).toContain('data-chart-stepper="min-finish"');
+    const order = [
+      '<span class={filterLabel}>Graph</span>',
+      'data-chart-stepper="min-finish"',
+      'data-chart-stepper="floor" data-chart-has-floor',
+      'Lead Lap Finishers Only',
+    ].map((marker) => panel.indexOf(marker));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(panel).toContain('data-lap-chart-graph');
+    expect(panel).not.toContain('data-lap-chart-view');
     expect(panel).toContain('value={gridSize}');
-    expect(panel).toMatch(/data-chart-stepper="floor" data-chart-laps-only/);
-    expect(panel).toContain('value="10"');
+    expect(panel).toContain("value={views[0] === 'gaps' ? '120' : '10'}");
     expect(panel).not.toContain('Hover or tap a line');
   });
 

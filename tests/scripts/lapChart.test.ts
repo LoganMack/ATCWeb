@@ -16,7 +16,12 @@ import {
   renderChartSvg,
   renderDataTable,
   DEFAULT_FLOOR_SECONDS,
+  DEFAULT_GAP_FLOOR_SECONDS,
+  chartGeometry,
   fitsBeside,
+  hoverPoint,
+  nearestLap,
+  valueLabel,
   inOutLabel,
   renderDriverChartSvg,
   visibleDrivers,
@@ -107,7 +112,8 @@ describe('chart rendering (C5)', () => {
       expect(svg).not.toContain('Driver <0>');
       expect(svg).toContain('Driver &#60;0&#62;');
     }
-    expect(renderChartSvg(model, 'gaps', meta)).toContain('+60 s / lapped');
+    // No more "+60 s / lapped" band: the gap view has a floor like the lap times view.
+    expect(renderChartSvg(model, 'gaps', meta)).not.toContain('lapped');
   });
 
   it('describes the chart and lists every value in the hidden table', () => {
@@ -146,11 +152,65 @@ describe('chart filters (owner feedback)', () => {
   it('floors the lap times view Seconds to Floor below the fastest lap', () => {
     const fastest = Math.min(...parsed.drivers.flatMap((d) => d.lap_times.filter((t) => t > 0)));
     const svg = renderChartSvg(model, 'laps', meta, { visible: null, floorSeconds: 5 });
+    expect(DEFAULT_FLOOR_SECONDS).toBe(10);
     // The bottom tick is the fastest lap plus 5 s.
     const bottom = Math.round(fastest + 50000);
     const ms = Math.round(bottom / 10);
     const label = `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
     expect(svg).toContain(`>${label}</text>`);
+  });
+});
+
+describe('floors, width and line hover (owner feedback, round 2)', () => {
+  const model = buildChartModel(parsed.drivers);
+
+  it('draws at the width it is given, so the chart never scrolls sideways', () => {
+    expect(renderChartSvg(model, 'gaps', meta, { visible: null, width: 420 })).toContain('viewBox="0 0 420 320" width="420"');
+    expect(chartGeometry(model, 'gaps', { visible: null, width: 100 }).width).toBe(240);
+  });
+
+  it('floors the gap view 120 s behind the leader by default', () => {
+    expect(DEFAULT_GAP_FLOOR_SECONDS).toBe(120);
+    const svg = renderChartSvg(model, 'gaps', meta);
+    expect(svg).toContain('>+120s</text>');
+    expect(renderChartSvg(model, 'gaps', meta, { visible: null, floorSeconds: 10 })).toContain('>+2.5s</text>');
+  });
+
+  it('runs a line past the floor off the bottom instead of flattening it, and clips it to the plot', () => {
+    const plot = chartGeometry(model, 'gaps', { visible: null, floorSeconds: 1 });
+    const behind = model.series.find((s) => s.gaps.some((g) => g.gap !== null && g.gap > 20000))!;
+    const lap = behind.gaps.findIndex((g) => g.gap !== null && g.gap > 20000);
+    expect(plot.y(behind, lap)!).toBeGreaterThan(plot.bottom + 10);
+    const svg = renderChartSvg(model, 'laps', meta, { visible: null, floorSeconds: 1 });
+    expect(svg).toContain('<clipPath id="lap-chart-clip">');
+    expect(svg).toContain('<g clip-path="url(#lap-chart-clip)"><g role="list">');
+  });
+
+  it('snaps the pointer to the nearest lap and labels its gap, position or lap time', () => {
+    const plot = chartGeometry(model, 'positions', { visible: null, width: 960 });
+    expect(nearestLap(plot, plot.left - 50)).toBe(0);
+    expect(nearestLap(plot, plot.x(3) + 2)).toBe(3);
+    expect(nearestLap(plot, plot.right + 50)).toBe(model.lapCount);
+    const s = model.series[0];
+    expect(valueLabel(s, 'positions', 0)).toMatch(/^P\d+$/);
+    expect(valueLabel(s, 'laps', 1)).toMatch(/^\d+:\d{2}\.\d{3}$/);
+    const point = hoverPoint(plot, s, 'positions', plot.x(2), 'D. 0')!;
+    expect(point.x).toBeCloseTo(plot.x(2));
+    expect(point.label).toBe(`D. 0 · Lap 2 · ${valueLabel(s, 'positions', 2)}`);
+  });
+
+  it('gives no hover point below the floor', () => {
+    const plot = chartGeometry(model, 'gaps', { visible: null, floorSeconds: 1 });
+    const behind = model.series.find((s) => s.gaps.some((g) => g.gap !== null && g.gap > 20000))!;
+    const lap = behind.gaps.findIndex((g) => g.gap !== null && g.gap > 20000);
+    expect(hoverPoint(plot, behind, 'gaps', plot.x(lap), 'x')).toBeNull();
+  });
+
+  it('carries a hover dot on the chart and on a row chart, which has a wide hit line', () => {
+    expect(renderChartSvg(model, 'gaps', meta)).toContain('data-hover-dot');
+    const row = renderDriverChartSvg(model, parsed.drivers[0].cust_id, 'gaps', meta)!;
+    expect(row).toContain('data-hover-dot');
+    expect(row).toContain('stroke="transparent" stroke-width="10"');
   });
 });
 
@@ -203,7 +263,7 @@ describe('a row’s driver charts (C7, owner feedback)', () => {
     expect(positions).toContain('>P1</text>');
     for (const svg of [gaps, positions]) {
       expect(svg).toContain('class="block h-auto w-full text-white"');
-      expect(svg.match(/<path /g)).toHaveLength(1);
+      expect(svg.match(/<path /g)).toHaveLength(2);
     }
   });
 

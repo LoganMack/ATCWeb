@@ -1,13 +1,12 @@
 /**
- * The results page's lap chart (C4, C5, C7; FR3, BR2.2, BR4.4): the Results | Lap Chart buttons (floated
- * beside the table when there is room), the chart's Gaps, Positions and Lap times views drawn as SVG with
- * their filters (Lead Lap Finishers Only, Minimum Finish, Seconds to Floor), pit stop labels, a driver's gap
- * and position charts in an expanded row, and full-admin Delete. The page's lap data comes from laps.json, fetched once per address. ?view= and ?chart= live only in
- * the address bar and in the session and class links (replaceState), never in the server's cache key.
- * Colours come from theme tokens through currentColor, so both themes work.
+ * The results page's lap chart (C4, C5, C7; FR3, BR4.4): the Results | Lap Chart buttons, the Gaps, Positions
+ * and Lap times graphs drawn as SVG at the frame's width (never a sideways scroll) with their filters, hover
+ * labels for pit stops and the nearest lap on a line, a driver's charts in an expanded row, and full-admin
+ * Delete. laps.json is fetched once per address. ?view= and ?chart= live only in the address bar and the
+ * session and class links, never in the server's cache key. Colours follow theme tokens via currentColor.
  */
 import { CLASS_BADGE_COLOR } from '../lib/classColors';
-import { GAP_BAND, buildChartModel, formatGap, formatLapTime, type ChartModel, type DriverSeries } from '../lib/lapCharts/chartModel';
+import { buildChartModel, formatGap, formatLapTime, type ChartModel, type DriverSeries } from '../lib/lapCharts/chartModel';
 import type { LapChartPayload } from '../lib/lapCharts/types';
 
 export type ResultsView = 'results' | 'chart';
@@ -28,18 +27,28 @@ export interface DriverMeta {
 export interface ChartFilters {
   /** Drivers to draw; null draws everyone. */
   visible: ReadonlySet<number> | null;
-  /** Lap times view: how far below the fastest lap, in seconds, the chart floors. */
-  floorSeconds: number;
+  /** Gaps and Lap times: how many seconds below the top the chart's floor sits; lines past it run off. */
+  floorSeconds?: number;
+  /** Pixel width to draw at (the frame's width); the chart never scrolls sideways. */
+  width?: number;
 }
 
+/** Seconds to Floor defaults: 10 s below the fastest lap, 120 s behind the leader. */
 export const DEFAULT_FLOOR_SECONDS = 10;
+export const DEFAULT_GAP_FLOOR_SECONDS = 120;
+export type FloorView = 'gaps' | 'laps';
+
+export function defaultFloor(view: ChartView): number {
+  return view === 'gaps' ? DEFAULT_GAP_FLOOR_SECONDS : DEFAULT_FLOOR_SECONDS;
+}
 
 const CHART_VIEWS: readonly ChartView[] = ['gaps', 'positions', 'laps'];
 const HEIGHT = 320;
-const PAD = { left: 44, right: 120, top: 14, bottom: 30 };
-/** Height of the "+60 s / lapped" band under the gaps plot. */
-const BAND = 28;
-const LAP_WIDTH = 22;
+const PAD = { left: 52, top: 14, bottom: 30 };
+/** Room for the end-of-line names: less on a phone. */
+const padRight = (width: number) => (width < 560 ? 64 : 120);
+const DEFAULT_WIDTH = 960;
+const MIN_WIDTH = 240;
 const DIM = '0.12';
 /** The view buttons' two layouts: a row above the table, or a column floated just right of it. */
 const VIEWS_INLINE = ['mt-6', 'justify-end'];
@@ -79,84 +88,126 @@ export function classColour(className: string | null | undefined): string {
   return (className && CLASS_BADGE_COLOR[className]) || 'text-white/70';
 }
 
-interface Plot {
+export interface Plot {
   width: number;
   x: (lap: number) => number;
-  /** Y for the series on a lap, or null for no point. */
+  /** Y for the series on a lap (below `bottom` when past the floor), or null for no point. */
   y: (series: DriverSeries, lap: number) => number | null;
   firstLap: number;
+  lapCount: number;
+  /** The plot area: lines are clipped to it, so a line past the floor runs off the bottom. */
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
   axis: string;
 }
 
-function plotFor(model: ChartModel, view: ChartView, filters: ChartFilters): Plot {
+/** Seconds as an axis label: whole seconds, or one decimal when the step needs it. */
+function secondsLabel(tenThousandths: number): string {
+  const sec = tenThousandths / 10000;
+  return Number.isInteger(sec) ? String(sec) : sec.toFixed(1);
+}
+
+/** The geometry of one graph at a width: its axes and where each driver's point on each lap sits. */
+export function chartGeometry(model: ChartModel, view: ChartView, filters: ChartFilters = { visible: null }): Plot {
   const firstLap = view === 'laps' ? 1 : 0;
   const lapSpan = Math.max(1, model.lapCount - firstLap);
-  const width = Math.max(640, PAD.left + PAD.right + lapSpan * LAP_WIDTH);
-  const plotW = width - PAD.left - PAD.right;
-  const x = (lap: number) => PAD.left + ((lap - firstLap) / lapSpan) * plotW;
+  const width = Math.max(MIN_WIDTH, Math.round(filters.width ?? DEFAULT_WIDTH));
+  const left = PAD.left;
+  const right = width - padRight(width);
+  const top = PAD.top;
   const bottom = HEIGHT - PAD.bottom;
+  const x = (lap: number) => left + ((lap - firstLap) / lapSpan) * (right - left);
   const tick = (y: number, label: string) =>
-    `<line x1="${PAD.left}" x2="${width - PAD.right}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity="0.08"/>` +
-    `<text x="${PAD.left - 6}" y="${y + 3}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.45">${escapeHtml(label)}</text>`;
+    `<line x1="${left}" x2="${right}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="currentColor" stroke-opacity="0.08"/>` +
+    `<text x="${left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.45">${escapeHtml(label)}</text>`;
+  const base = { width, x, firstLap, lapCount: model.lapCount, left, right, top, bottom };
   let ticks = '';
 
   if (view === 'positions') {
     const count = Math.max(1, model.series.length);
-    const step = (bottom - PAD.top) / Math.max(1, count - 1);
-    for (let p = 1; p <= count; p += count > 20 ? 5 : count > 10 ? 2 : 1) ticks += tick(PAD.top + (p - 1) * step, `P${p}`);
+    const step = (bottom - top) / Math.max(1, count - 1);
+    for (let p = 1; p <= count; p += count > 20 ? 5 : count > 10 ? 2 : 1) ticks += tick(top + (p - 1) * step, `P${p}`);
     return {
-      width,
-      x,
-      firstLap,
+      ...base,
       axis: ticks,
-      y: (s, lap) => (s.positions[lap] == null ? null : PAD.top + ((s.positions[lap] as number) - 1) * step),
+      y: (s, lap) => (s.positions[lap] == null ? null : top + ((s.positions[lap] as number) - 1) * step),
     };
   }
 
+  const floor = Math.max(1, filters.floorSeconds ?? defaultFloor(view)) * 10000;
+
   if (view === 'gaps') {
-    const top = PAD.top;
-    const plotBottom = bottom - BAND;
-    const scale = (gap: number) => top + (Math.min(gap, GAP_BAND) / GAP_BAND) * (plotBottom - top);
-    for (const s of [0, 15, 30, 45, 60]) ticks += tick(scale(s * 10000), s === 0 ? 'Leader' : `+${s}s`);
-    ticks +=
-      `<rect x="${PAD.left}" y="${plotBottom + 4}" width="${width - PAD.left - PAD.right}" height="${BAND - 6}" fill="currentColor" fill-opacity="0.05"/>` +
-      `<text x="${PAD.left + 6}" y="${plotBottom + BAND / 2 + 4}" font-size="10" fill="currentColor" fill-opacity="0.45">+60 s / lapped</text>`;
+    // The leader on top, the floor Seconds to Floor behind; lapped and far-behind drivers run off the bottom.
+    const scale = (gap: number) => top + (gap / floor) * (bottom - top);
+    for (let i = 0; i <= 4; i++) {
+      const gap = (floor * i) / 4;
+      ticks += tick(scale(gap), i === 0 ? 'Leader' : `+${secondsLabel(gap)}s`);
+    }
     return {
-      width,
-      x,
-      firstLap,
+      ...base,
       axis: ticks,
       y: (s, lap) => {
         const point = s.gaps[lap];
-        if (!point || point.gap === null) return null;
-        return point.band ? plotBottom + BAND / 2 + 1 : scale(point.gap);
+        return !point || point.gap === null ? null : scale(point.gap);
       },
     };
   }
 
-  // Lap times: the fastest lap shown at the top, the floor Seconds to Floor below it; slower laps sit on it.
+  // Lap times: the fastest lap shown at the top, the floor Seconds to Floor slower; slower laps run off it.
   let lo = Infinity;
   for (const s of model.series) {
     if (filters.visible && !filters.visible.has(s.cust_id)) continue;
     for (const p of s.lapTimes) if (p.time > 0) lo = Math.min(lo, p.time);
   }
   if (!Number.isFinite(lo)) lo = 0;
-  const hi = lo + Math.max(1, filters.floorSeconds) * 10000;
-  const scale = (t: number) => PAD.top + ((Math.min(t, hi) - lo) / (hi - lo)) * (bottom - PAD.top);
+  const scale = (t: number) => top + ((t - lo) / floor) * (bottom - top);
   for (let i = 0; i <= 4; i++) {
-    const t = lo + ((hi - lo) * i) / 4;
+    const t = lo + (floor * i) / 4;
     ticks += tick(scale(t), formatLapTime(Math.round(t)));
   }
   return {
-    width,
-    x,
-    firstLap,
+    ...base,
     axis: ticks,
     y: (s, lap) => {
       const p = s.lapTimes[lap - 1];
       return p && p.time > 0 ? scale(p.time) : null;
     },
   };
+}
+
+/** The lap whose point is nearest an x in the chart's own units. */
+export function nearestLap(plot: Pick<Plot, 'x' | 'firstLap' | 'lapCount' | 'left' | 'right'>, svgX: number): number {
+  const span = Math.max(1, plot.lapCount - plot.firstLap);
+  const lap = Math.round(plot.firstLap + ((svgX - plot.left) / (plot.right - plot.left)) * span);
+  return Math.max(plot.firstLap, Math.min(plot.lapCount, lap));
+}
+
+/** A line's value on a lap, as its hover label shows it: the gap, the position or the lap time. */
+export function valueLabel(series: DriverSeries, view: ChartView, lap: number): string | null {
+  if (view === 'positions') return series.positions[lap] == null ? null : `P${series.positions[lap]}`;
+  if (view === 'gaps') {
+    const g = series.gaps[lap]?.gap;
+    return g == null ? null : g === 0 ? 'Leader' : formatGap(g);
+  }
+  const p = series.lapTimes[lap - 1];
+  return p && p.time > 0 ? formatLapTime(p.time) : null;
+}
+
+/** "Name · Lap 12 · +4.213" for the point nearest svgX on a line, or null off the plot or without a value. */
+export function hoverPoint(
+  plot: Plot,
+  series: DriverSeries,
+  view: ChartView,
+  svgX: number,
+  name: string,
+): { x: number; y: number; label: string } | null {
+  const lap = nearestLap(plot, svgX);
+  const y = plot.y(series, lap);
+  const value = valueLabel(series, view, lap);
+  if (y === null || value === null || y < plot.top - 4 || y > plot.bottom + 4) return null;
+  return { x: plot.x(lap), y, label: `${name} · ${lap === 0 ? 'Start' : `Lap ${lap}`} · ${value}` };
 }
 
 /** The pit stop label: the in-lap and out-lap times added together, or N/A when either is missing. */
@@ -187,15 +238,15 @@ export function renderChartSvg(
   model: ChartModel,
   view: ChartView,
   meta: ReadonlyMap<number, DriverMeta>,
-  filters: ChartFilters = { visible: null, floorSeconds: DEFAULT_FLOOR_SECONDS },
+  filters: ChartFilters = { visible: null },
 ): string {
-  const plot = plotFor(model, view, filters);
-  const bottom = HEIGHT - PAD.bottom;
+  const plot = chartGeometry(model, view, filters);
+  const bottom = plot.bottom;
   let xTicks = '';
   const every = model.lapCount > 40 ? 10 : model.lapCount > 15 ? 5 : 1;
   for (let lap = plot.firstLap; lap <= model.lapCount; lap++) {
     if (lap % every !== 0 && lap !== plot.firstLap) continue;
-    xTicks += `<text x="${plot.x(lap)}" y="${bottom + 18}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.45">${lap === 0 ? 'Start' : lap}</text>`;
+    xTicks += `<text x="${plot.x(lap).toFixed(1)}" y="${bottom + 18}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.45">${lap === 0 ? 'Start' : lap}</text>`;
   }
   const shown = model.series.filter((s) => !filters.visible || filters.visible.has(s.cust_id));
   // Pit dots go in their own layer above every line, so no other driver's hit line covers them.
@@ -243,12 +294,16 @@ export function renderChartSvg(
       );
     })
     .join('');
+  // Lines, names and pit dots are clipped to the plot area (with room for a stroke at the edges), so a line
+  // past the floor runs off the bottom instead of flattening onto it.
+  const clip = `<clipPath id="lap-chart-clip"><rect x="0" y="${plot.top - 4}" width="${plot.width}" height="${plot.bottom - plot.top + 8}"/></clipPath>`;
   return (
-    `<svg viewBox="0 0 ${plot.width} ${HEIGHT}" width="${plot.width}" height="${HEIGHT}" class="block text-white" data-view="${view}" aria-hidden="true">` +
+    `<svg viewBox="0 0 ${plot.width} ${HEIGHT}" width="${plot.width}" height="${HEIGHT}" class="block max-w-full text-white" data-view="${view}" aria-hidden="true">` +
+    `<defs>${clip}</defs>` +
     plot.axis +
     xTicks +
-    `<g role="list">${lines}</g>` +
-    dotLayer +
+    `<g clip-path="url(#lap-chart-clip)"><g role="list">${lines}</g>${dotLayer}</g>` +
+    HOVER_DOT +
     '</svg>'
   );
 }
@@ -292,6 +347,13 @@ export function renderDataTable(
   return `<caption>${caption}</caption><thead><tr>${head.join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
 
+/** The hover label box for pit stops and line points; lapChart.ts fills and places it. */
+const TOOLTIP =
+  '<div data-chart-tooltip role="tooltip" class="pointer-events-none absolute z-10 hidden w-max rounded-md bg-brand-ink px-2 py-1 text-[11px] font-semibold text-white shadow-lg ring-1 ring-white/15"></div>';
+
+/** The dot that marks the nearest point on a hovered line; lapChart.ts moves and colours it. */
+const HOVER_DOT = '<circle data-hover-dot r="5" fill="currentColor" class="hidden" pointer-events="none"/>';
+
 const MINI = { width: 480, height: 150, left: 44, right: 10, top: 10, bottom: 22 };
 
 /**
@@ -306,64 +368,88 @@ export function renderDriverChartSvg(
 ): string | null {
   const series = model.series.find((s) => s.cust_id === custId);
   if (!series || model.lapCount === 0) return null;
-  const { width, height, left, right, top, bottom } = MINI;
-  const plotBottom = height - bottom;
-  const x = (lap: number) => left + (lap / model.lapCount) * (width - left - right);
-  let value: (lap: number) => number | null;
-  let lo: number;
-  let hi: number;
-  let label: (v: number) => string;
-  if (view === 'positions') {
-    lo = 1;
-    hi = Math.max(2, model.series.length);
-    value = (lap) => series.positions[lap] ?? null;
-    label = (v) => `P${Math.round(v)}`;
-  } else {
-    lo = 0;
-    hi = 0;
-    for (const g of series.gaps) if (g.gap !== null) hi = Math.max(hi, g.gap);
-    if (hi === 0) hi = 10000;
-    value = (lap) => series.gaps[lap]?.gap ?? null;
-    label = (v) => (v === 0 ? 'Leader' : formatGap(v));
-  }
-  const y = (v: number) => top + ((v - lo) / (hi - lo)) * (plotBottom - top);
+  const g = driverChartGeometry(model, series, view);
+  const { width, height, left, right } = MINI;
   let axis = '';
-  for (const v of [lo, (lo + hi) / 2, hi]) {
+  for (const v of [g.lo, (g.lo + g.hi) / 2, g.hi]) {
+    const y = g.y(v).toFixed(1);
     axis +=
-      `<line x1="${left}" x2="${width - right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.08"/>` +
-      `<text x="${left - 6}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.45">${escapeHtml(label(v))}</text>`;
+      `<line x1="${left}" x2="${width - right}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity="0.08"/>` +
+      `<text x="${left - 6}" y="${(g.y(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.45">${escapeHtml(g.axisLabel(v))}</text>`;
   }
   const every = model.lapCount > 40 ? 10 : model.lapCount > 15 ? 5 : 1;
   for (let lap = 0; lap <= model.lapCount; lap += every) {
-    axis += `<text x="${x(lap).toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.45">${lap === 0 ? 'Start' : lap}</text>`;
+    axis += `<text x="${g.x(lap).toFixed(1)}" y="${height - 6}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.45">${lap === 0 ? 'Start' : lap}</text>`;
   }
   let d = '';
   let pen = false;
   for (let lap = 0; lap <= model.lapCount; lap++) {
-    const v = value(lap);
-    if (v === null) {
+    const y = g.plot.y(series, lap);
+    if (y === null) {
       pen = false;
       continue;
     }
-    d += `${pen ? 'L' : 'M'}${x(lap).toFixed(1)} ${y(v).toFixed(1)}`;
+    d += `${pen ? 'L' : 'M'}${g.x(lap).toFixed(1)} ${y.toFixed(1)}`;
     pen = true;
   }
   const dots = series.pitLaps
     .map((lap) => {
-      const v = value(lap);
-      return v === null
+      const y = g.plot.y(series, lap);
+      return y === null
         ? ''
-        : `<circle cx="${x(lap).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4" class="text-brand-gold" fill="currentColor" data-pit-label="${escapeHtml(inOutLabel(series, lap))}"/>`;
+        : `<circle cx="${g.x(lap).toFixed(1)}" cy="${y.toFixed(1)}" r="4" class="text-brand-gold" fill="currentColor" data-pit-label="${escapeHtml(inOutLabel(series, lap))}"/>`;
     })
     .join('');
   const what = view === 'positions' ? 'Position' : 'Gap to the leader';
   const name = meta.get(custId)?.name ?? 'This driver';
+  const colour = classColour(meta.get(custId)?.className);
   return (
     `<svg viewBox="0 0 ${width} ${height}" class="block h-auto w-full text-white" role="img" aria-label="${escapeHtml(`${what} by lap for ${name}`)}">` +
     axis +
-    `<g class="${classColour(meta.get(custId)?.className)}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</g>` +
+    `<g class="${colour}" data-series="${custId}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
+    `<path d="${d}" fill="none" stroke="transparent" stroke-width="10"/></g>` +
+    dots +
+    HOVER_DOT +
     '</svg>'
   );
+}
+
+/** A row chart's scale: its own range (P1 to the last place, or the leader to the driver's largest gap). */
+export function driverChartGeometry(
+  model: ChartModel,
+  series: DriverSeries,
+  view: 'gaps' | 'positions',
+): { plot: Plot; x: (lap: number) => number; y: (v: number) => number; lo: number; hi: number; axisLabel: (v: number) => string } {
+  const { width, height, left, right, top, bottom } = MINI;
+  const plotBottom = height - bottom;
+  const x = (lap: number) => left + (lap / Math.max(1, model.lapCount)) * (width - left - right);
+  let lo = 0;
+  let hi = 0;
+  if (view === 'positions') {
+    lo = 1;
+    hi = Math.max(2, model.series.length);
+  } else {
+    for (const g of series.gaps) if (g.gap !== null) hi = Math.max(hi, g.gap);
+    if (hi === 0) hi = 10000;
+  }
+  const y = (v: number) => top + ((v - lo) / (hi - lo)) * (plotBottom - top);
+  const plot: Plot = {
+    width,
+    x,
+    firstLap: 0,
+    lapCount: model.lapCount,
+    left,
+    right: width - right,
+    top,
+    bottom: plotBottom,
+    axis: '',
+    y: (s, lap) => {
+      const v = view === 'positions' ? s.positions[lap] : s.gaps[lap]?.gap;
+      return v == null ? null : y(v);
+    },
+  };
+  const axisLabel = (v: number) => (view === 'positions' ? `P${Math.round(v)}` : v === 0 ? 'Leader' : formatGap(v));
+  return { plot, x, y, lo, hi, axisLabel };
 }
 
 // ---- Page wiring ----
@@ -396,8 +482,15 @@ interface PanelState {
   view: ResultsView;
   leadLapOnly: boolean;
   minFinish: number;
-  floorSeconds: number;
+  /** Seconds to Floor, kept apart for Gaps and Lap times. */
+  floor: Record<FloorView, number>;
+  /** The width the chart was last drawn at, so a resize redraws only when it changed. */
+  drawnWidth: number;
 }
+
+/** Each drawn chart's lookup from a line and a pointer x to the nearest point and its label. */
+type HoverLookup = (custId: number, svgX: number) => { x: number; y: number; label: string } | null;
+const hoverLookups = new WeakMap<SVGSVGElement, HoverLookup>();
 
 const states = new WeakMap<HTMLElement, PanelState>();
 
@@ -467,12 +560,22 @@ function selectTab(state: PanelState, view: ResultsView, focus = false): void {
 }
 
 /** Shows Seconds to Floor only on the Lap times view. */
+/** Shows Seconds to Floor on Gaps and Lap times, holding that graph's own value. */
 function syncFilterControls(state: PanelState): void {
-  for (const el of state.panel.querySelectorAll<HTMLElement>('[data-chart-laps-only]')) {
-    const on = state.chart === 'laps';
-    el.classList.toggle('hidden', !on);
-    el.classList.toggle('flex', on);
+  const graph = state.panel.querySelector<HTMLSelectElement>('[data-lap-chart-graph]');
+  if (graph) graph.value = state.chart;
+  const hasFloor = state.chart !== 'positions';
+  for (const el of state.panel.querySelectorAll<HTMLElement>('[data-chart-has-floor]')) {
+    el.classList.toggle('hidden', !hasFloor);
+    el.classList.toggle('flex', hasFloor);
   }
+  const floor = state.panel.querySelector<HTMLInputElement>('[data-chart-stepper="floor"] [data-chart-stepper-input]');
+  if (floor && hasFloor) floor.value = String(state.floor[state.chart as FloorView]);
+}
+
+/** The chart frame's width, for drawing without a sideways scroll. */
+function frameWidth(panel: HTMLElement): number {
+  return panel.querySelector<HTMLElement>('[data-lap-chart-frame]')?.clientWidth || 0;
 }
 
 function showError(panel: HTMLElement, on: boolean): void {
@@ -508,10 +611,25 @@ async function draw(state: PanelState): Promise<void> {
       minFinish: state.minFinish,
       leadLapCount,
     });
-    const filters: ChartFilters = { visible, floorSeconds: state.floorSeconds };
-    plot.innerHTML =
-      renderChartSvg(model, state.chart, state.meta, filters) +
-      '<div data-pit-tooltip role="tooltip" class="pointer-events-none absolute z-10 hidden w-max rounded-md bg-brand-ink px-2 py-1 text-[11px] font-semibold text-white shadow-lg ring-1 ring-white/15"></div>';
+    const width = frameWidth(panel) || undefined;
+    const filters: ChartFilters = {
+      visible,
+      floorSeconds: state.chart === 'positions' ? undefined : state.floor[state.chart],
+      width,
+    };
+    plot.innerHTML = renderChartSvg(model, state.chart, state.meta, filters) + TOOLTIP;
+    state.drawnWidth = width ?? 0;
+    const svg = plot.querySelector('svg');
+    if (svg) {
+      const geometry = chartGeometry(model, state.chart, filters);
+      const view = state.chart;
+      hoverLookups.set(svg, (custId, svgX) => {
+        const series = model.series.find((s) => s.cust_id === custId);
+        if (!series || (visible && !visible.has(custId))) return null;
+        const m = state.meta.get(custId);
+        return hoverPoint(geometry, series, view, svgX, m?.short || (series.car_number ? `#${series.car_number}` : 'Driver'));
+      });
+    }
     plot.setAttribute('aria-label', chartSummary(model, state.chart, state.meta));
     plot.classList.remove('hidden');
     if (table) table.innerHTML = renderDataTable(model, state.chart, state.meta, visible);
@@ -534,13 +652,13 @@ function highlight(svg: SVGElement | null, custId: string | null): void {
   }
 }
 
-/** Shows a pit dot's In+Out label beside it, inside the plot's box (its nearest positioned ancestor). */
-function showPitLabel(dot: SVGCircleElement | null): void {
-  const box = dot?.closest<HTMLElement>('[data-lap-chart-plot], [data-driver-chart]');
-  const tip = box?.querySelector<HTMLElement>('[data-pit-tooltip]');
-  if (!tip || !box || !dot) return;
-  tip.textContent = dot.dataset.pitLabel ?? '';
-  const dotBox = dot.getBoundingClientRect();
+/** Shows a label above an anchor (a pit dot or the hover dot), inside its chart box. */
+function showLabel(anchor: Element, text: string): void {
+  const box = anchor.closest<HTMLElement>('[data-lap-chart-plot], [data-driver-chart]');
+  const tip = box?.querySelector<HTMLElement>('[data-chart-tooltip]');
+  if (!tip || !box) return;
+  tip.textContent = text;
+  const dotBox = anchor.getBoundingClientRect();
   const frame = box.getBoundingClientRect();
   const x = dotBox.left + dotBox.width / 2 - frame.left;
   const y = dotBox.top - frame.top;
@@ -550,8 +668,41 @@ function showPitLabel(dot: SVGCircleElement | null): void {
   tip.style.top = `${y > tip.offsetHeight + 8 ? y - tip.offsetHeight - 6 : y + dotBox.height + 6}px`;
 }
 
-function hidePitLabels(root: ParentNode): void {
-  for (const tip of root.querySelectorAll<HTMLElement>('[data-pit-tooltip]')) tip.classList.add('hidden');
+let labelShown = false;
+
+function hideLabels(): void {
+  if (!labelShown) return;
+  labelShown = false;
+  for (const tip of document.querySelectorAll<HTMLElement>('[data-chart-tooltip]')) tip.classList.add('hidden');
+  for (const dot of document.querySelectorAll<SVGCircleElement>('circle[data-hover-dot]')) dot.setAttribute('class', 'hidden');
+}
+
+/** Pit dots show their In+Out time; anywhere else on a line shows the nearest lap's value with a dot. */
+function onChartPointer(e: PointerEvent): void {
+  const target = e.target as Element | null;
+  const pit = target?.closest?.<SVGCircleElement>('circle[data-pit-label]');
+  if (pit) {
+    hideLabels();
+    showLabel(pit, pit.dataset.pitLabel ?? '');
+    labelShown = true;
+    return;
+  }
+  const line = target?.closest?.<SVGGElement>('[data-series]');
+  const svg = line?.ownerSVGElement ?? null;
+  const lookup = svg ? hoverLookups.get(svg) : undefined;
+  const ctm = svg?.getScreenCTM();
+  if (!line || !svg || !lookup || !ctm) return hideLabels();
+  const svgX = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).x;
+  const point = lookup(Number(line.dataset.series), svgX);
+  const dot = svg.querySelector<SVGCircleElement>('circle[data-hover-dot]');
+  if (!point || !dot) return hideLabels();
+  hideLabels();
+  dot.setAttribute('cx', point.x.toFixed(1));
+  dot.setAttribute('cy', point.y.toFixed(1));
+  // The dot takes the line's class colour.
+  dot.setAttribute('class', line.getAttribute('class')?.split(' ').find((c) => c.startsWith('text-')) ?? 'text-white');
+  showLabel(dot, point.label);
+  labelShown = true;
 }
 
 /** Reads a stepper's number, clamped to its min and max. */
@@ -571,9 +722,9 @@ function readFilters(state: PanelState): void {
     min.value = String(state.minFinish);
   }
   const floor = panel.querySelector<HTMLInputElement>('[data-chart-stepper="floor"] [data-chart-stepper-input]');
-  if (floor) {
-    state.floorSeconds = stepperValue(floor, DEFAULT_FLOOR_SECONDS);
-    floor.value = String(state.floorSeconds);
+  if (floor && state.chart !== 'positions') {
+    state.floor[state.chart] = stepperValue(floor, defaultFloor(state.chart));
+    floor.value = String(state.floor[state.chart]);
   }
 }
 
@@ -589,35 +740,15 @@ function bindPanel(panel: HTMLElement): void {
     view: readView(window.location.search),
     leadLapOnly: false,
     minFinish: Infinity,
-    floorSeconds: DEFAULT_FLOOR_SECONDS,
+    floor: { gaps: DEFAULT_GAP_FLOOR_SECONDS, laps: DEFAULT_FLOOR_SECONDS },
+    drawnWidth: 0,
   };
   states.set(panel, state);
-  readFilters(state);
-
-  for (const button of panel.querySelectorAll<HTMLElement>('[data-lap-chart-view]')) {
-    const on = button.dataset.lapChartView === state.chart;
-    button.setAttribute('aria-pressed', String(on));
-    if (on) button.setAttribute('data-active', 'true');
-    else button.removeAttribute('data-active');
-  }
   syncFilterControls(state);
+  readFilters(state);
 
   panel.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
-    const viewButton = target.closest<HTMLElement>('[data-lap-chart-view]');
-    if (viewButton) {
-      state.chart = viewButton.dataset.lapChartView as ChartView;
-      for (const b of panel.querySelectorAll<HTMLElement>('[data-lap-chart-view]')) {
-        const on = b === viewButton;
-        b.setAttribute('aria-pressed', String(on));
-        if (on) b.setAttribute('data-active', 'true');
-        else b.removeAttribute('data-active');
-      }
-      syncFilterControls(state);
-      void draw(state);
-      syncLinks(state);
-      return;
-    }
     const step = target.closest<HTMLElement>('[data-chart-step]');
     if (step) {
       const input = step.closest('[data-chart-stepper]')?.querySelector<HTMLInputElement>('[data-chart-stepper-input]');
@@ -640,6 +771,14 @@ function bindPanel(panel: HTMLElement): void {
   });
   panel.addEventListener('change', (e) => {
     const target = e.target as HTMLElement;
+    if (target.matches('[data-lap-chart-graph]')) {
+      const picked = (target as HTMLSelectElement).value as ChartView;
+      state.chart = state.offered.includes(picked) ? picked : state.offered[0];
+      syncFilterControls(state);
+      void draw(state);
+      syncLinks(state);
+      return;
+    }
     if (target.matches('[data-chart-lead-lap], [data-chart-stepper-input]')) {
       readFilters(state);
       void draw(state);
@@ -680,10 +819,16 @@ async function drawDriverCharts(mount: HTMLElement): Promise<void> {
       const view = box.dataset.driverChart === 'positions' ? 'positions' : 'gaps';
       const svg = renderDriverChartSvg(model, custId, view, state.meta);
       box.classList.add('relative');
+      const series = model.series.find((s) => s.cust_id === custId);
       box.innerHTML = svg
-        ? svg +
-          '<div data-pit-tooltip role="tooltip" class="pointer-events-none absolute z-10 hidden w-max rounded-md bg-brand-ink px-2 py-1 text-[11px] font-semibold text-white shadow-lg ring-1 ring-white/15"></div>'
+        ? svg + TOOLTIP
         : '<p class="text-white/40">No laps for this driver.</p>';
+      const drawn = box.querySelector('svg');
+      if (drawn && series) {
+        const { plot } = driverChartGeometry(model, series, view);
+        const name = state.meta.get(custId)?.short || 'Driver';
+        hoverLookups.set(drawn, (_id, svgX) => hoverPoint(plot, series, view, svgX, name));
+      }
     }
   } catch (err) {
     console.error('Failed to load the driver charts:', err);
@@ -755,19 +900,25 @@ export function initLapCharts(): void {
     selectTab(state, next, true);
   });
 
-  // Pit stop labels, on the panel's chart and on a row's driver charts.
-  document.addEventListener('pointerover', (e) => {
-    const dot = (e.target as Element).closest?.<SVGCircleElement>('circle[data-pit-label]') ?? null;
-    if (dot) showPitLabel(dot);
-    else hidePitLabels(document);
-  });
+  // Hover labels on the panel's chart and on a row's driver charts: pit stops, and the nearest lap on a line.
+  document.addEventListener('pointermove', onChartPointer);
+  document.addEventListener('pointerdown', onChartPointer);
 
   document.addEventListener('row:expand', (e) => {
     const mount = (e.target as HTMLElement).querySelector?.<HTMLElement>('[data-lap-strip]');
     if (mount) void drawDriverCharts(mount);
   });
 
-  window.addEventListener('resize', placeViewButtons);
+  let resizeFrame = 0;
+  window.addEventListener('resize', () => {
+    placeViewButtons();
+    // Redraw at the frame's new width; the laps are cached, so this fetches nothing.
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      const state = currentState();
+      if (state && state.view === 'chart' && frameWidth(state.panel) !== state.drawnWidth) void draw(state);
+    });
+  });
 }
 
 // Bound now and on every astro:page-load, which the fragment loader dispatches after inserting the fragment.
