@@ -1,14 +1,17 @@
 ---
-// Results | Lap Chart switch (C4, FR3.1): two icon buttons. lapChart.ts floats them in a column just right of
-// the table, above the admin Edit Results button, when the window has room there, and otherwise leaves them in
-// a row above the table. Buttons, not links, so the page's router never reloads the fragment on a switch;
-// lapChart.ts keeps ?view= in the address with replaceState. Left out when the session has no lap chart. The
-// server renders Results selected and ignores ?view=, so the fragment has one cached copy (BR4.4).
+// The results page's view buttons (C4, FR3.1): Results Table and Lap Chart, and for a race Pit Stop Rankings and
+// Driver Consistency. resultsViews.ts floats them in a column just right of the table, above the admin Edit
+// Results button, when the window has room there, and otherwise leaves them in a row above the table. Buttons,
+// not links, so the page's router never reloads the fragment on a switch; resultsViews.ts keeps ?view= in the
+// address with replaceState. Left out when the session has no lap chart. The server renders the results table
+// selected and ignores ?view=, so the fragment has one cached copy (BR4.4).
 interface Props {
   hasChart: boolean;
+  /** Races also get Pit Stop Rankings and Driver Consistency. */
+  isRace: boolean;
 }
 
-const { hasChart } = Astro.props;
+const { hasChart, isRace } = Astro.props;
 ---
 
 {hasChart && (
@@ -25,8 +28,8 @@ const { hasChart } = Astro.props;
       id="results-tab-results"
       aria-selected="true"
       aria-controls="results-panel-results"
-      aria-label="Results table"
-      title="Results table"
+      aria-label="Results Table"
+      title="Results Table"
       tabindex="0"
       class="btn btn-neutral btn-sm !px-2"
       data-active="true"
@@ -45,8 +48,8 @@ const { hasChart } = Astro.props;
       id="results-tab-chart"
       aria-selected="false"
       aria-controls="results-panel-chart"
-      aria-label="Lap chart"
-      title="Lap chart"
+      aria-label="Lap Chart"
+      title="Lap Chart"
       tabindex="-1"
       class="btn btn-neutral btn-sm !px-2"
       data-results-tab="chart"
@@ -58,5 +61,46 @@ const { hasChart } = Astro.props;
         <path d="M7 15l4-5 3 3 5-7" />
       </svg>
     </button>
+    {isRace && (
+      <button
+        type="button"
+        role="tab"
+        id="results-tab-pits"
+        aria-selected="false"
+        aria-controls="results-panel-pits"
+        aria-label="Pit Stop Rankings"
+        title="Pit Stop Rankings"
+        tabindex="-1"
+        class="btn btn-neutral btn-sm !px-2"
+        data-results-tab="pits"
+        data-testid="results-tab-pits"
+      >
+        {/* Stopwatch */}
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2M9 2h6" />
+        </svg>
+      </button>
+    )}
+    {isRace && (
+      <button
+        type="button"
+        role="tab"
+        id="results-tab-consistency"
+        aria-selected="false"
+        aria-controls="results-panel-consistency"
+        aria-label="Driver Consistency"
+        title="Driver Consistency"
+        tabindex="-1"
+        class="btn btn-neutral btn-sm !px-2"
+        data-results-tab="consistency"
+        data-testid="results-tab-consistency"
+      >
+        {/* Two box plots */}
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 3v4M7 15v6M4 7h6v8H4zM4 11h6M17 5v3M17 17v3M14 8h6v9h-6zM14 13h6" />
+        </svg>
+      </button>
+    )}
   </div>
 )}

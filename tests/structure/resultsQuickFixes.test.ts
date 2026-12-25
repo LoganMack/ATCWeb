@@ -63,9 +63,9 @@ describe('Edit Results icon buttons (FR1.1-FR1.4)', () => {
     expect(RESULTS).toMatch(
       /<div\s+class="relative"[^>]*>\s*\{\/\*[\s\S]*?\*\/\}\s*\{canEditResults && \(\s*<form/,
     );
-    // Under the Results | Lap Chart buttons when the session has a lap chart.
+    // Under the four view buttons when the session has a lap chart.
     expect(RESULTS).toContain(
-      "class={`absolute left-full ${sessionLapChart ? 'top-[5.5rem]' : 'top-0'} ml-2 hidden flex-col gap-2`}",
+      "class={`absolute left-full ${sessionLapChart ? 'top-40' : 'top-0'} ml-2 hidden flex-col gap-2`}",
     );
   });
 });
