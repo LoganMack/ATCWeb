@@ -417,11 +417,13 @@ export interface TeamBasic {
   id: string;
   name: string;
   logo_url: string | null;
+  /** The team's primary colour, for the lap chart's Line Color by Team; optional for older fixtures. */
+  primary_color_hex?: string | null;
 }
 
-/** Lean team lookup (id/name/logo only) for showing the team a driver raced for on a given race_score_results row — see `RaceResultRow.team`. Exported (like `driversSelect`) so a caller needing several team-scoped views at once — the homepage standings widget's Alpha/Delta team tabs — can fetch this once and share it via `teamsBasic`, instead of each tab re-fetching it. */
+/** Lean team lookup (id/name/logo/colour) for showing the team a driver raced for on a given race_score_results row — see `RaceResultRow.team`. Exported (like `driversSelect`) so a caller needing several team-scoped views at once — the homepage standings widget's Alpha/Delta team tabs — can fetch this once and share it via `teamsBasic`, instead of each tab re-fetching it. */
 export function getTeamsBasic(env: SupabaseEnv) {
-  return memoized(env, 'getTeamsBasic', [], () => restGet<TeamBasic[]>(env, 'teams?select=id,name,logo_url'));
+  return memoized(env, 'getTeamsBasic', [], () => restGet<TeamBasic[]>(env, 'teams?select=id,name,logo_url,primary_color_hex'));
 }
 
 function teamSeasonLogoKey(teamId: string, seasonId: string): string {

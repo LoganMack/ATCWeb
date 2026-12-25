@@ -19,6 +19,7 @@ import {
 } from './rows';
 import { getRoundBySubsessionId } from './rounds';
 import { formatMargin } from './format';
+import { normaliseLogoColour } from '../circuitCategory';
 import { loadSeasonNumberBookFor, roundParticipantIds, withSeasonNumbers } from '../seasonCarNumbers';
 import {
   fillUnrosteredPositions,
@@ -115,7 +116,7 @@ export interface RaceResultRow {
   /** True when a penalty this reader may see is logged against this driver for this race. */
   hasPenalty: boolean;
   /** The team this driver raced for in this specific race (from `team_id`), or null if unassigned. `logoUrl` is that team's logo AS OF this round's season (0019_team_season_logos.sql) when a historical override exists, otherwise the team's current logo. */
-  team: { name: string; logoUrl: string | null } | null;
+  team: { name: string; logoUrl: string | null; colour?: string | null } | null;
   /** The car this driver used for this specific race (`curated_race_results.car_name`), or null if not recorded. */
   car: { name: string; logoUrl: string | null } | null;
   /**
@@ -325,7 +326,14 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
       intervalTenThousandths: raw.interval_ten_thousandths,
       penaltyOldPosition: oldPosition,
       hasPenalty: false,
-      team: team ? { name: team.name, logoUrl: resolveTeamLogo(team, seasonId, seasonLogoMap) } : null,
+      team: team
+        ? {
+            name: team.name,
+            logoUrl: resolveTeamLogo(team, seasonId, seasonLogoMap),
+            // The team's primary colour, normalised to #rrggbb (the lap chart's Line Color by Team).
+            colour: normaliseLogoColour(team.primary_color_hex),
+          }
+        : null,
       car: raw.car_name ? { name: raw.car_name, logoUrl: carLogoByName.get(raw.car_name) ?? null } : null,
       averageLapFormatted: formatLapTime(
         averageLapTenThousandths !== null ? averageLapTenThousandths / 10000 : null,

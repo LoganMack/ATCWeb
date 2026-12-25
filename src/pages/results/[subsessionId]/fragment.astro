@@ -828,7 +828,13 @@ const sessionLabel = sessionChoices.find((o) => o.key === sessionKey)?.label ?? 
 // Names for the chart's labels, for the drivers on screen only (masked rows keep their stand-in id and name).
 const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
   if (!sessionLapChart) return [];
-  const meta = (row: { driver: { name: string; car_number: number | null }; classId: number | null }, custId: number | undefined, start: number | null) =>
+  // finish is the row's place in the table shown (class order in a class view), for the Minimum Finish filter.
+  // The team (Line Color by Team) is this race's; practice and qualifying take the round's first race's.
+  const raceTeamByCustId = new Map<number, { name: string; colour?: string | null }>();
+  for (const rows of [roundResults.overall.get(activeRaceNumber) ?? [], ...roundResults.overall.values()]) {
+    for (const r of rows) if (r.custId !== undefined && r.team && !raceTeamByCustId.has(r.custId)) raceTeamByCustId.set(r.custId, r.team);
+  }
+  const meta = (row: { driver: { name: string; car_number: number | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number): LapChartDriverMeta | null =>
     custId === undefined
       ? null
       : {
@@ -838,11 +844,14 @@ const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
           className: row.classId !== null ? (classNameById.get(row.classId) ?? null) : null,
           car: row.driver.car_number !== null ? String(row.driver.car_number) : null,
           start,
+          finish,
+          team: raceTeamByCustId.get(custId)?.name ?? null,
+          teamColour: raceTeamByCustId.get(custId)?.colour ?? null,
         };
   const rows =
     category === 'race'
-      ? raceTableRows.map((r) => meta(r, r.custId, r.startingPosition))
-      : (category === 'qualifying' ? qualifyingTableRows : practiceTableRows).map((r) => meta(r, r.custId, null));
+      ? raceTableRows.map((r, i) => meta(r, r.custId, r.startingPosition, i + 1))
+      : (category === 'qualifying' ? qualifyingTableRows : practiceTableRows).map((r, i) => meta(r, r.custId, null, i + 1));
   return rows.filter((m): m is LapChartDriverMeta => m !== null);
 })();
 const lapChartApi = '/admin/lap-charts/api';
@@ -999,8 +1008,6 @@ if (loadError) markUncacheable(Astro);
 
         {raceCard && <RaceSummaryCard card={raceCard} />}
 
-        <ResultsTabs hasChart={sessionLapChart !== null} baseHref={resultsHref(sessionKey, classKey)} />
-
         {isAdmin && !sessionLapChart && sessionHasResults && (
           <div
             class="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-brand-gold/60 px-4 py-3 text-sm text-white/70"
@@ -1024,6 +1031,9 @@ if (loadError) markUncacheable(Astro);
           <ReportIncidentDialog subsessionId={subsessionId} sessionOptions={reportSessionOptions} drivers={reportDrivers} action={formAction} />
         )}
 
+        {/* The Results | Lap Chart buttons float just right of whichever panel shows (lapChart.ts). */}
+        <div class="relative" data-results-views-anchor>
+        <ResultsTabs hasChart={sessionLapChart !== null} />
         <div
           id="results-panel-results"
           role={sessionLapChart ? 'tabpanel' : undefined}
@@ -1046,14 +1056,15 @@ if (loadError) markUncacheable(Astro);
               data-own-driver-id={quickKudos.ownDriverId && kudosDriverById.has(quickKudos.ownDriverId) ? quickKudos.ownDriverId : undefined}
               data-signin-href={`/login?next=${encodeURIComponent(`${shellPath}${Astro.url.search}`)}`}
             >
-            {/* Edit Results: an icon column just outside the table's top-right corner, out of the flow so nothing
-                moves. editIncidents.ts shows it only when the window has room beside the table. */}
+            {/* Edit Results: an icon column just outside the table's top-right corner (under the Results | Lap
+                Chart buttons when there is a chart), out of the flow so nothing moves. editIncidents.ts shows it
+                only when the window has room beside the table. */}
             {canEditResults && (
               <form
                 id="edit-incidents-form"
                 method="post"
                 action={formAction}
-                class="absolute left-full top-0 ml-2 hidden flex-col gap-2"
+                class={`absolute left-full ${sessionLapChart ? 'top-[5.5rem]' : 'top-0'} ml-2 hidden flex-col gap-2`}
                 data-edit-incidents-form
                 data-testid="edit-results-controls"
               >
@@ -1146,6 +1157,7 @@ if (loadError) markUncacheable(Astro);
             raceNumber={lapChartKey.raceNumber}
           />
         )}
+        </div>
 
       </>
     )}
