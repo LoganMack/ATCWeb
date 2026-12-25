@@ -15,6 +15,9 @@ export interface LapChartDriverMeta {
   start: number | null;
   /** Place in the table shown (1 = winner, or class winner in a class view). */
   finish: number;
+  /** The team raced for, and its primary colour (#rrggbb), for Line Color by Team. */
+  team?: string | null;
+  teamColour?: string | null;
 }
 
 interface Props {
@@ -47,6 +50,13 @@ const filterLabel = 'text-xs font-semibold uppercase tracking-wide text-white/40
 const selectClass =
   'h-9 w-36 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5';
 const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions', laps: 'Lap times' };
+const colourModes = [
+  { value: 'class', label: 'by Class' },
+  { value: 'team', label: 'by Team' },
+  { value: 'driver', label: 'by Driver' },
+];
+// The driver checklist, in finishing order, filled down four columns.
+const byFinish = [...driverMeta].sort((a, b) => a.finish - b.finish);
 ---
 
 <section
@@ -72,6 +82,14 @@ const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions'
         <select aria-label="Graph" class={selectClass} data-lap-chart-graph data-testid="lap-chart-graph">
           {views.map((v, i) => (
             <option value={v} selected={i === 0} class="bg-brand-ink text-white">{viewLabel[v]}</option>
+          ))}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1.5">
+        <span class={filterLabel}>Line Color</span>
+        <select aria-label="Line Color" class={selectClass} data-lap-chart-colour data-testid="lap-chart-colour">
+          {colourModes.map((m, i) => (
+            <option value={m.value} selected={i === 0} class="bg-brand-ink text-white">{m.label}</option>
           ))}
         </select>
       </label>
@@ -125,7 +143,7 @@ const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions'
 
     {/* Drawn at this frame's width (and redrawn when it changes), so the chart never scrolls sideways. */}
     <div class="mt-4 min-w-0" data-lap-chart-frame>
-      <div data-lap-chart-skeleton class="h-80 animate-pulse rounded-md bg-white/5" aria-hidden="true"></div>
+      <div data-lap-chart-skeleton class="h-[40rem] animate-pulse rounded-md bg-white/5" aria-hidden="true"></div>
       <div data-lap-chart-plot role="img" aria-label="Lap chart" class="relative hidden" data-testid="lap-chart-plot"></div>
     </div>
 
@@ -134,6 +152,24 @@ const viewLabel: Record<string, string> = { gaps: 'Gaps', positions: 'Positions'
       <span>Couldn’t load the lap chart — try again.</span>
       <button type="button" class="btn btn-neutral btn-sm" data-lap-chart-retry data-testid="lap-chart-retry">Retry</button>
     </div>
+
+    {/* Every driver starts ticked; an unticked driver is left off the chart whatever the filters say. */}
+    {byFinish.length > 0 && (
+      <fieldset class="mt-4 border-t border-white/10 pt-4" data-chart-drivers>
+        <legend class={`${filterLabel} float-left mb-2 w-full`}>Drivers</legend>
+        <div class="clear-left columns-2 gap-x-6 sm:columns-4">
+          {byFinish.map((m) => (
+            <label class="flex cursor-pointer items-center gap-2 py-0.5 text-sm text-white/80 [break-inside:avoid]">
+              <input type="checkbox" checked class="h-4 w-4 shrink-0 accent-brand-primary" data-chart-driver={m.cust_id} />
+              <span class="truncate">
+                <span class="tabular-nums text-white/40">{m.finish}.</span> {m.name}
+                {m.car && <span class="text-white/40">#{m.car}</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    )}
 
     {/* Screen readers' copy of the chart. The wrapper hides it: a table ignores sr-only's 1px width and would
         stretch the page sideways. */}

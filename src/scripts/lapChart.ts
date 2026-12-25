@@ -21,6 +21,44 @@ export interface DriverMeta {
   start: number | null;
   /** Place in the table shown; older pages may not send it. */
   finish?: number;
+  /** The team raced for and its primary colour (#rrggbb), for Line Color by Team. */
+  team?: string | null;
+  teamColour?: string | null;
+}
+
+/** Line Color: the driver's class colour (default), their team's primary colour, or one colour per finishing place. */
+export type LineColour = 'class' | 'team' | 'driver';
+const LINE_COLOURS: readonly LineColour[] = ['class', 'team', 'driver'];
+
+/**
+ * By Driver colours, one per finishing place up to the 60-car grid, the same in every race: gold, silver and
+ * bronze (theme tokens) for the podium, then 57 hues spread by the golden angle so neighbours differ.
+ */
+export const DRIVER_COLOURS: readonly string[] = Array.from({ length: 60 }, (_, i) => {
+  if (i < 3) return '';
+  const hue = Math.round((200 + i * 137.508) % 360);
+  return `hsl(${hue} ${68 + (i % 3) * 10}% ${52 + (i % 2) * 12}%)`;
+});
+const PODIUM_CLASSES = ['text-brand-gold', 'text-brand-silver', 'text-brand-bronze'];
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** The colour attributes for a driver's line: a theme class, or an SVG `color` (which sets currentColor). */
+export function lineColourAttrs(m: DriverMeta | undefined, mode: LineColour): { cls: string; color: string | null } {
+  if (mode === 'team') {
+    const hex = m?.teamColour ?? null;
+    return hex && HEX.test(hex) ? { cls: '', color: hex.toLowerCase() } : { cls: 'text-white/50', color: null };
+  }
+  if (mode === 'driver' && m?.finish) {
+    const i = (m.finish - 1) % DRIVER_COLOURS.length;
+    return i < 3 ? { cls: PODIUM_CLASSES[i], color: null } : { cls: '', color: DRIVER_COLOURS[i] };
+  }
+  return { cls: classColour(m?.className), color: null };
+}
+
+/** The line colour as attribute text for a <g>, with extra classes. */
+function colourAttrText(m: DriverMeta | undefined, mode: LineColour, extra = ''): string {
+  const { cls, color } = lineColourAttrs(m, mode);
+  return ` class="${[extra, cls].filter(Boolean).join(' ')}"${color ? ` color="${escapeHtml(color)}"` : ''}`;
 }
 
 /** What the chart filters leave on screen. */
@@ -31,6 +69,8 @@ export interface ChartFilters {
   floorSeconds?: number;
   /** Pixel width to draw at (the frame's width); the chart never scrolls sideways. */
   width?: number;
+  /** How lines are coloured; by class when left out. */
+  lineColour?: LineColour;
 }
 
 /** Seconds to Floor defaults: 10 s below the fastest lap, 120 s behind the leader. */
@@ -43,7 +83,7 @@ export function defaultFloor(view: ChartView): number {
 }
 
 const CHART_VIEWS: readonly ChartView[] = ['gaps', 'positions', 'laps'];
-const HEIGHT = 320;
+const HEIGHT = 640;
 const PAD = { left: 52, top: 14, bottom: 30 };
 /** Room for the end-of-line names: less on a phone. */
 const padRight = (width: number) => (width < 560 ? 64 : 120);
@@ -285,7 +325,8 @@ export function renderChartSvg(
         ? `<text x="${(last.x + 6).toFixed(1)}" y="${(last.y + 3).toFixed(1)}" font-size="10" fill="currentColor">${escapeHtml(label)}</text>`
         : '';
       return (
-        `<g data-series="${s.cust_id}" class="${classColour(m?.className)}" tabindex="0" role="listitem" aria-label="${escapeHtml(m?.name ?? label)}">` +
+        // No focus outline: a clicked line stays highlighted, and keyboard focus highlights it the same way.
+        `<g data-series="${s.cust_id}"${colourAttrText(m, filters.lineColour ?? 'class', 'outline-none')} tabindex="0" role="listitem" aria-label="${escapeHtml(m?.name ?? label)}">` +
         `<title>${escapeHtml(m?.name ?? label)}</title>` +
         `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
         `<path d="${d}" fill="none" stroke="transparent" stroke-width="10"/>` +
@@ -365,6 +406,7 @@ export function renderDriverChartSvg(
   custId: number,
   view: 'gaps' | 'positions',
   meta: ReadonlyMap<number, DriverMeta>,
+  lineColour: LineColour = 'class',
 ): string | null {
   const series = model.series.find((s) => s.cust_id === custId);
   if (!series || model.lapCount === 0) return null;
@@ -402,11 +444,11 @@ export function renderDriverChartSvg(
     .join('');
   const what = view === 'positions' ? 'Position' : 'Gap to the leader';
   const name = meta.get(custId)?.name ?? 'This driver';
-  const colour = classColour(meta.get(custId)?.className);
+
   return (
     `<svg viewBox="0 0 ${width} ${height}" class="block h-auto w-full text-white" role="img" aria-label="${escapeHtml(`${what} by lap for ${name}`)}">` +
     axis +
-    `<g class="${colour}" data-series="${custId}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
+    `<g${colourAttrText(meta.get(custId), lineColour)} data-series="${custId}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` +
     `<path d="${d}" fill="none" stroke="transparent" stroke-width="10"/></g>` +
     dots +
     HOVER_DOT +
@@ -486,6 +528,9 @@ interface PanelState {
   floor: Record<FloorView, number>;
   /** The width the chart was last drawn at, so a resize redraws only when it changed. */
   drawnWidth: number;
+  lineColour: LineColour;
+  /** Drivers unticked in the list under the chart: never drawn, whatever the filters say. */
+  unticked: Set<number>;
 }
 
 /** Each drawn chart's lookup from a line and a pointer x to the nearest point and its label. */
@@ -611,9 +656,11 @@ async function draw(state: PanelState): Promise<void> {
       minFinish: state.minFinish,
       leadLapCount,
     });
+    for (const id of state.unticked) visible.delete(id);
     const width = frameWidth(panel) || undefined;
     const filters: ChartFilters = {
       visible,
+      lineColour: state.lineColour,
       floorSeconds: state.chart === 'positions' ? undefined : state.floor[state.chart],
       width,
     };
@@ -699,8 +746,11 @@ function onChartPointer(e: PointerEvent): void {
   hideLabels();
   dot.setAttribute('cx', point.x.toFixed(1));
   dot.setAttribute('cy', point.y.toFixed(1));
-  // The dot takes the line's class colour.
-  dot.setAttribute('class', line.getAttribute('class')?.split(' ').find((c) => c.startsWith('text-')) ?? 'text-white');
+  // The dot takes the line's colour: its theme class, or its `color` attribute.
+  dot.setAttribute('class', line.getAttribute('class')?.split(' ').find((c) => c.startsWith('text-')) ?? '');
+  const color = line.getAttribute('color');
+  if (color) dot.setAttribute('color', color);
+  else dot.removeAttribute('color');
   showLabel(dot, point.label);
   labelShown = true;
 }
@@ -742,6 +792,8 @@ function bindPanel(panel: HTMLElement): void {
     minFinish: Infinity,
     floor: { gaps: DEFAULT_GAP_FLOOR_SECONDS, laps: DEFAULT_FLOOR_SECONDS },
     drawnWidth: 0,
+    lineColour: 'class',
+    unticked: new Set(),
   };
   states.set(panel, state);
   syncFilterControls(state);
@@ -777,6 +829,23 @@ function bindPanel(panel: HTMLElement): void {
       syncFilterControls(state);
       void draw(state);
       syncLinks(state);
+      return;
+    }
+    if (target.matches('[data-lap-chart-colour]')) {
+      const picked = (target as HTMLSelectElement).value as LineColour;
+      state.lineColour = LINE_COLOURS.includes(picked) ? picked : 'class';
+      void draw(state);
+      // Open rows' driver charts follow the same colours.
+      for (const mount of document.querySelectorAll<HTMLElement>('[data-lap-strip]')) {
+        if (mount.querySelector('svg')) void drawDriverCharts(mount);
+      }
+      return;
+    }
+    if (target.matches('[data-chart-driver]')) {
+      const id = Number((target as HTMLElement).dataset.chartDriver);
+      if ((target as HTMLInputElement).checked) state.unticked.delete(id);
+      else state.unticked.add(id);
+      void draw(state);
       return;
     }
     if (target.matches('[data-chart-lead-lap], [data-chart-stepper-input]')) {
@@ -817,7 +886,7 @@ async function drawDriverCharts(mount: HTMLElement): Promise<void> {
     const model = modelFor(state, data);
     for (const box of boxes) {
       const view = box.dataset.driverChart === 'positions' ? 'positions' : 'gaps';
-      const svg = renderDriverChartSvg(model, custId, view, state.meta);
+      const svg = renderDriverChartSvg(model, custId, view, state.meta, state.lineColour);
       box.classList.add('relative');
       const series = model.series.find((s) => s.cust_id === custId);
       box.innerHTML = svg

@@ -829,7 +829,12 @@ const sessionLabel = sessionChoices.find((o) => o.key === sessionKey)?.label ?? 
 const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
   if (!sessionLapChart) return [];
   // finish is the row's place in the table shown (class order in a class view), for the Minimum Finish filter.
-  const meta = (row: { driver: { name: string; car_number: number | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number) =>
+  // The team (Line Color by Team) is this race's; practice and qualifying take the round's first race's.
+  const raceTeamByCustId = new Map<number, { name: string; colour?: string | null }>();
+  for (const rows of [roundResults.overall.get(activeRaceNumber) ?? [], ...roundResults.overall.values()]) {
+    for (const r of rows) if (r.custId !== undefined && r.team && !raceTeamByCustId.has(r.custId)) raceTeamByCustId.set(r.custId, r.team);
+  }
+  const meta = (row: { driver: { name: string; car_number: number | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number): LapChartDriverMeta | null =>
     custId === undefined
       ? null
       : {
@@ -840,6 +845,8 @@ const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
           car: row.driver.car_number !== null ? String(row.driver.car_number) : null,
           start,
           finish,
+          team: raceTeamByCustId.get(custId)?.name ?? null,
+          teamColour: raceTeamByCustId.get(custId)?.colour ?? null,
         };
   const rows =
     category === 'race'

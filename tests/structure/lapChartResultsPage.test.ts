@@ -86,6 +86,7 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     const panel = SRC['/src/components/LapChartPanel.astro'];
     const order = [
       '<span class={filterLabel}>Graph</span>',
+      '<span class={filterLabel}>Line Color</span>',
       'data-chart-stepper="min-finish"',
       'data-chart-stepper="floor" data-chart-has-floor',
       'Lead Lap Finishers Only',
@@ -97,6 +98,18 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     expect(panel).toContain('value={gridSize}');
     expect(panel).toContain("value={views[0] === 'gaps' ? '120' : '10'}");
     expect(panel).not.toContain('Hover or tap a line');
+  });
+
+  it('lists every driver under the chart in finishing order, four columns, all ticked', () => {
+    const panel = SRC['/src/components/LapChartPanel.astro'];
+    expect(panel).toContain('const byFinish = [...driverMeta].sort((a, b) => a.finish - b.finish);');
+    expect(panel).toContain('sm:columns-4');
+    expect(panel).toMatch(/<input type="checkbox" checked [^>]*data-chart-driver=\{m\.cust_id\}/);
+    expect(panel.indexOf('data-chart-drivers')).toBeGreaterThan(panel.indexOf('data-lap-chart-frame'));
+    expect(panel).toContain("{ value: 'class', label: 'by Class' }");
+    expect(panel).toContain('h-[40rem]');
+    // The page sends each driver's team colour for Line Color by Team.
+    expect(FRAGMENT).toContain('teamColour: raceTeamByCustId.get(custId)?.colour ?? null');
   });
 
   it('reads the lap-chart index in the first stage and carries on without it', () => {

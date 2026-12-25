@@ -17,6 +17,8 @@ import {
   renderDataTable,
   DEFAULT_FLOOR_SECONDS,
   DEFAULT_GAP_FLOOR_SECONDS,
+  DRIVER_COLOURS,
+  lineColourAttrs,
   chartGeometry,
   fitsBeside,
   hoverPoint,
@@ -107,8 +109,8 @@ describe('chart rendering (C5)', () => {
     for (const view of ['gaps', 'positions', 'laps'] as const) {
       const svg = renderChartSvg(model, view, meta);
       expect(svg.match(/data-series=/g), view).toHaveLength(parsed.drivers.length);
-      expect(svg).toContain('class="text-brand-blue"');
-      expect(svg).toContain('class="text-brand-pink"');
+      expect(svg).toContain('class="outline-none text-brand-blue"');
+      expect(svg).toContain('class="outline-none text-brand-pink"');
       expect(svg).not.toContain('Driver <0>');
       expect(svg).toContain('Driver &#60;0&#62;');
     }
@@ -165,7 +167,7 @@ describe('floors, width and line hover (owner feedback, round 2)', () => {
   const model = buildChartModel(parsed.drivers);
 
   it('draws at the width it is given, so the chart never scrolls sideways', () => {
-    expect(renderChartSvg(model, 'gaps', meta, { visible: null, width: 420 })).toContain('viewBox="0 0 420 320" width="420"');
+    expect(renderChartSvg(model, 'gaps', meta, { visible: null, width: 420 })).toContain('viewBox="0 0 420 640" width="420" height="640"');
     expect(chartGeometry(model, 'gaps', { visible: null, width: 100 }).width).toBe(240);
   });
 
@@ -211,6 +213,51 @@ describe('floors, width and line hover (owner feedback, round 2)', () => {
     const row = renderDriverChartSvg(model, parsed.drivers[0].cust_id, 'gaps', meta)!;
     expect(row).toContain('data-hover-dot');
     expect(row).toContain('stroke="transparent" stroke-width="10"');
+  });
+});
+
+describe('line colours, outline and height (owner feedback, round 3)', () => {
+  const model = buildChartModel(parsed.drivers);
+  const m = (finish: number, extra: Partial<DriverMeta> = {}): DriverMeta => ({
+    cust_id: 1,
+    name: 'A',
+    short: 'A',
+    className: 'Alpha',
+    car: null,
+    start: null,
+    finish,
+    ...extra,
+  });
+
+  it('colours by class by default', () => {
+    expect(lineColourAttrs(m(5), 'class')).toEqual({ cls: 'text-brand-blue', color: null });
+  });
+
+  it('colours by team from its primary colour, and greys a driver without one', () => {
+    expect(lineColourAttrs(m(5, { teamColour: '#AB12CD' }), 'team')).toEqual({ cls: '', color: '#ab12cd' });
+    expect(lineColourAttrs(m(5, { teamColour: null }), 'team')).toEqual({ cls: 'text-white/50', color: null });
+    expect(lineColourAttrs(m(5, { teamColour: 'red"onload' }), 'team').color).toBeNull();
+  });
+
+  it('colours by driver from finishing place: gold, silver, bronze, then 57 distinct colours', () => {
+    expect(['class', 'class', 'class'].map((_, i) => lineColourAttrs(m(i + 1), 'driver').cls)).toEqual([
+      'text-brand-gold',
+      'text-brand-silver',
+      'text-brand-bronze',
+    ]);
+    expect(DRIVER_COLOURS).toHaveLength(60);
+    expect(new Set(DRIVER_COLOURS.slice(3)).size).toBe(57);
+    expect(lineColourAttrs(m(4), 'driver')).toEqual({ cls: '', color: DRIVER_COLOURS[3] });
+    expect(lineColourAttrs(m(60), 'driver').color).toBe(DRIVER_COLOURS[59]);
+  });
+
+  it('puts the colour on each line, drops the focus outline and draws twice as tall', () => {
+    const svg = renderChartSvg(model, 'gaps', meta, { visible: null, lineColour: 'driver' });
+    expect(svg).toContain(`class="outline-none" color="${DRIVER_COLOURS[3]}"`);
+    expect(svg).toContain('class="outline-none text-brand-gold"');
+    expect(svg).toContain('height="640"');
+    const row = renderDriverChartSvg(model, parsed.drivers[0].cust_id, 'gaps', meta, 'driver')!;
+    expect(row).toContain('class="text-brand-gold" data-series=');
   });
 });
 
