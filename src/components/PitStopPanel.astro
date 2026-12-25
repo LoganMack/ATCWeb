@@ -1,0 +1,57 @@
+---
+// Pit Stop Rankings (races with a lap chart): the fastest in lap plus out lap times, one row per stop.
+// pitStopRankings.ts fills the rows from laps.json when the view opens.
+interface Props {
+  /** laps.json address, the same one the Lap Chart uses. */
+  src: string;
+  /** The class shown ('all' or a class key). */
+  classKey: string;
+}
+
+const { src, classKey } = Astro.props;
+const time = 'pl-2 text-right font-medium sm:pl-4';
+---
+
+<section
+  id="results-panel-pits"
+  role="tabpanel"
+  aria-labelledby="results-tab-pits"
+  hidden
+  class="mt-6"
+  data-pit-rankings
+  data-src={src}
+  data-class-key={classKey}
+  data-testid="pit-stops-panel"
+>
+  <div data-view-part="loading" class="space-y-2 rounded-xl border border-white/10 p-4" aria-hidden="true">
+    {Array.from({ length: 10 }, () => <div class="h-7 animate-pulse rounded-md bg-white/5"></div>)}
+  </div>
+
+  <div data-view-part="ready" class="hidden">
+    <div class="rounded-xl border border-white/10" data-pit-table>
+      <table class="data-table w-full border-collapse" data-testid="pit-stops-table">
+        <caption class="sr-only">Pit stop rankings</caption>
+        <thead>
+          <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/60">
+            <th scope="col" class="pl-3 pr-2 font-medium sm:pl-4"><span class="sm:hidden" aria-hidden="true">#</span><span class="sr-only sm:not-sr-only">Rank</span></th>
+            <th scope="col" class="font-medium">Driver</th>
+            <th scope="col" class="hidden pl-4 text-right font-medium sm:table-cell">Lap</th>
+            <th scope="col" class={time}>In<span class="hidden sm:inline"> Lap</span></th>
+            <th scope="col" class={time}>Out<span class="hidden sm:inline"> Lap</span></th>
+            <th scope="col" class={`${time} pr-3 sm:pr-4`}>Total</th>
+          </tr>
+        </thead>
+        <tbody data-pit-rows></tbody>
+      </table>
+    </div>
+    <p class="hidden py-10 text-center text-sm text-white/60" data-pit-empty>
+      No pit stops with a timed in lap and out lap in this {classKey === 'all' ? 'race' : 'class'}.
+    </p>
+    <p class="mt-3 text-xs text-white/60">In lap plus out lap. Stops without a time for both laps are not ranked.</p>
+  </div>
+
+  <div data-view-part="error" class="hidden flex flex-wrap items-center gap-3 text-sm text-white/70" role="alert">
+    <span>Couldn’t load the pit stops — try again.</span>
+    <button type="button" class="btn btn-neutral btn-sm" data-view-retry data-testid="pit-stops-retry">Retry</button>
+  </div>
+</section>

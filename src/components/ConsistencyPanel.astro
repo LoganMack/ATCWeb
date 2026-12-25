@@ -1,0 +1,111 @@
+---
+// Driver Consistency (races with a lap chart): a horizontal box plot of each driver's laps, one row per driver.
+// driverConsistency.ts draws it from laps.json when the view opens. The filters have the Lap Chart's rules but
+// their own settings.
+interface Props {
+  /** laps.json address, the same one the Lap Chart uses. */
+  src: string;
+  /** The class shown ('all' or a class key). */
+  classKey: string;
+  /** The last finishing place in the table shown: where Minimum Finish starts. */
+  lastFinish: number;
+}
+
+const { src, classKey, lastFinish } = Astro.props;
+const filterLabel = 'text-xs font-semibold uppercase tracking-wide text-white/60';
+const stepButton = 'w-9 text-lg leading-none text-white/70 hover:bg-white/5 hover:text-white';
+const orders = [
+  { value: 'finish', label: 'Finishing order' },
+  { value: 'consistent', label: 'Most consistent' },
+  { value: 'median', label: 'Fastest median' },
+];
+---
+
+<section
+  id="results-panel-consistency"
+  role="tabpanel"
+  aria-labelledby="results-tab-consistency"
+  hidden
+  class="mt-6"
+  data-consistency
+  data-src={src}
+  data-class-key={classKey}
+  data-testid="consistency-panel"
+>
+  <div class="rounded-xl border border-white/10 bg-brand-ink p-4">
+    <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
+      <div class="flex flex-col gap-1.5" data-chart-stepper="min-finish">
+        <span class={filterLabel}>Minimum Finish</span>
+        <div class="flex h-9 items-stretch overflow-hidden rounded-md border border-white/15 focus-within:border-brand-primary">
+          <button type="button" class={stepButton} data-chart-step="-1" aria-label="Decrease minimum finish" data-testid="consistency-min-finish-down">&minus;</button>
+          <input
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max={lastFinish}
+            step="1"
+            value={lastFinish}
+            aria-label="Minimum Finish"
+            class="w-14 border-x border-white/15 bg-transparent px-1 text-center text-sm text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            data-chart-stepper-input
+            data-testid="consistency-min-finish"
+          />
+          <button type="button" class={stepButton} data-chart-step="1" aria-label="Increase minimum finish" data-testid="consistency-min-finish-up">+</button>
+        </div>
+      </div>
+      <label class="flex flex-col gap-1.5">
+        <span class={filterLabel}>Order</span>
+        <select
+          aria-label="Order"
+          class="h-9 w-44 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
+          data-consistency-order
+          data-testid="consistency-order"
+        >
+          {orders.map((o, i) => <option value={o.value} selected={i === 0} class="bg-brand-ink text-white">{o.label}</option>)}
+        </select>
+      </label>
+      <label class="flex h-9 cursor-pointer items-center gap-2 text-sm text-white/80">
+        <input type="checkbox" class="h-4 w-4 accent-brand-primary" data-consistency-lead-lap data-testid="consistency-lead-lap" />
+        Lead Lap Finishers Only
+      </label>
+    </div>
+
+    <div data-view-part="loading" class="mt-4 space-y-2" aria-hidden="true">
+      {Array.from({ length: 12 }, () => <div class="h-6 animate-pulse rounded-md bg-white/5"></div>)}
+    </div>
+
+    <div data-view-part="ready" class="mt-4 hidden">
+      {/* Drawn at this frame's width (and redrawn when it changes), so it never scrolls sideways. */}
+      <div class="relative min-w-0" data-consistency-frame>
+        <div
+          role="listbox"
+          tabindex="0"
+          aria-label="Driver consistency"
+          class="outline-none"
+          data-consistency-plot
+          data-testid="consistency-plot"
+        ></div>
+        <div
+          class="pointer-events-none absolute z-10 hidden max-w-full space-y-0.5 rounded-md bg-brand-ink px-3 py-2 text-xs text-white shadow-lg ring-1 ring-white/15"
+          data-consistency-details
+          data-testid="consistency-details"
+        ></div>
+      </div>
+      <p class="hidden py-10 text-center text-sm text-white/60" data-consistency-empty role="status">No drivers match these filters.</p>
+      <p class="mt-3 text-xs text-white/60">
+        Box: the middle half of a driver’s laps. Line: median. Whiskers: the usual range. Dots: every lap used. Spread: the
+        width of the box; smaller is more consistent. Arrowheads mark laps past the edge. Not used: in laps, out laps, lap 1,
+        and car-contact laps 5 seconds or more off the driver’s best.
+      </p>
+      {/* Screen readers' copy. The wrapper hides it: a table ignores sr-only's 1px width and would stretch the page. */}
+      <div class="sr-only">
+        <table data-layout-table data-consistency-table></table>
+      </div>
+    </div>
+
+    <div data-view-part="error" class="mt-4 hidden flex flex-wrap items-center gap-3 text-sm text-white/70" role="alert">
+      <span>Couldn’t load driver consistency — try again.</span>
+      <button type="button" class="btn btn-neutral btn-sm" data-view-retry data-testid="consistency-retry">Retry</button>
+    </div>
+  </div>
+</section>
