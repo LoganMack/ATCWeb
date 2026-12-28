@@ -25,6 +25,8 @@ import {
   visibleDrivers,
   type DriverMeta,
 } from './lapData';
+import { bindFullscreen, fullscreenHeight, setFullscreenReady } from './chartFullscreen';
+import { IMAGE_WIDTH, type ChartImage } from './chartImage';
 import { currentView, onViewOpen } from './resultsViews';
 
 export interface DriverRow {
@@ -51,6 +53,9 @@ const estimate: Measure = (text, size) => text.length * size * 0.56;
 
 const ROW = 28;
 const TOP = 30;
+const BOTTOM = 6;
+/** How far rows shrink or grow to fill the fullscreen box; past the smallest, the box scrolls. */
+const ROW_SCALE = { min: 0.65, max: 1.6 };
 /** Below this frame width there's no Median column and names are short. */
 const NARROW = 540;
 const NAME_MAX = { narrow: 120, wide: 220 };
@@ -115,22 +120,32 @@ const text = (x: number, y: number, value: string, size: number, cls: string, ex
 const END = ' text-anchor="end"';
 const BOLD = ' font-weight="600"';
 
+/** The row height that fills a height with this many rows, within what stays readable. */
+export function rowHeightFor(count: number, height: number): number {
+  const wanted = (height - TOP - BOTTOM) / Math.max(1, count);
+  return Math.max(ROW * ROW_SCALE.min, Math.min(ROW * ROW_SCALE.max, wanted));
+}
+
 /** The plot: a header with the time axis, then a row per driver. */
 export function renderConsistencySvg(
   rows: readonly DriverRow[],
   width: number,
   measure: Measure = estimate,
+  rowHeight = ROW,
 ): string {
   const w = Math.max(240, Math.round(width));
   const narrow = w < NARROW;
-  const nameSize = narrow ? 11 : 13;
+  // Marks grow and shrink with the row; text less so, to stay readable and inside its columns.
+  const scale = rowHeight / ROW;
+  const textScale = Math.max(0.85, Math.min(1.2, scale));
+  const nameSize = (narrow ? 11 : 13) * textScale;
   const nameX = narrow ? 26 : 34;
   const nameMax = narrow ? NAME_MAX.narrow : NAME_MAX.wide;
   const names = rows.map((r) => (narrow ? r.short : r.name));
   const nameWidth = Math.min(nameMax, Math.max(0, ...names.map((n) => measure(n, nameSize))));
   const left = nameX + Math.max(40, nameWidth) + 10;
   const right = w - (narrow ? 46 : 150);
-  const height = TOP + rows.length * ROW + 6;
+  const height = TOP + rows.length * rowHeight + BOTTOM;
   const { start, end } = axisRange(rows);
   // Room at the right for the arrowhead that marks what runs past the edge.
   const x = (t: number) => left + ((t - start) / (end - start)) * (right - left - 10);
@@ -154,8 +169,11 @@ export function renderConsistencySvg(
 
   rows.forEach((row, i) => {
     const { laps, slowest, box } = row.stats;
-    const y = TOP + i * ROW;
-    const cy = y + ROW / 2;
+    const y = TOP + i * rowHeight;
+    const cy = y + rowHeight / 2;
+    const half = 7 * scale;
+    const cap = 4 * scale;
+    const baseline = cy + 4 * textScale;
     const line = (x1: number, y1: number, x2: number, y2: number, strokeWidth = 1.5) =>
       `<line x1="${x1.toFixed(1)}" x2="${x2.toFixed(1)}" y1="${y1}" y2="${y2}" stroke="currentColor" stroke-width="${strokeWidth}"/>`;
     let marks = '';
@@ -163,15 +181,15 @@ export function renderConsistencySvg(
       if (time > end) continue;
       const outside = !box || time < box.low || time > box.high;
       // Dots inside spread a little up and down so they don't hide each other.
-      const dy = outside ? 0 : ((lap * 7) % 9) - 4;
-      marks += `<circle cx="${x(time).toFixed(1)}" cy="${cy + dy}" r="${narrow ? 1.7 : 2}" fill="currentColor" fill-opacity="${outside ? 0.95 : 0.6}"/>`;
+      const dy = outside ? 0 : (((lap * 7) % 9) - 4) * scale;
+      marks += `<circle cx="${x(time).toFixed(1)}" cy="${cy + dy}" r="${((narrow ? 1.7 : 2) * Math.max(1, textScale)).toFixed(1)}" fill="currentColor" fill-opacity="${outside ? 0.95 : 0.6}"/>`;
     }
     if (box && box.low <= end) {
       const upTo = (t: number) => (t > end ? cutAt : x(t));
-      marks += line(x(box.low), cy, upTo(box.q1), cy) + line(x(box.low), cy - 4, x(box.low), cy + 4);
+      marks += line(x(box.low), cy, upTo(box.q1), cy) + line(x(box.low), cy - cap, x(box.low), cy + cap);
       if (box.q3 <= end) {
         marks += line(x(box.q3), cy, upTo(box.high), cy);
-        if (box.high <= end) marks += line(x(box.high), cy - 4, x(box.high), cy + 4);
+        if (box.high <= end) marks += line(x(box.high), cy - cap, x(box.high), cy + cap);
       }
       if (box.q1 <= end) {
         const x1 = x(box.q1);
@@ -180,31 +198,40 @@ export function renderConsistencySvg(
         const stroke = 'stroke="currentColor" stroke-width="1.5"';
         marks +=
           box.q3 <= end
-            ? `<rect x="${x1.toFixed(1)}" y="${cy - 7}" width="${(x2 - x1).toFixed(1)}" height="14" rx="2" ${fill} ${stroke}/>`
+            ? `<rect x="${x1.toFixed(1)}" y="${cy - half}" width="${(x2 - x1).toFixed(1)}" height="${half * 2}" rx="2" ${fill} ${stroke}/>`
             : // Open on the right, so the cut doesn't look like the box's end.
-              `<path data-open-box d="M${x2.toFixed(1)} ${cy - 7}H${x1.toFixed(1)}V${cy + 7}H${x2.toFixed(1)}" ${fill} ${stroke}/>`;
+              `<path data-open-box d="M${x2.toFixed(1)} ${cy - half}H${x1.toFixed(1)}V${cy + half}H${x2.toFixed(1)}" ${fill} ${stroke}/>`;
       }
       if (box.median <= end)
-        marks += `<g class="text-white">${line(x(box.median), cy - 7, x(box.median), cy + 7, 2.5)}</g>`;
+        marks += `<g class="text-white">${line(x(box.median), cy - half, x(box.median), cy + half, 2.5)}</g>`;
     }
     if (slowest > end)
       marks += `<path data-past-edge d="M${right - 2} ${cy}l-6 -3.5v7z" fill="currentColor"/>`;
 
     svg +=
       `<g role="option" id="consistency-row-${i}" aria-selected="false" aria-label="${escapeHtml(rowLabel(row))}" class="scroll-mb-20 scroll-mt-24 ${classColour(row.className)}" data-consistency-row="${i}">` +
-      `<rect x="0" y="${y}" width="${w}" height="${ROW}" fill="${i % 2 ? 'currentColor' : 'transparent'}"${i % 2 ? ' fill-opacity="0.035" class="text-white"' : ''}/>` +
+      `<rect x="0" y="${y}" width="${w}" height="${rowHeight}" fill="${i % 2 ? 'currentColor' : 'transparent'}"${i % 2 ? ' fill-opacity="0.035" class="text-white"' : ''}/>` +
       text(
         0,
-        cy + 5,
+        cy + 5 * textScale,
         Number.isFinite(row.finish) ? String(row.finish) : '—',
-        16,
+        16 * textScale,
         'font-display text-white/70',
       ) +
-      text(nameX, cy + 4, fitText(names[i], nameSize, nameMax, measure), nameSize, 'text-white', BOLD) +
+      text(nameX, baseline, fitText(names[i], nameSize, nameMax, measure), nameSize, 'text-white', BOLD) +
       marks +
-      text(w, cy + 4, box ? formatSpread(box.spread) : '—', nameSize, 'text-white', END + BOLD) +
-      (narrow ? '' : text(w - 62, cy + 4, box ? formatLapTime(box.median) : '—', 13, 'text-white/70', END)) +
-      `<rect data-row-outline x="-6" y="${y + 1}" width="${w + 12}" height="${ROW - 2}" rx="4" fill="none" stroke="currentColor" stroke-width="2" class="hidden text-brand-primary"/>` +
+      text(w, baseline, box ? formatSpread(box.spread) : '—', nameSize, 'text-white', END + BOLD) +
+      (narrow
+        ? ''
+        : text(
+            w - 62,
+            baseline,
+            box ? formatLapTime(box.median) : '—',
+            13 * textScale,
+            'text-white/70',
+            END,
+          )) +
+      `<rect data-row-outline x="-6" y="${y + 1}" width="${w + 12}" height="${rowHeight - 2}" rx="4" fill="none" stroke="currentColor" stroke-width="2" class="hidden text-brand-primary"/>` +
       '</g>';
   });
   return `<svg role="presentation" viewBox="0 0 ${w} ${height}" width="${w}" height="${height}" class="block overflow-visible text-white">${svg}</svg>`;
@@ -352,11 +379,14 @@ async function draw(state: PanelState): Promise<void> {
     showPart(panel, 'ready');
     pick(state, null);
     state.drawnWidth = frameWidth(state);
-    plot.innerHTML = none ? '' : renderConsistencySvg(state.rows, state.drawnWidth, measureOnPage);
+    const fill = fullscreenHeight(panel);
+    const rowHeight = fill === null ? ROW : rowHeightFor(state.rows.length, fill);
+    plot.innerHTML = none ? '' : renderConsistencySvg(state.rows, state.drawnWidth, measureOnPage, rowHeight);
     plot.classList.toggle('hidden', none);
     part(state, '[data-consistency-empty]')?.classList.toggle('hidden', !none);
     const table = part(state, '[data-consistency-table]');
     if (table) table.innerHTML = renderConsistencyTable(state.rows);
+    setFullscreenReady(panel, true);
     if (focused && !none)
       pick(
         state,
@@ -368,7 +398,19 @@ async function draw(state: PanelState): Promise<void> {
   } catch (err) {
     console.error('Failed to load driver consistency:', err);
     showPart(panel, 'error');
+    setFullscreenReady(panel, false);
   }
+}
+
+/** Every row the filters leave, at its normal height, for Download Graph. */
+function chartImage(state: PanelState): ChartImage | null {
+  const count = state.rows.length;
+  if (count === 0) return null;
+  return {
+    svg: renderConsistencySvg(state.rows, IMAGE_WIDTH, measureOnPage),
+    width: IMAGE_WIDTH,
+    height: TOP + count * ROW + BOTTOM,
+  };
 }
 
 function rowAt(target: EventTarget | null): number | null {
@@ -454,6 +496,14 @@ function bindPanel(panel: HTMLElement): void {
   });
   const plot = part<HTMLElement>(state, '[data-consistency-plot]');
   if (plot) bindPlot(state, plot);
+  const frame = part<HTMLElement>(state, '[data-consistency-frame]');
+  if (frame)
+    bindFullscreen(panel, {
+      frame,
+      name: () => 'Driver Consistency',
+      redraw: () => void draw(state),
+      image: async () => chartImage(state),
+    });
   readFilters(state);
   if (currentView() === 'consistency') void draw(state);
 }

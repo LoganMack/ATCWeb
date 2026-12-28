@@ -11,7 +11,8 @@ import DriverLink from '../../components/DriverLink.astro';
 import { seasonOptionAttrs } from '../../lib/seasonSelect';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { getDriverClasses } from '../../lib/db/lookups';
-import { getSeasons, getScoringRulesets, resolveSeasonRuleset } from '../../lib/db/seasons';
+import { getScoringRulesets, resolveSeasonRuleset } from '../../lib/db/seasons';
+import { getFilterSeasons } from '../../lib/seasonFilter';
 import { getStandingsExcludedRoundIds } from '../../lib/db/rounds';
 import {
   displayDriverName,
@@ -67,7 +68,7 @@ function optional<T>(what: string, fallback: T) {
   };
 }
 let classes: Awaited<ReturnType<typeof getDriverClasses>> = [];
-let seasons: Awaited<ReturnType<typeof getSeasons>> = [];
+let seasons: Awaited<ReturnType<typeof getFilterSeasons>> = [];
 let viewRefs: StandingsViewRefs | null = null;
 let headerCircuits: Circuit[] = [];
 let headerLogoBackgrounds: Record<string, LogoBackground> = {};
@@ -79,7 +80,7 @@ try {
   const [classList, seasonList, drivers, excludedIds, rulesets, circuits, layouts, logoBackgrounds, teams, carLogos, seasonLogoRows, book] =
     await Promise.all([
       getDriverClasses(supabaseEnv),
-      getSeasons(supabaseEnv),
+      getFilterSeasons(supabaseEnv),
       driversSelect(supabaseEnv),
       getStandingsExcludedRoundIds(supabaseEnv),
       getScoringRulesets(supabaseEnv),

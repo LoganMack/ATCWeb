@@ -30,7 +30,7 @@ describe('the Advanced Stats shell (BR1.1, BR1.2, NFR1.3)', () => {
     expect(viewAt).toBeLessThan(readsAt);
     expect(SHELL).toContain('[classes, seasons, bannerUrl, lineupRosters] = await Promise.all([');
     const reads = SHELL.slice(readsAt, SHELL.indexOf(']);', readsAt));
-    const order = ['getDriverClasses(', 'getSeasons(', 'getPageBanners(', 'getAllTeamRosters('].map((r) =>
+    const order = ['getDriverClasses(', 'getFilterSeasons(', 'getPageBanners(', 'getAllTeamRosters('].map((r) =>
       reads.indexOf(r),
     );
     expect(order.every((at) => at > -1)).toBe(true);

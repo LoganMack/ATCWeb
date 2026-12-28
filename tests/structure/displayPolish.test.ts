@@ -79,7 +79,19 @@ describe('home Previous Result card', () => {
   it('builds the podium from podiumLayout with a privacy-safe photo', () => {
     expect(HOME_FRAGMENT).toContain('podiumLayout(tab.rows)');
     expect(MARKUP['/src/components/PodiumTile.astro']).toContain('driverPhoto(row.driver)');
-    expect(MARKUP['/src/components/PodiumTile.astro']).toContain('driverInitialBadge(row.driver)');
+  });
+
+  it('puts the car number beside the name and the class icon first in the icon line', () => {
+    const tile = MARKUP['/src/components/PodiumTile.astro'];
+    expect(tile).not.toContain('driverInitialBadge');
+    expect(tile).toMatch(
+      /<\/DriverLink>\s*<\/span>\s*\{row\.driver\.car_number !== null &&[^\n]*data-testid="podium-number"/,
+    );
+    expect(tile.indexOf('data-testid="podium-class"')).toBeGreaterThan(tile.indexOf('podium-number'));
+    expect(tile.indexOf('data-testid="podium-class"')).toBeLessThan(
+      tile.indexOf('data-testid="podium-flag"'),
+    );
+    expect(tile).toMatch(/tabindex="0" aria-label=\{className\}/);
   });
 
   it('labels the open-window link "Submit incident report"', () => {

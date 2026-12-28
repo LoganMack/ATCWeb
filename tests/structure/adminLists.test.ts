@@ -41,14 +41,26 @@ describe('Race Results list (FR4)', () => {
   it('loads every listed round’s winners in one call alongside the layouts', () => {
     expect(page.match(/getRaceWinnersForRounds\(/g)).toHaveLength(1);
     expect(page).toMatch(
-      /await Promise\.all\(\[\s*getRoundLayoutsForSubsessions\(supabaseEnv, roundIds\),\s*getRaceWinnersForRounds\(supabaseEnv, roundIds\),/,
+      /await Promise\.all\(\[\s*getRoundLayoutsForSubsessions\(supabaseEnv, roundIds\),\s*getRaceWinnersForRounds\(supabaseEnv, roundIds\),\s*getOverallWinnersForRounds\(supabaseEnv, roundIds\),/,
     );
   });
 
-  it('shows one line per race with class badges for drivers and logos for teams', () => {
-    expect(page).toContain('data-testid="race-winners"');
-    expect(page).toContain("{races.length > 1 ? `Race ${race.raceNumber}` : 'Race'}");
-    expect(page).toContain('<ClassBadge className={SLOT_CLASS_NAME[w.slot]} />');
-    expect(page).toContain('<TeamLogo name={w.name} logoUrl={w.logoUrl} size="h-5 w-5" />');
+  it('is a table with a row per race and a headed column per winner', () => {
+    expect(page).toContain('<table class="data-table');
+    expect(page).toContain('{rows.map((row) => {');
+    expect(page).toContain('<ClassBadge className={SLOT_CLASS_NAME[slot]} decorative />');
+    expect(page).toContain('<TeamLogo name={winner.name} logoUrl={winner.logoUrl} size="h-5 w-5" />');
+  });
+
+  it('pins All above the season groups and keeps the current season as the default', () => {
+    expect(page).toMatch(
+      /<option value="all" selected=\{showAll\}[^>]*>All<\/option>\s*<optgroup label="Championships"/,
+    );
+    expect(page).toContain('data-filter-default={defaultSeason ? String(defaultSeason.number) : undefined}');
+  });
+
+  it('says when the winners could not be loaded, and does not cache that page', () => {
+    expect(page).toContain('if (loadError || winnersFailed) markUncacheable(Astro);');
+    expect(page).toMatch(/winnersFailed && \(\s*<p[^>]*role="alert"/);
   });
 });

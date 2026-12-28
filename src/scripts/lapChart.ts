@@ -23,6 +23,8 @@ import {
   visibleDrivers,
   type DriverMeta,
 } from './lapData';
+import { bindFullscreen, fullscreenHeight, setFullscreenReady } from './chartFullscreen';
+import { IMAGE_HEIGHT, IMAGE_WIDTH, type ChartImage } from './chartImage';
 import { currentView, onViewOpen, syncLinks, withViewParams } from './resultsViews';
 
 export type ChartView = 'gaps' | 'positions' | 'laps';
@@ -75,6 +77,8 @@ export interface ChartFilters {
   floorSeconds?: number;
   /** Pixel width to draw at (the frame's width); the chart never scrolls sideways. */
   width?: number;
+  /** Pixel height to draw at; the page's own height when left out. */
+  height?: number;
   /** How lines are coloured; by class when left out. */
   lineColour?: LineColour;
 }
@@ -89,12 +93,14 @@ export function defaultFloor(view: ChartView): number {
 }
 
 const CHART_VIEWS: readonly ChartView[] = ['gaps', 'positions', 'laps'];
+const GRAPH_NAMES: Record<ChartView, string> = { gaps: 'Gaps', positions: 'Positions', laps: 'Lap Times' };
 const HEIGHT = 640;
 const PAD = { left: 52, top: 14, bottom: 30 };
 /** Room for the end-of-line names: less on a phone. */
 const padRight = (width: number) => (width < 560 ? 64 : 120);
 const DEFAULT_WIDTH = 960;
 const MIN_WIDTH = 240;
+const MIN_HEIGHT = 200;
 const DIM = '0.12';
 
 /** The chart view named by ?chart=, if this session offers it, else the session's default. */
@@ -105,6 +111,7 @@ export function readChartView(search: string, offered: readonly ChartView[]): Ch
 
 export interface Plot {
   width: number;
+  height: number;
   x: (lap: number) => number;
   /** Y for the series on a lap (below `bottom` when past the floor), or null for no point. */
   y: (series: DriverSeries, lap: number) => number | null;
@@ -136,12 +143,13 @@ export function chartGeometry(
   const left = PAD.left;
   const right = width - padRight(width);
   const top = PAD.top;
-  const bottom = HEIGHT - PAD.bottom;
+  const height = Math.max(MIN_HEIGHT, Math.round(filters.height ?? HEIGHT));
+  const bottom = height - PAD.bottom;
   const x = (lap: number) => left + ((lap - firstLap) / lapSpan) * (right - left);
   const tick = (y: number, label: string) =>
     `<line x1="${left}" x2="${right}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="currentColor" stroke-opacity="0.08"/>` +
     `<text x="${left - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.45">${escapeHtml(label)}</text>`;
-  const base = { width, x, firstLap, lapCount: model.lapCount, left, right, top, bottom };
+  const base = { width, height, x, firstLap, lapCount: model.lapCount, left, right, top, bottom };
   let ticks = '';
 
   if (view === 'positions') {
@@ -306,7 +314,7 @@ export function renderChartSvg(
   // past the floor runs off the bottom instead of flattening onto it.
   const clip = `<clipPath id="lap-chart-clip"><rect x="0" y="${plot.top - 4}" width="${plot.width}" height="${plot.bottom - plot.top + 8}"/></clipPath>`;
   return (
-    `<svg viewBox="0 0 ${plot.width} ${HEIGHT}" width="${plot.width}" height="${HEIGHT}" class="block max-w-full text-white" data-view="${view}" aria-hidden="true">` +
+    `<svg viewBox="0 0 ${plot.width} ${plot.height}" width="${plot.width}" height="${plot.height}" class="block max-w-full text-white" data-view="${view}" aria-hidden="true">` +
     `<defs>${clip}</defs>` +
     plot.axis +
     xTicks +
@@ -461,6 +469,7 @@ export function driverChartGeometry(
   const y = (v: number) => top + ((v - lo) / (hi - lo)) * (plotBottom - top);
   const plot: Plot = {
     width,
+    height,
     x,
     firstLap: 0,
     lapCount: model.lapCount,
@@ -538,6 +547,32 @@ function modelFor(state: PanelState, data: LapChartPayload): ChartModel {
   return buildChartModel(data.drivers, { onlyCustIds: only, startPositions: starts });
 }
 
+/** The chart's data and what the filters leave of it. */
+async function loadChart(state: PanelState) {
+  const data = await loadLaps(state.panel.dataset.src ?? '');
+  const visible = visibleDrivers(data.drivers, state.meta, {
+    leadLapOnly: state.leadLapOnly,
+    minFinish: state.minFinish,
+    // The lead lap is the overall leader's, whichever class is shown.
+    leadLapCount: leadLaps(data.drivers),
+  });
+  for (const id of state.unticked) visible.delete(id);
+  const filters = {
+    visible,
+    lineColour: state.lineColour,
+    floorSeconds: state.chart === 'positions' ? undefined : state.floor[state.chart],
+  } satisfies ChartFilters;
+  return { model: modelFor(state, data), filters };
+}
+
+/** The graph shown, for Download Graph. */
+async function chartImage(state: PanelState): Promise<ChartImage | null> {
+  const { model, filters } = await loadChart(state);
+  if (!model.series.some((s) => filters.visible.has(s.cust_id))) return null;
+  const size = { width: IMAGE_WIDTH, height: IMAGE_HEIGHT };
+  return { svg: renderChartSvg(model, state.chart, state.meta, { ...filters, ...size }), ...size };
+}
+
 async function draw(state: PanelState): Promise<void> {
   const { panel } = state;
   const plot = panel.querySelector<HTMLElement>('[data-lap-chart-plot]');
@@ -547,23 +582,10 @@ async function draw(state: PanelState): Promise<void> {
   showError(panel, false);
   if (!plot.hasChildNodes()) skeleton?.classList.remove('hidden');
   try {
-    const data = await loadLaps(panel.dataset.src);
-    const model = modelFor(state, data);
-    // The lead lap is the overall leader's, whichever class is shown.
-    const leadLapCount = leadLaps(data.drivers);
-    const visible = visibleDrivers(data.drivers, state.meta, {
-      leadLapOnly: state.leadLapOnly,
-      minFinish: state.minFinish,
-      leadLapCount,
-    });
-    for (const id of state.unticked) visible.delete(id);
+    const { model, filters: chosen } = await loadChart(state);
+    const { visible } = chosen;
     const width = frameWidth(panel) || undefined;
-    const filters: ChartFilters = {
-      visible,
-      lineColour: state.lineColour,
-      floorSeconds: state.chart === 'positions' ? undefined : state.floor[state.chart],
-      width,
-    };
+    const filters: ChartFilters = { ...chosen, width, height: fullscreenHeight(panel) ?? undefined };
     plot.innerHTML = renderChartSvg(model, state.chart, state.meta, filters) + TOOLTIP;
     state.drawnWidth = width ?? 0;
     const svg = plot.querySelector('svg');
@@ -572,7 +594,7 @@ async function draw(state: PanelState): Promise<void> {
       const view = state.chart;
       hoverLookups.set(svg, (custId, svgX) => {
         const series = model.series.find((s) => s.cust_id === custId);
-        if (!series || (visible && !visible.has(custId))) return null;
+        if (!series || !visible.has(custId)) return null;
         const m = state.meta.get(custId);
         return hoverPoint(
           geometry,
@@ -586,10 +608,12 @@ async function draw(state: PanelState): Promise<void> {
     plot.setAttribute('aria-label', chartSummary(model, state.chart, state.meta));
     plot.classList.remove('hidden');
     if (table) table.innerHTML = renderDataTable(model, state.chart, state.meta, visible);
+    setFullscreenReady(panel, true);
   } catch (err) {
     console.error('Failed to load the lap chart:', err);
     plot.classList.add('hidden');
     showError(panel, true);
+    setFullscreenReady(panel, false);
   } finally {
     skeleton?.classList.add('hidden');
   }
@@ -780,6 +804,15 @@ function bindPanel(panel: HTMLElement): void {
   plot?.addEventListener('focusin', onEnter);
   plot?.addEventListener('pointerleave', onLeave);
   plot?.addEventListener('focusout', onLeave);
+
+  const frame = panel.querySelector<HTMLElement>('[data-lap-chart-frame]');
+  if (frame)
+    bindFullscreen(panel, {
+      frame,
+      name: () => `Lap Chart · ${GRAPH_NAMES[state.chart]}`,
+      redraw: () => void draw(state),
+      image: () => chartImage(state),
+    });
 
   if (currentView() === 'chart') {
     void draw(state);

@@ -5,6 +5,8 @@
 // anyone, and hidden drivers arrive under the same stand-in id as their table row. Admins get Replace, and
 // full admins Delete behind a confirm dialog.
 import { safeJson } from '../lib/security';
+import ChartFullscreen from './ChartFullscreen.astro';
+import ChartFullscreenButton from './ChartFullscreenButton.astro';
 
 export interface LapChartDriverMeta {
   cust_id: number;
@@ -31,6 +33,8 @@ interface Props {
   driverMeta: LapChartDriverMeta[];
   canReplace: boolean;
   canDelete: boolean;
+  /** The round, session and class, for the fullscreen title. */
+  context: string;
   sessionLabel: string;
   /** For Delete: the API and the session it removes. */
   apiUrl: string;
@@ -39,7 +43,7 @@ interface Props {
   raceNumber: number;
 }
 
-const { src, kind, classKey, driverMeta, canReplace, canDelete, sessionLabel, apiUrl, subsessionId, session, raceNumber } =
+const { src, kind, classKey, driverMeta, canReplace, canDelete, context, sessionLabel, apiUrl, subsessionId, session, raceNumber } =
   Astro.props;
 const views = kind === 'race' ? ['gaps', 'positions', 'laps'] : ['laps'];
 // Minimum Finish starts at the full grid shown, so every driver is drawn.
@@ -141,12 +145,15 @@ const byFinish = [...driverMeta].sort((a, b) => a.finish - b.finish);
           Lead Lap Finishers Only
         </label>
       )}
+      <ChartFullscreenButton testId="lap-chart" />
     </div>
 
     {/* Drawn at this frame's width (and redrawn when it changes), so the chart never scrolls sideways. */}
-    <div class="mt-4 min-w-0" data-lap-chart-frame>
+    <div class="mt-4">
+    <div class="min-w-0" data-lap-chart-frame>
       <div data-lap-chart-skeleton class="h-[40rem] animate-pulse rounded-md bg-white/5" aria-hidden="true"></div>
       <div data-lap-chart-plot role="img" aria-label="Lap chart" class="relative hidden" data-testid="lap-chart-plot"></div>
+    </div>
     </div>
 
     {/* Hidden with the `hidden` class: `flex` would beat the hidden attribute and always show it. */}
@@ -196,6 +203,8 @@ const byFinish = [...driverMeta].sort((a, b) => a.finish - b.finish);
       </div>
     )}
   </div>
+
+  <ChartFullscreen context={context} testId="lap-chart" />
 
   {canDelete && (
     <dialog

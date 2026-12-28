@@ -25,7 +25,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 ---
 
 <Layout title="Race Results" description="Historical race-by-race results for every Alpha Touring Challenge round.">
-  <section class="relative mx-auto max-w-5xl overflow-hidden px-6 pb-24 pt-8">
+  <section class="relative mx-auto max-w-6xl overflow-hidden px-6 pb-24 pt-8">
     <PageBanner imageUrl={bannerUrl} />
     <h1 class="reveal font-display text-2xl sm:text-5xl">Race Results</h1>
 
@@ -33,12 +33,9 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
       <div class="mt-8" aria-live="polite" aria-busy="true">
         <span class="sr-only">Loading results…</span>
         <div class="h-[4.5rem] max-w-xs animate-pulse rounded-lg border border-white/10 bg-white/[0.03]"></div>
-        <div class="mt-8 divide-y divide-white/10 rounded-xl border border-white/10">
-          <div class="h-[4.5rem] animate-pulse bg-white/[0.03]"></div>
-          <div class="h-[4.5rem] animate-pulse bg-white/[0.03]"></div>
-          <div class="h-[4.5rem] animate-pulse bg-white/[0.03]"></div>
-          <div class="h-[4.5rem] animate-pulse bg-white/[0.03]"></div>
-          <div class="h-[4.5rem] animate-pulse bg-white/[0.03]"></div>
+        <div class="mt-6 divide-y divide-white/10 rounded-xl border border-white/10">
+          <div class="h-8 animate-pulse bg-white/[0.03]"></div>
+          {Array.from({ length: 8 }, () => <div class="h-[3.25rem] animate-pulse bg-white/[0.03]"></div>)}
         </div>
       </div>
     </div>

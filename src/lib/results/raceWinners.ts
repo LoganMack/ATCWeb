@@ -1,9 +1,10 @@
 /**
  * Per-race winners for the Race Results list (FR4.2; BR4.1-BR4.6): the Alpha, Gamma and Delta class winners and
- * the Alpha Team and Delta Team winners of every race of the listed rounds, read in one call to the database
- * function race_winners_for_rounds, which applies the raw/final rule, the team top-two rule and name masking.
+ * the Alpha Team and Delta Team winners of every race of the listed rounds, from the database function
+ * race_winners_for_rounds, which applies the raw/final rule, the team top-two rule and name masking. Phones show
+ * the overall winner instead, read from the same masked views.
  */
-import { restRpc, type SupabaseEnv } from '../db/client';
+import { restGet, restGetAll, restRpc, type SupabaseEnv } from '../db/client';
 
 export type WinnerSlot = 'alpha' | 'gamma' | 'delta' | 'alpha_team' | 'delta_team';
 
@@ -18,8 +19,13 @@ export const SLOT_CLASS_NAME: Record<WinnerSlot, string> = {
   delta_team: 'Delta',
 };
 
-/** The database function refuses more than this many rounds per call. */
-export const RACE_WINNERS_MAX_ROUNDS = 200;
+/**
+ * Rounds per race_winners_for_rounds call. One answer holds at most 1000 rows and is cut off silently past that:
+ * at five winners a race and five races a round (the most so far), 30 rounds stay under it.
+ */
+export const RACE_WINNERS_BATCH = 30;
+/** Ids per table read. These are paged, so only the address length limits them. */
+const ID_BATCH = 100;
 
 /** One row as race_winners_for_rounds returns it. */
 export interface RaceWinnerRow {
@@ -91,27 +97,100 @@ export function groupRaceWinners(rows: RaceWinnerRow[]): Map<number, RaceWinners
   return out;
 }
 
-/**
- * Winners of every race of these rounds, keyed by subsession id. One database call; ids beyond the function's
- * 200-round limit are left out (a season has far fewer). Never throws: on failure the error is logged and the
- * map is empty, so the list still renders without winners.
- */
+export interface OverallWinner {
+  raceNumber: number;
+  driverId: string;
+  name: string;
+  hidden: boolean;
+}
+
+/** What was read, keyed by subsession id. `failed` tells a missing winner from one that couldn't be loaded. */
+export interface WinnersResult<T> {
+  byRound: Map<number, T[]>;
+  failed: boolean;
+}
+
+function batches<T>(ids: readonly T[], size: number): T[][] {
+  const unique = [...new Set(ids)];
+  const out: T[][] = [];
+  for (let i = 0; i < unique.length; i += size) out.push(unique.slice(i, i + size));
+  return out;
+}
+
+/** Class and team winners of every race of these rounds. Never throws, so the list still renders without them. */
 export async function getRaceWinnersForRounds(
   env: SupabaseEnv,
   subsessionIds: number[],
-): Promise<Map<number, RaceWinners[]>> {
-  const ids = [...new Set(subsessionIds.filter((id) => Number.isSafeInteger(id)))];
-  if (ids.length === 0) return new Map();
-  if (ids.length > RACE_WINNERS_MAX_ROUNDS) {
-    console.error(`Race winners: ${ids.length} rounds listed, reading the first ${RACE_WINNERS_MAX_ROUNDS}`);
-  }
+): Promise<WinnersResult<RaceWinners>> {
   try {
-    const rows = await restRpc<RaceWinnerRow[]>(env, 'race_winners_for_rounds', {
-      p_subsession_ids: ids.slice(0, RACE_WINNERS_MAX_ROUNDS),
-    });
-    return groupRaceWinners(rows ?? []);
+    const rows = await Promise.all(
+      batches(subsessionIds.filter(Number.isSafeInteger), RACE_WINNERS_BATCH).map((ids) =>
+        restRpc<RaceWinnerRow[]>(env, 'race_winners_for_rounds', { p_subsession_ids: ids }),
+      ),
+    );
+    return { byRound: groupRaceWinners(rows.flatMap((r) => r ?? [])), failed: false };
   } catch (err) {
     console.error('Failed to load race winners:', err);
-    return new Map();
+    return { byRound: new Map(), failed: true };
+  }
+}
+
+/**
+ * The best placed driver in every race of these rounds, penalties included, with masked names. Never throws.
+ * Position 1 can be empty (a disqualified or unrostered driver keeps it), so class winners are read as well.
+ */
+export async function getOverallWinnersForRounds(
+  env: SupabaseEnv,
+  subsessionIds: number[],
+): Promise<WinnersResult<OverallWinner>> {
+  try {
+    const placed = (
+      await Promise.all(
+        batches(subsessionIds.filter(Number.isSafeInteger), ID_BATCH).map((ids) =>
+          restGetAll<{ subsession_id: number; race_number: number; driver_id: string }>(
+            env,
+            `race_score_results_public?select=subsession_id,race_number,driver_id,shown_position&subsession_id=in.(${ids.join(',')})&or=(shown_position.eq.1,shown_class_position.eq.1)&dsq=is.false&order=subsession_id.asc,race_number.asc,shown_position.asc.nullslast,driver_id.asc`,
+          ),
+        ),
+      )
+    ).flat();
+    // The first row of each race is its best placed driver.
+    const races = new Map<string, (typeof placed)[number]>();
+    for (const row of placed) {
+      const key = `${row.subsession_id}:${row.race_number}`;
+      if (!races.has(key)) races.set(key, row);
+    }
+    const winners = [...races.values()];
+    const drivers = (
+      await Promise.all(
+        batches(
+          winners.map((f) => f.driver_id),
+          ID_BATCH,
+        ).map((ids) =>
+          restGet<{ id: string; name: string; is_hidden: boolean | null }[]>(
+            env,
+            `drivers_shown?select=id,name,is_hidden&id=in.(${ids.map(encodeURIComponent).join(',')})`,
+          ),
+        ),
+      )
+    ).flat();
+    const driverById = new Map(drivers.map((d) => [d.id, d]));
+    const byRound = new Map<number, OverallWinner[]>();
+    for (const { subsession_id, race_number, driver_id } of winners) {
+      const roundId = Number(subsession_id);
+      const listed = byRound.get(roundId) ?? [];
+      const driver = driverById.get(driver_id);
+      listed.push({
+        raceNumber: race_number,
+        driverId: driver_id,
+        name: driver?.name ?? 'Unknown driver',
+        hidden: driver?.is_hidden === true,
+      });
+      byRound.set(roundId, listed);
+    }
+    return { byRound, failed: false };
+  } catch (err) {
+    console.error('Failed to load overall race winners:', err);
+    return { byRound: new Map(), failed: true };
   }
 }

@@ -6,7 +6,8 @@ import FilterCard from '../../components/FilterCard.astro';
 import KudosEntryCard from '../../components/KudosEntryCard.astro';
 import { markUncacheable } from '../../lib/security';
 import { resolveSupabaseEnv } from '../../lib/db/client';
-import { getSeasons, type Season } from '../../lib/db/seasons';
+import type { Season } from '../../lib/db/seasons';
+import { getFilterSeasons } from '../../lib/seasonFilter';
 import { seasonOptionAttrs } from '../../lib/seasonSelect';
 import { getRoundContexts, type RoundContext } from '../../lib/roundContext';
 import { getKudosForSubsessions, type KudosEntry } from '../../lib/kudos';
@@ -26,7 +27,7 @@ let defaultSeason: Season | undefined;
 let rounds = new Map<number, RoundContext>();
 let entries: KudosEntry[] = [];
 try {
-  seasons = await getSeasons(supabaseEnv);
+  seasons = await getFilterSeasons(supabaseEnv);
   const requested = Astro.url.searchParams.get('season');
   defaultSeason = seasons.find((s) => s.is_current) ?? seasons[0];
   selected = seasons.find((s) => s.id === requested) ?? defaultSeason;

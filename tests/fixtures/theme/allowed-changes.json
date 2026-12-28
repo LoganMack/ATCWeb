@@ -56,7 +56,7 @@
   },
   {
     "file": "src/components/PodiumTile.astro",
-    "classes": ["border", "border-dashed", "border-white/25", "flex", "font-display", "h-[52px]", "items-center", "justify-center", "ring-2", "rounded-full", "text-lg", "text-white/50", "w-[52px]"],
+    "classes": ["border", "border-dashed", "border-white/25", "flex", "h-[52px]", "items-center", "justify-center", "ring-2", "rounded-full", "text-white/50", "w-[52px]"],
     "reason": "Home Previous Result podium: a driver with no photo shows a dashed themed placeholder with the place ring (display-polish FR7)."
   },
   {
@@ -143,5 +143,10 @@
     "file": "src/components/QuickKudosButton.astro",
     "classes": ["quick-kudos-thumb"],
     "reason": "The kudos thumb fills with the button's own text colour once the driver has been given kudos (lap-chart-results owner feedback, quick kudos)."
+  },
+  {
+    "file": "src/components/ChartFullscreen.astro",
+    "classes": ["backdrop:bg-black/70", "bg-brand-ink", "border", "border-white/10", "h-[95vh]", "max-h-none", "max-w-none", "p-0", "rounded-xl", "text-white", "w-[96vw]"],
+    "reason": "The graphs' fullscreen box dims the page behind it, the same in both themes (results-home-nav FR1)."
   }
 ]

@@ -3,6 +3,7 @@
 // and "Undo". A driver already given kudos shows the confirmation again. Signed-out visitors go to sign in.
 // The page's fragment POST handler answers these with JSON; the database decides what is allowed.
 import { openKudosDialog } from './kudosDialog';
+import { onViewOpen } from './resultsViews';
 
 /** Room needed left of the table for the gutter buttons (a 32 px button plus its gap). */
 export const KUDOS_GUTTER_PX = 44;
@@ -199,11 +200,14 @@ function updateShown() {
 
 const observed = new WeakSet<Element>();
 
-function placeGutters() {
+export function placeGutters() {
   document.querySelectorAll<HTMLElement>('[data-quick-kudos-root]').forEach((root) => {
     const table = root.querySelector('table');
     if (!table) return;
-    root.dataset.kudosGutter = hasGutterRoom(table.getBoundingClientRect().left) ? 'on' : 'off';
+    // A table behind another results view has no box and reads as left 0; it is measured when it opens.
+    const box = table.getBoundingClientRect();
+    if (box.width === 0) return;
+    root.dataset.kudosGutter = hasGutterRoom(box.left) ? 'on' : 'off';
     root.querySelectorAll<HTMLElement>('[data-quick-kudos-column]').forEach((column) => {
       alignGutter(column);
       // Sorting moves rows and expanding opens a detail row; both move the buttons' rows.
@@ -258,6 +262,7 @@ function initQuickKudos() {
     updateShown();
   });
   window.addEventListener('resize', placeGutters);
+  onViewOpen('results', placeGutters);
 }
 
 if (typeof document !== 'undefined') {

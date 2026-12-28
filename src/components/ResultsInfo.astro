@@ -1,0 +1,46 @@
+---
+// The "i" button that explains the Pit Stop Rankings and Driver Consistency views (FR2). resultsInfo.ts shows it
+// on those two views only, floats it left of the graph (the view buttons' mirror) when there is room, and opens
+// the text on hover, focus and tap.
+const explanations = [
+  {
+    view: 'pits',
+    name: 'Pit Stop Rankings',
+    text: 'In lap plus out lap. Stops without a time for both laps are not ranked.',
+  },
+  {
+    view: 'consistency',
+    name: 'Driver Consistency',
+    text: 'Box: the middle half of a driver’s laps. Line: median. Whiskers: the usual range. Dots: every lap used. Spread: the width of the box; smaller is more consistent. Arrowheads mark laps past the edge. Not used: in laps, out laps, lap 1, and car-contact laps 5 seconds or more off the driver’s best.',
+  },
+];
+---
+
+<div class="mt-6 hidden" data-results-info data-testid="results-info">
+  <div class="relative w-max" data-results-info-box>
+    <button type="button" class="btn btn-neutral btn-sm !px-2" data-results-info-button data-testid="results-info-button">
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5M12 8v.01" />
+      </svg>
+    </button>
+    <div
+      role="tooltip"
+      class="absolute left-0 top-full z-30 hidden w-80 max-w-[calc(100vw-3rem)] pt-2"
+      data-results-info-tip
+      data-testid="results-info-text"
+    >
+      {explanations.map((e) => (
+        <p
+          id={`results-info-${e.view}`}
+          class="rounded-md bg-brand-ink px-3 py-2 text-xs leading-relaxed text-white shadow-lg ring-1 ring-white/15"
+          data-results-info-for={e.view}
+          data-name={e.name}
+          hidden
+        >
+          {e.text}
+        </p>
+      ))}
+    </div>
+  </div>
+</div>

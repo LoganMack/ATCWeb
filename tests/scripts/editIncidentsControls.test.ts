@@ -158,7 +158,7 @@ describe('edit mode (FR1.6, FR2.1, FR2.2)', () => {
     expect(toggle.querySelector('[data-icon="edit"]')!.classes.has('hidden')).toBe(true);
     expect(toggle.querySelector('[data-icon="save"]')!.classes.has('hidden')).toBe(false);
     expect(cancelOf().classes.has('hidden')).toBe(false);
-    expect(toggle.getAttribute('aria-label')).toBe('Save results');
+    expect(toggle.getAttribute('aria-label')).toBe('Save Results');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
     expect(toggle.classes.has('btn-primary')).toBe(true);
     for (const input of page.inputs) {
@@ -190,7 +190,7 @@ describe('cancel (FR1.6)', () => {
     expect(toggle.querySelector('[data-icon="edit"]')!.classes.has('hidden')).toBe(false);
     expect(toggle.querySelector('[data-icon="save"]')!.classes.has('hidden')).toBe(true);
     expect(cancelOf().classes.has('hidden')).toBe(true);
-    expect(toggle.getAttribute('aria-label')).toBe('Edit results');
+    expect(toggle.getAttribute('aria-label')).toBe('Edit Results');
     expect(toggle.classes.has('btn-neutral')).toBe(true);
     expect(toggle.focus).toHaveBeenCalled();
     for (const input of page.inputs) {

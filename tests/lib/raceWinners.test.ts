@@ -5,7 +5,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  RACE_WINNERS_MAX_ROUNDS,
+  RACE_WINNERS_BATCH,
+  WINNER_SLOTS,
+  getOverallWinnersForRounds,
   getRaceWinnersForRounds,
   groupRaceWinners,
   type RaceWinnerRow,
@@ -128,13 +130,13 @@ describe('getRaceWinnersForRounds (NFR1)', () => {
     expect(url).toBe('https://project.example.test/rest/v1/rpc/race_winners_for_rounds');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ p_subsession_ids: [9001, 9002] });
-    expect(winners.get(9001)![0].winners[0].name).toBe('Al');
+    expect(winners.byRound.get(9001)![0].winners[0].name).toBe('Al');
   });
 
   it('makes no call for an empty list', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    expect((await getRaceWinnersForRounds(env, [])).size).toBe(0);
+    expect(await getRaceWinnersForRounds(env, [])).toEqual({ byRound: new Map(), failed: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -142,18 +144,75 @@ describe('getRaceWinnersForRounds (NFR1)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respond({ message: 'boom' }, 500)));
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const winners = await getRaceWinnersForRounds(env, [9001]);
-    expect(winners.size).toBe(0);
+    expect(winners).toEqual({ byRound: new Map(), failed: true });
     expect(log).toHaveBeenCalledWith('Failed to load race winners:', expect.any(Error));
   });
 
-  it('never sends more rounds than the function accepts', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respond([]));
+  it('keeps a call of five-race rounds under the 1000 rows an answer can hold', () => {
+    expect(RACE_WINNERS_BATCH * 5 * WINNER_SLOTS.length).toBeLessThan(1000);
+  });
+
+  it('reads every round of a long list, a batch at a time', async () => {
+    const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+      const ids = JSON.parse(String(init.body)).p_subsession_ids as number[];
+      return Promise.resolve(respond(ids.map((id) => driverRow(id, 1, 'alpha', `D${id}`))));
+    });
     vi.stubGlobal('fetch', fetchMock);
+    const ids = Array.from({ length: RACE_WINNERS_BATCH * 2 + 5 }, (_, i) => 1000 + i);
+    const { byRound } = await getRaceWinnersForRounds(env, ids);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(byRound.size).toBe(ids.length);
+  });
+});
+
+describe('getOverallWinnersForRounds', () => {
+  const first = (round: number, race: number, driver: string) => ({
+    subsession_id: round,
+    race_number: race,
+    driver_id: driver,
+  });
+  const answer = (firsts: unknown, drivers: unknown) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => respond(String(url).includes('/drivers_shown') ? drivers : firsts)),
+    );
+
+  it('gives one winner per race with the masked name, and a plain fallback for a driver it cannot see', async () => {
+    answer(
+      [first(9001, 1, 'a'), first(9001, 1, 'b'), first(9001, 2, 'gone')],
+      [
+        { id: 'a', name: 'Hidden Driver', is_hidden: true },
+        { id: 'b', name: 'Bo', is_hidden: false },
+      ],
+    );
+    const { byRound, failed } = await getOverallWinnersForRounds(env, [9001]);
+    expect(failed).toBe(false);
+    expect(byRound.get(9001)).toEqual([
+      { raceNumber: 1, driverId: 'a', name: 'Hidden Driver', hidden: true },
+      { raceNumber: 2, driverId: 'gone', name: 'Unknown driver', hidden: false },
+    ]);
+  });
+
+  it('names the best placed class winner when nobody holds position 1', async () => {
+    // As the read orders them: the first car home was disqualified, so the race starts at position 2.
+    const placed = [
+      { ...first(9001, 1, 'b'), shown_position: 2 },
+      { ...first(9001, 1, 'c'), shown_position: 7 },
+    ];
+    answer(placed, [
+      { id: 'b', name: 'Bo', is_hidden: false },
+      { id: 'c', name: 'Cy', is_hidden: false },
+    ]);
+    const { byRound } = await getOverallWinnersForRounds(env, [9001]);
+    expect(byRound.get(9001)?.map((w) => w.name)).toEqual(['Bo']);
+    const url = String(vi.mocked(fetch).mock.calls[0][0]);
+    expect(url).toContain('or=(shown_position.eq.1,shown_class_position.eq.1)&dsq=is.false');
+    expect(url).toContain('race_number.asc,shown_position.asc.nullslast');
+  });
+
+  it('reports a failed read instead of throwing', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respond({ message: 'boom' }, 500)));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const ids = Array.from({ length: RACE_WINNERS_MAX_ROUNDS + 5 }, (_, i) => 1000 + i);
-    await getRaceWinnersForRounds(env, ids);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(body.p_subsession_ids).toHaveLength(RACE_WINNERS_MAX_ROUNDS);
+    expect(await getOverallWinnersForRounds(env, [9001])).toEqual({ byRound: new Map(), failed: true });
   });
 });
