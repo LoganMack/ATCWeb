@@ -113,7 +113,7 @@ describe('base tables after the contract step (BR9.16, NFR8.3)', () => {
 
 describe('Deploy smoke check (NFR8.6)', () => {
   it('fails unless the live standings still link a driver', () => {
-    expect(DEPLOY).toContain('"$site/standings/fragment"');
+    expect(DEPLOY).toContain('"$site/standings/fragment?season=18"');
     expect(DEPLOY).toContain(`grep -q 'href="/drivers/' "$body"`);
   });
 });
