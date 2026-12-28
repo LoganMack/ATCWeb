@@ -4,7 +4,8 @@
 -- Staff refused delete and a full Admin deleting; every BR1.3 refusal in order, including numbers that are
 -- not JSON integers; the masked view per caller; the original-file path swap; the lap-charts bucket per
 -- caller, with Staff deleting only files no chart points at; the cascade when a round is deleted; and a
--- Staff replace removing the old original end to end (L01-L12).
+-- Staff replace removing the old original end to end (L01-L12); and the sync server
+-- adding a chart only where there is none (L13).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/lap-charts-fixtures.sql
@@ -621,6 +622,45 @@ begin
   perform lap_fixture.expect('L12 only the new original is left',
     (select string_agg(name, ',') from storage.objects where bucket_id = 'lap-charts'), '9922001/race-1-bbbb.json.gz');
   raise notice 'ok L12 replace removes the old original';
+end $$;
+rollback to savepoint fixture;
+
+-- L13 The sync server adds a chart only where there is none (20261228120000_server_lap_charts.sql) -----------
+do $$
+declare
+  c_staff constant text := 'eeeeeeee-0000-0000-0000-000000000862';
+  c_add constant text := 'public.add_session_lap_chart(bigint,text,integer,jsonb,jsonb)';
+  c_write constant text := 'private.write_session_lap_chart(bigint,text,integer,bigint,jsonb,jsonb,boolean)';
+  v_role text;
+begin
+  foreach v_role in array array['anon', 'authenticated'] loop
+    perform lap_fixture.expect('L13 no add for ' || v_role, has_function_privilege(v_role, c_add, 'execute'), false);
+  end loop;
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    perform lap_fixture.expect('L13 no shared write for ' || v_role, has_function_privilege(v_role, c_write, 'execute'), false);
+  end loop;
+  perform set_config('role', 'service_role', true);
+  if not public.add_session_lap_chart(9922001, 'race', 1, '[{"cust_id":990100001,"car_number":"6","lap_times":[900000],"flags":[0],"crossings":[1000000,1900000]}]',
+      '[{"cust_id":990100001,"pit_stops":0,"laps":1}]') then
+    raise exception 'lap chart fixture failed: L13 first add should return true';
+  end if;
+  if public.add_session_lap_chart(9922001, 'race', 1, '[{"cust_id":990100002,"car_number":"7","lap_times":[900000],"flags":[0],"crossings":[1000000,1900000]}]',
+      '[{"cust_id":990100002,"pit_stops":0,"laps":1}]') then
+    raise exception 'lap chart fixture failed: L13 second add should return false';
+  end if;
+  begin
+    perform public.add_session_lap_chart(9922001, 'race', 2, '[]', '[]');
+    raise exception 'lap chart fixture failed: L13 an empty chart was accepted';
+  exception when invalid_parameter_value then
+    null;
+  end;
+  perform set_config('role', 'none', true);
+  perform lap_fixture.expect('L13 the first chart is untouched',
+    (select c.version || ':' || (c.drivers -> 0 ->> 'cust_id') || ':' || c.source_subsession_id
+     from public.session_lap_charts c where c.subsession_id = 9922001), '1:990100001:9922001');
+  perform lap_fixture.expect('L13 Staff can still replace it',
+    lap_fixture.text_as(c_staff, lap_fixture.save_sql('race', 1, lap_fixture.two_drivers(), lap_fixture.two_summaries())), '2');
+  raise notice 'ok L13 sync server add';
 end $$;
 rollback to savepoint fixture;
 
