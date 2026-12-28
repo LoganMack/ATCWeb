@@ -1,0 +1,21 @@
+-- Alpha Touring Challenge — restore curated_rounds.series_name
+--
+-- DELIBERATE EXCEPTION to this repo's usual rule (see results.ts's header,
+-- and 0018_curated_rounds_layout.sql) of never altering the external
+-- results-import pipeline's own tables.
+--
+-- `series_name` (iRacing's own series label, e.g. "Hosted iRacing" for
+-- hosted sessions) is written by ATCRetrevalServer/src/curate.py on every
+-- sync and has been part of that script's curated_rounds row shape since
+-- commit c5bb873 (2026-07-26). The live table successfully accepted it as
+-- late as the 2026-07-27 sync run (236 rows uploaded, logs/sync.log) — the
+-- column existed then. It is gone from the live schema now (a 2026-09-14
+-- sync run failed with PGRST204 "Could not find the 'series_name' column of
+-- 'curated_rounds' in the schema cache"), with no migration in either repo
+-- ever having dropped it — it must have been removed by a manual schema
+-- edit outside both repos' tracked history.
+--
+-- Re-adding it (idempotent, `if not exists`) just restores the column the
+-- pipeline has been writing to all along; no backfill here since the
+-- pipeline re-populates it itself on next sync for any row it re-touches.
+alter table curated_rounds add column if not exists series_name text;
