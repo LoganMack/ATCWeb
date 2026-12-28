@@ -175,11 +175,14 @@ const MAIN_FRAGMENTS: Record<string, string[]> = {
   'advanced-stats/fragment.astro': ['class', 'season'],
   // Lineup Changes (lineup-changes BR1.3): the shell always passes the resolved season.
   'advanced-stats/lineups/fragment.astro': ['season'],
+  // Pace Analysis (pace-numbers-awards FR6.11): the shell always passes the resolved season.
+  'advanced-stats/pace/fragment.astro': ['class', 'season'],
   // Points Contenders (points-calc FR2): the reader's Scenario Editor edits stay in the browser.
   'advanced-stats/points/fragment.astro': ['championship', 'season'],
   // Series iRating (points-calc FR7).
   'advanced-stats/ratings/fragment.astro': ['class'],
-  'awards/fragment.astro': [],
+  // Awards filters (pace-numbers-awards FR5.6).
+  'awards/fragment.astro': ['category', 'season'],
   'calendar/fragment.astro': ['season'],
   'champions/fragment.astro': ['class', 'team'],
   'driver-stats/fragment.astro': ['class'],
@@ -189,8 +192,11 @@ const MAIN_FRAGMENTS: Record<string, string[]> = {
   'incidents/fragment.astro': [],
   'interviews/fragment.astro': ['season'],
   'kudos/fragment.astro': ['season'],
-  'media/fragment.astro': ['filter', 'layout', 'tab'],
+  // Graphics categories (logo-graphics-page FR3.4).
+  'media/fragment.astro': ['category', 'filter', 'layout', 'tab'],
   'news/fragment.astro': ['q', 'season'],
+  // Numbers (pace-numbers-awards FR4.7).
+  'number-stats/fragment.astro': ['class'],
   'results/[subsessionId]/fragment.astro': [
     'category',
     'class',

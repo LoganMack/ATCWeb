@@ -18,15 +18,65 @@ export interface AuthUser {
   newEmail?: string | null;
 }
 
-/** A failed GoTrue request, carrying its HTTP status so callers can tell a rate limit (429) apart. */
-export class AuthRequestError extends Error {
+/**
+ * A failed GoTrue request, carrying its HTTP status and GoTrue's `error_code` (empty when it sent none), so
+ * callers can tell a rate limit (429) or a failed bot check (isCaptchaFailure) apart.
+ */
+export class AuthError extends Error {
   readonly status: number;
+  readonly errorCode: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, errorCode = '') {
     super(message);
-    this.name = 'AuthRequestError';
+    this.name = 'AuthError';
     this.status = status;
+    this.errorCode = errorCode;
   }
+}
+
+/** The earlier name of AuthError, kept for existing callers. */
+export { AuthError as AuthRequestError };
+
+/**
+ * True when Supabase refused the call because the bot check (CAPTCHA) failed or was missing. The one place
+ * this is decided, so every page shows the same check message (BR1.4). GoTrue's code first; the message
+ * match covers versions that send none.
+ */
+export function isCaptchaFailure(err: unknown): boolean {
+  if (!(err instanceof AuthError)) return false;
+  return err.errorCode === 'captcha_failed' || /captcha/i.test(err.message);
+}
+
+/** What every protected form says for a missing or failed bot check (BR1.2, BR1.4), never Supabase's text. */
+export const BOT_CHECK_MESSAGE = 'Please complete the check and try again.';
+
+/** The form field Turnstile fills in; the widget's name, not ours. */
+export const BOT_CHECK_FIELD = 'cf-turnstile-response';
+const BOT_CHECK_TOKEN_MAX = 2048;
+
+/** The bot-check token a form sent, or '' when none (or an implausibly long one) came. */
+export function readBotCheckToken(form: { get(name: string): unknown }): string {
+  const token = String(form.get(BOT_CHECK_FIELD) ?? '').trim();
+  return token.length > BOT_CHECK_TOKEN_MAX ? '' : token;
+}
+
+/** The public Turnstile site key, or '' when none is configured (local runs and CI): no widget then (BR1.3). */
+export function botCheckSiteKey(locals: App.Locals | undefined): string {
+  const runtimeEnv = (locals as { runtime?: { env?: Record<string, string | undefined> } } | undefined)
+    ?.runtime?.env;
+  return (runtimeEnv?.PUBLIC_TURNSTILE_SITE_KEY || import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '').trim();
+}
+
+/** GoTrue's CAPTCHA field, added to a body only when there is a token to send (FR1.2). */
+function withCaptcha<T extends object>(body: T, captchaToken?: string): T {
+  return captchaToken ? { ...body, gotrue_meta_security: { captcha_token: captchaToken } } : body;
+}
+
+/** An AuthError from a GoTrue error response. */
+function authErrorFrom(status: number, body: string): AuthError {
+  const parsed = parseJsonObject(body);
+  const errorCode = typeof parsed?.error_code === 'string' ? parsed.error_code : '';
+  return new AuthError(status, goTrueErrorMessage(status, body), errorCode);
 }
 
 export interface Session {
@@ -109,19 +159,20 @@ interface GoTrueTokenResponse {
   user: { id: string; email: string | null };
 }
 
-/** Email/password sign-in against Supabase Auth. Throws on bad credentials. */
+/** Email/password sign-in against Supabase Auth. Throws an AuthError on bad credentials or a failed check. */
 export async function signInWithPassword(
   env: SupabaseEnv,
   email: string,
   password: string,
+  captchaToken?: string,
 ): Promise<Session> {
   const res = await fetch(`${env.url}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: authHeaders(env),
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(withCaptcha({ email, password }, captchaToken)),
   });
   if (!res.ok) {
-    throw new Error(goTrueErrorMessage(res.status, await res.text()));
+    throw authErrorFrom(res.status, await res.text());
   }
   const data = (await res.json()) as GoTrueTokenResponse;
   return {
@@ -170,11 +221,11 @@ function parseJsonObject(body: string): Record<string, unknown> | null {
 export function classifySignUpResponse(status: number, body: string): SignUpResult {
   const parsed = parseJsonObject(body);
   if (status < 200 || status >= 300) {
-    const message = goTrueErrorMessage(status, body);
-    if (parsed?.error_code === 'user_already_exists' || EMAIL_IN_USE_MESSAGE.test(message)) {
+    const error = authErrorFrom(status, body);
+    if (error.errorCode === 'user_already_exists' || EMAIL_IN_USE_MESSAGE.test(error.message)) {
       return { kind: 'email-in-use' };
     }
-    throw new Error(message);
+    throw error;
   }
 
   const data = (parsed ?? {}) as GoTrueSignUpResponse;
@@ -207,6 +258,7 @@ export async function signUp(
   password: string,
   displayName?: string,
   redirectTo?: string,
+  captchaToken?: string,
 ): Promise<SignUpResult> {
   const url = new URL(`${env.url}/auth/v1/signup`);
   // Without redirect_to the confirmation link uses the dashboard's Site URL (localhost by default). GoTrue
@@ -216,11 +268,16 @@ export async function signUp(
   const res = await fetch(url, {
     method: 'POST',
     headers: authHeaders(env),
-    body: JSON.stringify({
-      email: email.trim().toLowerCase(),
-      password,
-      data: displayName ? { display_name: displayName } : undefined,
-    }),
+    body: JSON.stringify(
+      withCaptcha(
+        {
+          email: email.trim().toLowerCase(),
+          password,
+          data: displayName ? { display_name: displayName } : undefined,
+        },
+        captchaToken,
+      ),
+    ),
   });
   return classifySignUpResponse(res.status, await res.text());
 }
@@ -234,16 +291,17 @@ export async function requestPasswordReset(
   env: SupabaseEnv,
   email: string,
   redirectTo: string,
+  captchaToken?: string,
 ): Promise<void> {
   const url = new URL(`${env.url}/auth/v1/recover`);
   url.searchParams.set('redirect_to', redirectTo);
   const res = await fetch(url, {
     method: 'POST',
     headers: authHeaders(env),
-    body: JSON.stringify({ email }),
+    body: JSON.stringify(withCaptcha({ email }, captchaToken)),
   });
   if (!res.ok) {
-    throw new AuthRequestError(res.status, goTrueErrorMessage(res.status, await res.text()));
+    throw authErrorFrom(res.status, await res.text());
   }
 }
 

@@ -3,6 +3,7 @@
  * never shows as the next day.
  */
 import { LEAGUE_TIME_ZONE } from './timezone';
+import { displayTrackName } from './versionTags';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -52,9 +53,8 @@ export function roundOptionLabel(
  * where the date is left off so the dropdown can stay narrow.
  */
 export function roundTrackLabel(round: { track_name: string }, maxChars: number): string {
-  return round.track_name.length > maxChars
-    ? `${round.track_name.slice(0, maxChars).trimEnd()}…`
-    : round.track_name;
+  const name = displayTrackName(round.track_name);
+  return name.length > maxChars ? `${name.slice(0, maxChars).trimEnd()}…` : name;
 }
 
 /**

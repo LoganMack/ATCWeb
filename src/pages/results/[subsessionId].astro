@@ -4,6 +4,7 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { getRoundBySubsessionId } from '../../lib/results/rounds';
+import { displayTrackNameOrNull } from '../../lib/versionTags';
 import { getPageBanners } from '../../lib/db/assets';
 import { bannerUrlFor } from '../../lib/pageBanners';
 import PageBanner from '../../components/PageBanner.astro';
@@ -19,7 +20,8 @@ const subsessionId = Astro.params.subsessionId;
 let trackName: string | null = null;
 if (Number.isFinite(Number(subsessionId))) {
   try {
-    trackName = (await getRoundBySubsessionId(resolveSupabaseEnv(Astro.locals), Number(subsessionId)))?.track_name ?? null;
+    const round = await getRoundBySubsessionId(resolveSupabaseEnv(Astro.locals), Number(subsessionId));
+    trackName = displayTrackNameOrNull(round?.track_name);
   } catch (err) {
     console.error('Failed to look up round for page title:', err);
   }
@@ -39,7 +41,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 ---
 
 <Layout title={trackName ?? 'Race Results'} description="Race-by-race results for this round." preloadFragment={fragmentUrl}>
-  <section class="relative mx-auto max-w-5xl px-6 pb-24 pt-8">
+  <section class="relative mx-auto max-w-6xl px-6 pb-24 pt-8">
     <PageBanner imageUrl={bannerUrl} />
     <a href={backHref} class="text-sm text-white/50 hover:text-white">&larr; Back to Race Results</a>
 
@@ -72,6 +74,14 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
   import '../../scripts/driverPickerSearch';
   import '../../scripts/editIncidents';
   import '../../scripts/filterPopup';
+  import '../../scripts/fitDriverNames';
+  import '../../scripts/resultsViews';
+  import '../../scripts/lapChart';
+  import '../../scripts/pitStopRankings';
+  import '../../scripts/driverConsistency';
+  import '../../scripts/lapChartUpload';
+  import '../../scripts/kudosDialog';
+  import '../../scripts/quickKudos';
 </script>
 
 <script>

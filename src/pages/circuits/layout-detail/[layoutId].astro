@@ -34,6 +34,7 @@ import {
   type LayoutHighlights,
 } from '../../../lib/results/layouts';
 import { getAllRounds } from '../../../lib/results/rounds';
+import { displayCarNameOrNull, displayTrackName } from '../../../lib/versionTags';
 import { getRoundLayoutsForSubsessions, type ClassBestLap } from '../../../lib/results/layoutLaps';
 import { classBestLapsFor, loadLeagueRecords } from '../../../lib/results/trackRecords';
 import { driversSelect } from '../../../lib/results/rows';
@@ -85,7 +86,7 @@ if (layoutRow) {
       getAllTrackGuides(supabaseEnv),
     ]);
 
-    circuitName = circuit?.name ?? circuitName;
+    circuitName = circuit ? displayTrackName(circuit.name) : circuitName;
     classNameById = new Map(driverClasses.map((c) => [c.id, c.name]));
     guideCount = allGuides.filter((g) => g.layout_id === layoutRow!.id).length;
 
@@ -175,7 +176,7 @@ if (loadError) markUncacheable(Astro);
                 <span class="font-semibold">{formatLapTime(gammaBestLap.seconds)}</span>
                 <span class="text-white/70"><DriverLink id={gammaBestLap.driver.id} hidden={gammaBestLap.driver.is_hidden}>{displayDriverName(gammaBestLap.driver.name)}</DriverLink></span>
                 {gammaBestLap.carLogoUrl && (
-                  <img src={gammaBestLap.carLogoUrl} alt={gammaBestLap.carName ?? ''} title={gammaBestLap.carName ?? ''} class="h-5 w-5 flex-none rounded object-contain" />
+                  <img src={gammaBestLap.carLogoUrl} alt={displayCarNameOrNull(gammaBestLap.carName) ?? ''} title={displayCarNameOrNull(gammaBestLap.carName) ?? ''} class="h-5 w-5 flex-none rounded object-contain" />
                 )}
                 <span class="text-white/40">({formatDate(gammaBestLap.date)})</span>
               </p>
@@ -186,7 +187,7 @@ if (loadError) markUncacheable(Astro);
                 <span class="font-semibold">{formatLapTime(deltaBestLap.seconds)}</span>
                 <span class="text-white/70"><DriverLink id={deltaBestLap.driver.id} hidden={deltaBestLap.driver.is_hidden}>{displayDriverName(deltaBestLap.driver.name)}</DriverLink></span>
                 {deltaBestLap.carLogoUrl && (
-                  <img src={deltaBestLap.carLogoUrl} alt={deltaBestLap.carName ?? ''} title={deltaBestLap.carName ?? ''} class="h-5 w-5 flex-none rounded object-contain" />
+                  <img src={deltaBestLap.carLogoUrl} alt={displayCarNameOrNull(deltaBestLap.carName) ?? ''} title={displayCarNameOrNull(deltaBestLap.carName) ?? ''} class="h-5 w-5 flex-none rounded object-contain" />
                 )}
                 <span class="text-white/40">({formatDate(deltaBestLap.date)})</span>
               </p>

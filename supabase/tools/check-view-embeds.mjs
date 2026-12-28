@@ -19,7 +19,8 @@
 //
 // The rows it needs (an admin, a member, a hidden driver with a team, a posted penalty with an offense and an
 // involved driver, a news post and a meetup tagging the driver, a kudos, an interview by the other driver,
-// a Series iRating summary and one rated race for the hidden driver, a season ('Embed Season') the seeded
+// a Series iRating summary and one rated race for the hidden driver, a Race 1 lap chart for the seeded round
+// holding both drivers' customer ids, a season ('Embed Season') the seeded
 // round belongs to, and two events for the seeded round: one linked through curated_rounds.event_id with
 // race 1 wet and the category exhibition, one pinned through events.subsession_id with race 1 dry and the
 // category test)
@@ -77,6 +78,10 @@ export const FILTERS = {
   seriesRatingHistory: `kind=eq.overall&subsession_id=eq.${SEED.round}`,
   // Lineup Changes reads names by id; anon sees the seeded hidden driver masked, the admin unmasked.
   lineupDrivers: `id=eq.${SEED.driver}`,
+  // The seeded round's one lap chart (Race 1), holding the hidden driver's customer id.
+  lapChartIndex: `subsession_id=eq.${SEED.round}`,
+  lapChartSession: `subsession_id=eq.${SEED.round}&session=eq.race&race_number=eq.1`,
+  lapChartKeys: `subsession_id=eq.${SEED.round}`,
 };
 
 /** The same for embedReads.json, kept apart so FILTERS still matches privacyReads.json exactly. */
@@ -140,6 +145,12 @@ insert into public.curated_rounds (subsession_id, start_time, track_name, event_
 insert into public.events (id, event_date, subsession_id, race1_wet_affected, category) values
   ('${SEED.pinnedEvent}', '2026-06-01', ${SEED.round}, false, 'test');
 insert into public.round_incident_status (subsession_id, posted) values (${SEED.round}, true);
+insert into public.session_lap_charts (subsession_id, session, race_number, source_subsession_id, lap_count,
+  driver_count, drivers, summaries) values
+  (${SEED.round}, 'race', 1, ${SEED.round}, 1, 2,
+   '[{"cust_id": 990000701, "car_number": "871", "lap_times": [900000], "flags": [0], "crossings": [0, 900000]},
+     {"cust_id": 990000702, "car_number": "872", "lap_times": [910000], "flags": [0], "crossings": [0, 910000]}]',
+   '[{"cust_id": 990000701, "pit_stops": 0, "laps": 1}, {"cust_id": 990000702, "pit_stops": 0, "laps": 1}]');
 insert into public.penalty_offenses (id, name) values ('${SEED.offense}', 'Embed Check Offense');
 insert into public.penalties (id, subsession_id, race_number, driver_id, description) values
   ('${SEED.penalty}', ${SEED.round}, 1, '${SEED.driver}', 'Embed Hidden Driver hit Embed Other Driver');
@@ -181,6 +192,7 @@ delete from public.penalty_offense_links where penalty_id = '${SEED.penalty}';
 delete from public.penalties where id = '${SEED.penalty}';
 delete from public.penalty_offenses where id = '${SEED.offense}';
 delete from public.round_incident_status where subsession_id = ${SEED.round};
+delete from public.session_lap_charts where subsession_id = ${SEED.round};
 -- Before the round: events_subsession_id_fkey has no ON DELETE action.
 delete from public.events where id in ('${SEED.linkedEvent}', '${SEED.pinnedEvent}');
 delete from public.curated_rounds where subsession_id = ${SEED.round};

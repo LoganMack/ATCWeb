@@ -4,6 +4,7 @@
 // place and never touch held changes. Nothing runs until the page has a profile form (NFR3.2).
 
 import type { InPlaceResult } from '../lib/driverAccount';
+import { resetBotChecks } from './botCheck';
 
 /** What Save Profile holds: the bio, whether a photo is picked, and each checkbox by name. */
 export interface HeldValues {
@@ -308,6 +309,8 @@ async function runInPlace(form: HTMLFormElement, button: HTMLButtonElement): Pro
   try {
     showInPlaceResult(form, intent, await postInPlace(window.location.pathname, inPlaceBody(intent, fields)));
   } finally {
+    // A bot-check token works once: the next Reset password needs a fresh one (sign-up abuse WF4).
+    resetBotChecks();
     button.disabled = false;
     button.textContent = label;
   }

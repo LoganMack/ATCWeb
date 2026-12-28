@@ -19,6 +19,8 @@ import {
 } from './rows';
 import { getRoundBySubsessionId } from './rounds';
 import { formatMargin } from './format';
+import { normaliseLogoColour } from '../circuitCategory';
+import { loadSeasonNumberBookFor, roundParticipantIds, withSeasonNumbers } from '../seasonCarNumbers';
 import {
   fillUnrosteredPositions,
   formatRaceTime,
@@ -43,7 +45,15 @@ export interface RaceResultRow {
   dsq: boolean;
   driver: DriverBasic;
   finishPosition: number;
+  /**
+   * The race slot before penalties (`adjusted_position ?? finish_position`): the imported position, or where
+   * a full admin's move put the driver. The Edit Results position input starts from it.
+   */
+  loadedPosition?: number | null;
+  /** The imported position when a full admin moved this driver; null or absent when not moved. */
+  originalPosition?: number | null;
   startingPosition: number | null;
+  /** True when this round's penalties moved the driver; an admin's position edit doesn't count. */
   wasAdjusted: boolean;
   totalPoints: number;
   /**
@@ -106,7 +116,7 @@ export interface RaceResultRow {
   /** True when a penalty this reader may see is logged against this driver for this race. */
   hasPenalty: boolean;
   /** The team this driver raced for in this specific race (from `team_id`), or null if unassigned. `logoUrl` is that team's logo AS OF this round's season (0019_team_season_logos.sql) when a historical override exists, otherwise the team's current logo. */
-  team: { name: string; logoUrl: string | null } | null;
+  team: { name: string; logoUrl: string | null; colour?: string | null } | null;
   /** The car this driver used for this specific race (`curated_race_results.car_name`), or null if not recorded. */
   car: { name: string; logoUrl: string | null } | null;
   /**
@@ -152,6 +162,7 @@ export interface RoundResults {
  * finishing order; a moved row shows its new position beside the struck-through old one.
  */
 export async function getRoundResults(env: SupabaseEnv, subsessionId: number): Promise<RoundResults> {
+  const roundRead = getRoundBySubsessionId(env, subsessionId);
   const [
     scores,
     rawResults,
@@ -163,20 +174,31 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
     lapStats,
     displayNames,
     penalties,
+    book,
   ] = await Promise.all([
     getRaceScoresForSubsession(env, subsessionId),
     getCuratedRaceResultsForSubsessions(env, [subsessionId]),
     driversSelect(env, { includeAi: true }),
     getTeamsBasic(env),
     getCarLogos(env),
-    getRoundBySubsessionId(env, subsessionId),
+    roundRead,
     getAllTeamSeasonLogosSafe(env),
     getLapStatsForSubsessions(env, [subsessionId]),
     getDisplayNamesForSubsessions(env, [subsessionId]),
     getPenaltiesForSubsession(env, subsessionId),
+    // Started once the round's season is known; a round with no season reads nothing (BR1.4).
+    roundRead.then((r) => loadSeasonNumberBookFor(env, r?.season_id)),
   ]);
 
-  const driverById = new Map(drivers.map((d) => [d.id, d]));
+  // Every row, label and sort built below reads the number the driver had in this round's season (FR2).
+  const participants = roundParticipantIds(
+    scores.map((s) => s.driver_id),
+    rawResults.map((r) => r.cust_id),
+    drivers,
+  );
+  const driverById = new Map(
+    withSeasonNumbers(drivers, round?.season_id, book, participants).map((d) => [d.id, d]),
+  );
   const custIdByDriverId = new Map(
     drivers.filter((d) => d.iracing_cust_id != null).map((d) => [d.id, d.iracing_cust_id as number]),
   );
@@ -261,10 +283,11 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
       dsq: score.dsq,
       driver,
       finishPosition: raw.finish_position,
+      loadedPosition: raw.adjusted_position ?? raw.finish_position,
+      originalPosition: raw.original_position ?? null,
       startingPosition: raw.starting_position,
-      wasAdjusted:
-        (raw.adjusted_position !== null && raw.adjusted_position !== raw.finish_position) ||
-        oldPosition !== null,
+      // adjusted_position holds only admin moves (migration 20261215120000), which have their own asterisk.
+      wasAdjusted: oldPosition !== null,
       totalPoints: score.class_total,
       originalTotalPoints: score.set === 'final' ? score.raw_class_total : score.class_total,
       bonusPoints:
@@ -303,7 +326,14 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
       intervalTenThousandths: raw.interval_ten_thousandths,
       penaltyOldPosition: oldPosition,
       hasPenalty: false,
-      team: team ? { name: team.name, logoUrl: resolveTeamLogo(team, seasonId, seasonLogoMap) } : null,
+      team: team
+        ? {
+            name: team.name,
+            logoUrl: resolveTeamLogo(team, seasonId, seasonLogoMap),
+            // The team's primary colour, normalised to #rrggbb (the lap chart's Line Color by Team).
+            colour: normaliseLogoColour(team.primary_color_hex),
+          }
+        : null,
       car: raw.car_name ? { name: raw.car_name, logoUrl: carLogoByName.get(raw.car_name) ?? null } : null,
       averageLapFormatted: formatLapTime(
         averageLapTenThousandths !== null ? averageLapTenThousandths / 10000 : null,
@@ -358,6 +388,8 @@ export async function getRoundResults(env: SupabaseEnv, subsessionId: number): P
         is_ai: false,
       },
       finishPosition: raw.finish_position,
+      loadedPosition: raw.adjusted_position ?? raw.finish_position,
+      originalPosition: raw.original_position ?? null,
       startingPosition: raw.starting_position,
       wasAdjusted: oldPosition !== null,
       totalPoints: 0,

@@ -1,4 +1,5 @@
 import { formatLapTime, displayLayoutName } from '../db/circuits';
+import { displayTrackName } from '../versionTags';
 import { isLayoutCategory, LAYOUT_CATEGORY_LABELS } from '../circuitCategory';
 import type { DriverRaceHistoryRow } from '../results/raceHistory';
 import {
@@ -202,7 +203,9 @@ export function buildDriverPageGroups(
         classId == null ? null : classTrackRecord(leagueRecord(league, key, classId), names);
       return {
         trackName: rows[0].trackName,
-        layoutText: rows[0].roundLayoutText ? displayLayoutName(rows[0].roundLayoutText) : '—',
+        layoutText: rows[0].roundLayoutText
+          ? displayTrackName(displayLayoutName(rows[0].roundLayoutText))
+          : '—',
         personalBestTenThousandths,
         personalBestFormatted: formatLapTime(
           personalBestTenThousandths !== null ? personalBestTenThousandths / 10000 : null,

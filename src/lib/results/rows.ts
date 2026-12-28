@@ -170,6 +170,8 @@ export interface CuratedRaceResultRow {
   incidents: number | null;
   /** The imported count when a full admin changed `incidents` (race_incident_adjustments), else null. Optional: other selects of this type leave it out. */
   original_incidents?: number | null;
+  /** The imported position of a driver a full admin moved (race_position_adjustments), else null. Optional: other selects of this type leave it out. */
+  original_position?: number | null;
   laps_complete: number | null;
   laps_led: number | null;
   /** The car this driver used for this specific race — per-race, unlike `drivers.car` (that column is just the driver's current car). */
@@ -305,12 +307,39 @@ export function getQualifyingForSubsessionsBulk(env: SupabaseEnv, subsessionIds:
   );
 }
 
+/** One driver's best qualifying lap in one round (ten-thousandths of a second). */
+export interface QualifyingLapRow {
+  subsession_id: number;
+  cust_id: number;
+  best_lap_ten_thousandths: number | null;
+}
+
+/**
+ * Best qualifying laps for the given rounds, one read (Pace Analysis, pace-numbers-awards BR6.14). A failure
+ * is logged and returns null, so the caller shows Qualifying as missing and still renders the rest.
+ */
+export async function getQualifyingLapsForSubsessions(
+  env: SupabaseEnv,
+  subsessionIds: number[],
+): Promise<QualifyingLapRow[] | null> {
+  if (subsessionIds.length === 0) return [];
+  try {
+    return await restGetAll<QualifyingLapRow>(
+      env,
+      `curated_qualifying_shown?select=subsession_id,cust_id,best_lap_ten_thousandths&subsession_id=in.(${subsessionIds.join(',')})&order=subsession_id.asc,cust_id.asc`,
+    );
+  } catch (err) {
+    console.error('Failed to fetch qualifying laps for pace analysis:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 export function getCuratedRaceResultsForSubsessions(env: SupabaseEnv, subsessionIds: number[]) {
   if (subsessionIds.length === 0) return Promise.resolve([] as CuratedRaceResultRow[]);
   // best_lap_ten_thousandths stays out: PostgREST fails the whole query on a missing column and this query
   // backs every results page, so that column is fetched in its own query (newsRecap.ts).
   const select =
-    'subsession_id,race_number,cust_id,finish_position,starting_position,adjusted_position,incidents,original_incidents,laps_complete,laps_led,car_name,interval_ten_thousandths';
+    'subsession_id,race_number,cust_id,finish_position,starting_position,adjusted_position,incidents,original_incidents,original_position,laps_complete,laps_led,car_name,interval_ten_thousandths';
   // restGetAll: a whole-career query can pass Supabase's 1000-row cap. The unique order keeps pagination
   // stable.
   return restGetAll<CuratedRaceResultRow>(
@@ -388,11 +417,13 @@ export interface TeamBasic {
   id: string;
   name: string;
   logo_url: string | null;
+  /** The team's primary colour, for the lap chart's Line Color by Team; optional for older fixtures. */
+  primary_color_hex?: string | null;
 }
 
-/** Lean team lookup (id/name/logo only) for showing the team a driver raced for on a given race_score_results row — see `RaceResultRow.team`. Exported (like `driversSelect`) so a caller needing several team-scoped views at once — the homepage standings widget's Alpha/Delta team tabs — can fetch this once and share it via `teamsBasic`, instead of each tab re-fetching it. */
+/** Lean team lookup (id/name/logo/colour) for showing the team a driver raced for on a given race_score_results row — see `RaceResultRow.team`. Exported (like `driversSelect`) so a caller needing several team-scoped views at once — the homepage standings widget's Alpha/Delta team tabs — can fetch this once and share it via `teamsBasic`, instead of each tab re-fetching it. */
 export function getTeamsBasic(env: SupabaseEnv) {
-  return memoized(env, 'getTeamsBasic', [], () => restGet<TeamBasic[]>(env, 'teams?select=id,name,logo_url'));
+  return memoized(env, 'getTeamsBasic', [], () => restGet<TeamBasic[]>(env, 'teams?select=id,name,logo_url,primary_color_hex'));
 }
 
 function teamSeasonLogoKey(teamId: string, seasonId: string): string {

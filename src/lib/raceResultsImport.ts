@@ -19,7 +19,10 @@ import {
 import { getCircuits } from './db/circuits';
 import { getSeasons } from './db/seasons';
 import { getEvents } from './db/events';
-import { getAllDriverSeasonCarNumbers } from './db/drivers';
+import { getAllDriverSeasonCarNumbers, getSeasonParticipants } from './db/drivers';
+import { getStandingsExcludedRoundIds } from './db/rounds';
+import { currentSeason } from './results/shared';
+import { participationKey, resolveSeasonCarNumber, type SeasonEligibility } from './admin/driverSeasonEdit';
 
 export interface ImportDriver {
   id: string;
@@ -37,21 +40,54 @@ function getDriversForImport(env: SupabaseEnv, accessToken: string) {
 }
 
 /**
- * A CSV car number to a driver for one season, preferring that season's number override (0044) over today's
- * car_number; otherwise a renumbered driver would vanish from that round. Shared with the Incident Report's
- * CSV import.
+ * A CSV car number to a driver for one season, through the shared number resolver (BR2.1, BR2.4): the
+ * season's override, else today's car_number, and only for a driver who took part in that season or when it
+ * is the current one. A finished season the driver did not race never matches, so neither a stale override
+ * nor today's number can pull in the wrong driver.
  */
 export function resolveDriverByCarNumberForSeason<D extends { id: string; car_number: number | null }>(
   drivers: D[],
-  seasonCarNumbers: Map<string, number>, // `${driverId}:${seasonId}` -> car_number
+  seasonCarNumbers: Map<string, number>, // participationKey(driverId, seasonId) -> car_number
   seasonId: string,
   carNumber: number,
+  eligibility: SeasonEligibility,
 ): D | undefined {
-  const overridden = drivers.find((d) => seasonCarNumbers.get(`${d.id}:${seasonId}`) === carNumber);
-  if (overridden) return overridden;
-  // Today's number applies only to drivers with no override this season, or a renumbered driver would match
-  // their old rows too.
-  return drivers.find((d) => d.car_number === carNumber && !seasonCarNumbers.has(`${d.id}:${seasonId}`));
+  const matches = drivers.filter(
+    (d) =>
+      resolveSeasonCarNumber(
+        d,
+        seasonId,
+        seasonCarNumbers.get(participationKey(d.id, seasonId)),
+        eligibility,
+      ) === carNumber,
+  );
+  // An override is the deliberate choice for that season, so it wins over another driver's primary number.
+  return matches.find((d) => seasonCarNumbers.has(participationKey(d.id, seasonId))) ?? matches[0];
+}
+
+/** Who can hold which number in the seasons one upload touches: one participation read per import (D2). */
+async function loadImportEligibility(
+  env: SupabaseEnv,
+  seasons: readonly { id: string; name: string; number: number; is_current: boolean }[],
+  identities: Iterable<RoundIdentity | null>,
+): Promise<SeasonEligibility> {
+  const seasonIds = [...new Set([...identities].flatMap((i) => (i ? [i.seasonId] : [])))];
+  const excluded = await getStandingsExcludedRoundIds(env);
+  return {
+    currentSeasonId: currentSeason(seasons)?.id ?? null,
+    participants: await getSeasonParticipants(env, seasonIds, excluded),
+  };
+}
+
+/** Each group's round identity, resolved once so the participation read can cover every season up front. */
+function resolveGroupIdentities(
+  groups: Map<string, string[][]>,
+  get: RowGetter,
+  ctx: RoundLookupContext,
+): Map<string, RoundIdentity | null> {
+  return new Map(
+    [...groups].map(([importKey, rows]) => [importKey, resolveRoundIdentity(importKey, get, rows[0], ctx)]),
+  );
 }
 
 interface ManualResultImportRow {
@@ -417,10 +453,11 @@ export async function importRaceResultsCsv(
 
   const { groups, skipped: keylessSkipped } = groupRowsByImportKey(rows, get);
   skipped += keylessSkipped;
+  const identities = resolveGroupIdentities(groups, get, ctx);
+  const eligibility = await loadImportEligibility(env, seasons, identities.values());
 
   for (const [importKey, groupRows] of groups) {
-    const first = groupRows[0];
-    const identity = resolveRoundIdentity(importKey, get, first, ctx);
+    const identity = identities.get(importKey) ?? null;
     if (!identity) {
       skipped += groupRows.length;
       continue;
@@ -447,7 +484,7 @@ export async function importRaceResultsCsv(
     }
 
     const resolveDriver = (carNumber: number) =>
-      resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, identity.seasonId, carNumber);
+      resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, identity.seasonId, carNumber, eligibility);
 
     for (const row of groupRows) {
       const mapped = mapRaceResultRow(row, get, identity.subsessionId, resolveDriver);
@@ -514,10 +551,11 @@ export async function importQualifyingResultsCsv(
 
   const { groups, skipped: keylessSkipped } = groupRowsByImportKey(rows, get);
   skipped += keylessSkipped;
+  const identities = resolveGroupIdentities(groups, get, ctx);
+  const eligibility = await loadImportEligibility(env, seasons, identities.values());
 
   for (const [importKey, groupRows] of groups) {
-    const first = groupRows[0];
-    const identity = resolveRoundIdentity(importKey, get, first, ctx);
+    const identity = identities.get(importKey) ?? null;
     if (!identity) {
       skipped += groupRows.length;
       continue;
@@ -552,7 +590,13 @@ export async function importQualifyingResultsCsv(
       const carNumberRaw = get(row, 'driver_car_number');
       const carNumber = carNumberRaw ? Number(carNumberRaw) : NaN;
       const driver = Number.isFinite(carNumber)
-        ? resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, identity.seasonId, carNumber)
+        ? resolveDriverByCarNumberForSeason(
+            drivers,
+            seasonCarNumbers,
+            identity.seasonId,
+            carNumber,
+            eligibility,
+          )
         : undefined;
       const qualPositionRaw = get(row, 'qual_position');
       const qualPosition = qualPositionRaw ? Number(qualPositionRaw) : NaN;
@@ -624,10 +668,11 @@ export async function importPracticeResultsCsv(
 
   const { groups, skipped: keylessSkipped } = groupRowsByImportKey(rows, get);
   skipped += keylessSkipped;
+  const identities = resolveGroupIdentities(groups, get, ctx);
+  const eligibility = await loadImportEligibility(env, seasons, identities.values());
 
   for (const [importKey, groupRows] of groups) {
-    const first = groupRows[0];
-    const identity = resolveRoundIdentity(importKey, get, first, ctx);
+    const identity = identities.get(importKey) ?? null;
     if (!identity) {
       skipped += groupRows.length;
       continue;
@@ -670,7 +715,13 @@ export async function importPracticeResultsCsv(
       const carNumberRaw = get(row, 'driver_car_number');
       const carNumber = carNumberRaw ? Number(carNumberRaw) : NaN;
       const driver = Number.isFinite(carNumber)
-        ? resolveDriverByCarNumberForSeason(drivers, seasonCarNumbers, identity.seasonId, carNumber)
+        ? resolveDriverByCarNumberForSeason(
+            drivers,
+            seasonCarNumbers,
+            identity.seasonId,
+            carNumber,
+            eligibility,
+          )
         : undefined;
 
       if (!driver) {

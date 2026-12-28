@@ -10,9 +10,11 @@ export interface Props {
   id: string | null | undefined;
   /** drivers_shown.is_hidden (U4): a hidden driver's name renders as plain text with no profile link. */
   hidden?: boolean | null;
+  /** Hover text; a shortened name passes the full name, which the default title would otherwise cover. */
+  title?: string;
 }
-const { id, hidden } = Astro.props;
+const { id, hidden, title } = Astro.props;
 const href = driverHref({ id, is_hidden: hidden });
 ---
 
-{href ? <a href={href} class="driver-link" title="Click to view profile"><slot /></a> : <slot />}
+{href ? <a href={href} class="driver-link" title={title ?? 'Click to view profile'}><slot /></a> : <slot />}

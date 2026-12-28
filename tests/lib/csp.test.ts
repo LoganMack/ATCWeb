@@ -4,7 +4,7 @@
  * (or, for default-src, much more). Its tight directives stay in place.
  */
 import { describe, expect, it } from 'vitest';
-import { contentSecurityPolicy, newCspNonce } from '../../src/lib/csp';
+import { TURNSTILE_ORIGIN, contentSecurityPolicy, isBotCheckPath, newCspNonce } from '../../src/lib/csp';
 
 const directives = (policy: string) => policy.split(';').map((d) => d.trim().split(/\s+/)[0]);
 
@@ -41,5 +41,47 @@ describe('contentSecurityPolicy and clips', () => {
     const policy = contentSecurityPolicy('abc');
     expect(policy).not.toMatch(/(?:^|;)\s*(?:frame-src|child-src|default-src)\b/);
     expect(policy).not.toContain('streamable');
+  });
+});
+
+describe('the Turnstile origin (sign-up abuse BR1.6)', () => {
+  const scriptSrc = (policy: string) =>
+    policy.split(';').find((d) => d.trim().startsWith('script-src')) ?? '';
+
+  it('adds the Turnstile origin to script-src only when asked, and nothing else', () => {
+    expect(contentSecurityPolicy('abc')).not.toContain(TURNSTILE_ORIGIN);
+    expect(contentSecurityPolicy('abc', { turnstile: false })).not.toContain(TURNSTILE_ORIGIN);
+    const withTurnstile = contentSecurityPolicy('abc', { turnstile: true });
+    expect(scriptSrc(withTurnstile)).toContain(TURNSTILE_ORIGIN);
+    expect(withTurnstile.split(TURNSTILE_ORIGIN)).toHaveLength(2);
+    expect(directives(withTurnstile)).toEqual(directives(contentSecurityPolicy('abc')));
+  });
+
+  it('marks the sign-up, sign-in, reset, profile and Broadcaster pages as bot-check pages', () => {
+    for (const path of [
+      '/signup',
+      '/login',
+      '/forgot-password',
+      '/broadcaster',
+      '/drivers/abc-123',
+      '/Signup/',
+      '//login',
+    ]) {
+      expect(isBotCheckPath(path), path).toBe(true);
+    }
+  });
+
+  it('leaves every other page without it', () => {
+    for (const path of [
+      '/',
+      '/standings',
+      '/drivers',
+      '/drivers/abc/fragment',
+      '/admin',
+      '/signup/extra',
+      '/reset-password',
+    ]) {
+      expect(isBotCheckPath(path), path).toBe(false);
+    }
   });
 });

@@ -7,6 +7,7 @@
 import { restGetAuthed, type SupabaseEnv } from './db/client';
 import privacyReads from './privacyReads.json';
 import { INTERVIEW_BUCKET } from './raceInterviews';
+import { withSeasonNumber, type SeasonNumberBook } from './seasonCarNumbers';
 
 export interface MemberInterview {
   id: string;
@@ -40,6 +41,22 @@ export async function getMemberInterviews(
     `${path}?select=${encodeURIComponent(select)}&subsession_id=in.(${ids.join(',')})` +
       `&order=created_at.desc&limit=${MEMBER_INTERVIEWS_LIMIT}`,
   );
+}
+
+/**
+ * Each interviewed driver with their number for the season of the interview's round (FR3.6): an interview is
+ * recorded with a driver about their race, so they took part (BR2.1).
+ */
+export function withInterviewSeasonNumbers(
+  interviews: readonly MemberInterview[],
+  seasonId: string | null | undefined,
+  book: SeasonNumberBook,
+): MemberInterview[] {
+  return interviews.map((i) => {
+    if (!i.drivers) return i;
+    const drivers = withSeasonNumber(i.drivers, seasonId, book, true);
+    return drivers === i.drivers ? i : { ...i, drivers };
+  });
 }
 
 /**

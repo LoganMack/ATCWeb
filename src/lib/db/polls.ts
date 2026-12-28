@@ -8,6 +8,7 @@ import { resizedImageUrl } from './drivers';
 import { pollImagePublicUrl } from '../polls/images';
 import { getAllCircuitLayouts, getCircuits } from './circuits';
 import { layoutChoices } from '../polls/layoutChoices';
+import { displayTrackName } from '../versionTags';
 import type { LayoutChoice, Poll, PollSection, PollStatus, PollView } from '../polls/types';
 import type { PollSavePayload } from '../polls/validate';
 
@@ -224,7 +225,21 @@ export async function getPollUpdatedAt(
 export async function getPostedPoll(env: SupabaseEnv, pollId: string): Promise<Poll | null> {
   if (!UUID_PATTERN.test(pollId)) return null;
   const rows = await restGet<PollRow[]>(env, `polls?id=eq.${pollId}&status=eq.posted&select=${POLL_SELECT}`);
-  return rows[0] ? toPoll(rows[0]) : null;
+  return rows[0] ? withShownLayoutNames(toPoll(rows[0])) : null;
+}
+
+/**
+ * A Circuits option's name is the layout's stored "Track — Layout" label, so the public poll drops its
+ * [Legacy]/[Retired] tag; votes go by option id, and admin-written Text options stay as written.
+ */
+function withShownLayoutNames(poll: Poll): Poll {
+  return {
+    ...poll,
+    sections: poll.sections.map((s) => ({
+      ...s,
+      options: s.options.map((o) => (o.layout_id ? { ...o, name: displayTrackName(o.name) } : o)),
+    })),
+  };
 }
 
 /** The public URL of an option image, resized for display (NFR2); null when the option has none. */

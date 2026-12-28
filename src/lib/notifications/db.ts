@@ -1,6 +1,7 @@
 /**
- * Service-role RPC client for the scheduled notifications run. SUPABASE_SERVICE_ROLE_KEY is read only here
- * and in src/lib/signups.ts (the bot API); page requests never use this client.
+ * Service-role RPC client for the scheduled notifications run. SUPABASE_SERVICE_ROLE_KEY is read only here,
+ * in src/lib/signups.ts (the bot API) and in src/lib/authAttempts.ts (the sign-up and reset limits); page
+ * requests never use this client.
  */
 
 /** The Worker env the run reads: wrangler.jsonc vars plus the two Cloudflare secrets. */
@@ -30,11 +31,17 @@ export type RatingRpc = 'rating_process_pending';
 /** The poll-open notification catch-up the same cron runs (src/lib/polls/notifyRun.ts); service_role only. */
 export type PollRpc = 'notify_open_polls';
 
+/** The unconfirmed-account cleanup the same cron runs (src/lib/authHygiene.ts); service_role only. */
+export type AuthHygieneRpc = 'run_auth_hygiene';
+
+/** Every database function the service client may call. */
+export type ServiceRpc = NotificationRpc | RatingRpc | PollRpc | AuthHygieneRpc;
+
 /** The table reads the run may make (a PostgREST path with its query string). */
 export type NotificationSelect = 'email_templates?select=kind,subject,lead,link_text';
 
 export interface ServiceDb {
-  rpc<T>(fn: NotificationRpc | RatingRpc | PollRpc, args?: Record<string, unknown>): Promise<T>;
+  rpc<T>(fn: ServiceRpc, args?: Record<string, unknown>): Promise<T>;
   select<T>(path: NotificationSelect): Promise<T>;
 }
 
@@ -55,7 +62,7 @@ export function createServiceDb(env: NotificationEnv): ServiceDb {
   const url = env.PUBLIC_SUPABASE_URL;
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   return {
-    async rpc<T>(fn: NotificationRpc | RatingRpc | PollRpc, args: Record<string, unknown> = {}): Promise<T> {
+    async rpc<T>(fn: ServiceRpc, args: Record<string, unknown> = {}): Promise<T> {
       if (!url || !key) throw new Error('PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not configured');
       const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
         method: 'POST',

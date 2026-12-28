@@ -248,6 +248,12 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/race-incidents-fixtures.sql
 
+      # Same convention: set_race_results callers, input, moves, swaps, clashes, the re-import trigger and the
+      # view column.
+      - name: Race position adjustments fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/race-positions-fixtures.sql
+
       # Same convention: the Series iRating formula, fields, queue, kill switch, failure capture, masked list and grants.
       - name: Series iRating fixtures on the rebuilt database
         if: steps.scope.outputs.run == 'true'
@@ -269,6 +275,36 @@ jobs:
       - name: Safe-update fixtures on the rebuilt database
         if: steps.scope.outputs.run == 'true'
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/safeupdate-fixtures.sql
+
+      # Same convention: the sign-up and reset limits (service role only, the per-visitor and site-wide
+      # counts, release, range checks), the unconfirmed-account clean-up and the admin sign-up counts.
+      - name: Auth attempt limits fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/auth-attempt-limits-fixtures.sql
+
+      # Same convention: only a full Admin deletes a driver (Staff still edit one), and anon reads the
+      # prior-veteran ids for the homepage Season Leaders card, ids only.
+      - name: Driver delete and prior veterans fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/driver-delete-admin-only-fixtures.sql
+
+      # Same convention: graphics categories (old-style inserts land in Posters, four keys only), public reads
+      # of the new columns and full-Admin-only writes.
+      - name: Media graphics categories fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/media-graphics-categories-fixtures.sql
+
+      # Same convention: lap charts (no direct reads or writes, Staff save and replace, full-Admin delete, the
+      # upload checks in SQL, the masked view per caller, the original-file path and the lap-charts bucket).
+      - name: Lap charts fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/lap-charts-fixtures.sql
+
+      # Same convention: quick kudos (one-click kudos with the giver's car flagged, one per driver per session,
+      # the refusals, the author filling in details, and undo).
+      - name: Quick kudos fixtures on the rebuilt database
+        if: steps.scope.outputs.run == 'true'
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/quick-kudos-fixtures.sql
 
       # Every select string the readers send through the masked views, called through the local PostgREST
       # as anon and as an admin (NFR8.6). It seeds and commits its own rows and removes them at the end.

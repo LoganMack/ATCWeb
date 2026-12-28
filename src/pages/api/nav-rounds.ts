@@ -4,6 +4,7 @@ import { getSeasons } from '../../lib/db/seasons';
 import { getExhibitionRoundIds, getTestRoundIds } from '../../lib/db/rounds';
 import { getRoundsForSeason, computeDisplayRoundNumbers } from '../../lib/results/rounds';
 import { isChampionshipSeason } from '../../lib/results/shared';
+import { displayTrackName } from '../../lib/versionTags';
 
 export const prerender = false;
 
@@ -38,7 +39,7 @@ export const GET: APIRoute = async ({ locals }) => {
       .map((r) => ({
         id: r.subsession_id,
         round: displayRoundNumbers.get(r.subsession_id) ?? null,
-        track: r.track_name,
+        track: displayTrackName(r.track_name),
       }));
     return json(out, 300);
   } catch (err) {

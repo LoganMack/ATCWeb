@@ -11,6 +11,17 @@ import IncidentButton from '../../../components/IncidentButton.astro';
 import FilterCard from '../../../components/FilterCard.astro';
 import ReportIncidentDialog from '../../../components/ReportIncidentDialog.astro';
 import InterviewDialog from '../../../components/InterviewDialog.astro';
+import RaceMediaLine from '../../../components/RaceMediaLine.astro';
+import KudosDialog from '../../../components/KudosDialog.astro';
+import { deleteKudos, getKudosForSubsession, giveQuickKudos, isKudosId } from '../../../lib/kudos';
+import ResultsTabs from '../../../components/ResultsTabs.astro';
+import PitStopPanel from '../../../components/PitStopPanel.astro';
+import ConsistencyPanel from '../../../components/ConsistencyPanel.astro';
+import LapChartPanel, { type LapChartDriverMeta } from '../../../components/LapChartPanel.astro';
+import LapChartUploadDialog from '../../../components/LapChartUploadDialog.astro';
+import { getRoundLapChartIndex, lapChartUrlVersion } from '../../../lib/db/lapCharts';
+import { parseSessionParam, type LapChartIndexEntry } from '../../../lib/lapCharts/types';
+import { pitStopsByCustId } from '../../../lib/results/resultsColumns';
 import { resolveSupabaseEnv, withAccessToken } from '../../../lib/db/client';
 import { getDriverClasses } from '../../../lib/db/lookups';
 import {
@@ -62,8 +73,10 @@ import {
 } from '../../../lib/incidentReports';
 import { EVENT_TAG_CLASSES } from '../../../lib/eventFormatting';
 import { isAdminView, isFullAdmin, requireAdminSession } from '../../../lib/auth';
-import { displayDriverName } from '../../../lib/db/circuits';
-import { parseIncidentChanges, saveRaceIncidents } from '../../../lib/db/raceIncidents';
+import { displayDriverName, shortDriverName } from '../../../lib/db/circuits';
+import { displayTrackName } from '../../../lib/versionTags';
+import { driverHref } from '../../../lib/privacy';
+import { parsePositionChanges, readIncidentChanges, saveRaceResults } from '../../../lib/db/raceIncidents';
 import { incidentsResultMessage, isIncidentsResultCode } from '../../../lib/results/incidentAdjustment';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
 import {
@@ -156,20 +169,36 @@ if (adminSession && postForm) {
     if (!isFullAdmin(adminSession.profile)) {
       code = 'not_full_admin';
     } else {
-      const changes = parseIncidentChanges(form);
-      if (!changes || !Number.isInteger(raceNumber) || raceNumber < 1) {
+      const incidentChanges = readIncidentChanges(form);
+      const positionChanges = parsePositionChanges(form);
+      const validRace = Number.isInteger(raceNumber) && raceNumber >= 1;
+      if (!incidentChanges || !validRace) {
+        code = 'invalid_count';
+      } else if (!positionChanges) {
+        code = 'invalid_position';
+      } else if (incidentChanges.length === 0 && positionChanges.length === 0) {
         code = 'invalid_count';
       } else {
-        const result = await saveRaceIncidents(
+        const result = await saveRaceResults(
           supabaseEnv,
           adminSession.accessToken,
           subsessionId,
           raceNumber,
-          changes,
+          incidentChanges,
+          positionChanges,
         );
         if (result.ok) {
-          code = result.scoringIssue ? 'scoring_issue' : result.changed > 0 ? 'saved' : 'unchanged';
-          if (result.changed > 0) {
+          const changed = result.incidentsChanged + result.positionsChanged;
+          code = result.scoringIssue ? 'scoring_issue' : changed > 0 ? 'saved' : 'unchanged';
+          if (changed > 0) {
+            const parts = [
+              result.incidentsChanged > 0
+                ? `${result.incidentsChanged} incident ${result.incidentsChanged === 1 ? 'count' : 'counts'}`
+                : null,
+              result.positionsChanged > 0
+                ? `${result.positionsChanged} ${result.positionsChanged === 1 ? 'position' : 'positions'}`
+                : null,
+            ].filter((part): part is string => part !== null);
             let track = `Round ${subsessionId}`;
             try {
               const saved = await getRoundBySubsessionId(supabaseEnv, subsessionId);
@@ -184,7 +213,7 @@ if (adminSession && postForm) {
               {
                 action: 'edit',
                 entity_type: 'race_results',
-                entity_label: `Edited incident counts — ${track}, Race ${raceNumber} (${result.changed} ${result.changed === 1 ? 'driver' : 'drivers'})`,
+                entity_label: `Edited results — ${track}, Race ${raceNumber} (${parts.join(', ')})`,
                 entity_id: subsessionId,
               },
             );
@@ -192,7 +221,7 @@ if (adminSession && postForm) {
         } else {
           code = result.code;
           custId = result.custId;
-          console.error('Failed to save incident counts:', { subsessionId, raceNumber, code });
+          console.error('Failed to save results:', { subsessionId, raceNumber, code });
         }
       }
     }
@@ -230,12 +259,15 @@ let raceLinksByRace: Map<number, RaceLinks> = new Map();
 let penalties: Penalty[] = [];
 let loadError: string | null = null;
 
+// One round read, shared by stage 1 below and the session tables, which number drivers for its season (FR2.1).
+const roundPromise = Number.isFinite(subsessionId) ? getRoundBySubsessionId(supabaseEnv, subsessionId) : Promise.resolve(null);
+
 // Only when viewing qualifying, which is one session per round (no race_number). Started now, alongside the
 // bulk fetch below.
 const qualifyingPromise: Promise<{ overall: QualifyingRow[]; byClass: Map<number, QualifyingRow[]> }> = (async () => {
   if (category !== 'qualifying' || !Number.isFinite(subsessionId)) return { overall: [], byClass: new Map() };
   try {
-    return await getQualifyingForSubsession(supabaseEnv, subsessionId);
+    return await getQualifyingForSubsession(supabaseEnv, subsessionId, (await roundPromise)?.season_id);
   } catch (err) {
     console.error('Failed to load qualifying results:', err);
     return { overall: [], byClass: new Map() };
@@ -248,7 +280,7 @@ const qualifyingPromise: Promise<{ overall: QualifyingRow[]; byClass: Map<number
 const practicePromise: Promise<{ overall: PracticeRow[]; byClass: Map<number, PracticeRow[]> }> = (async () => {
   if (category !== 'practice' || !Number.isFinite(subsessionId)) return { overall: [], byClass: new Map() };
   try {
-    return await getPracticeForSubsession(supabaseEnv, subsessionId);
+    return await getPracticeForSubsession(supabaseEnv, subsessionId, (await roundPromise)?.season_id);
   } catch (err) {
     console.error('Failed to load practice results:', err);
     return { overall: [], byClass: new Map() };
@@ -270,6 +302,9 @@ let allRulesets: ScoringRuleset[] = [];
 let circuitList: Circuit[] = [];
 let layoutList: CircuitLayout[] = [];
 let roundLayoutById = new Map<number, string | null>();
+// The round's lap charts without their laps (WF3): which sessions have one, and the pit counts. Decorative,
+// so a failed read leaves the page as it is without lap charts.
+let lapChartIndex: LapChartIndexEntry[] = [];
 // Positions and points come from the view, which already shows non-admins the raw result of an unposted round
 // (BR4.1, BR4.2). Penalty tags stay hidden until the round is posted, admins included; an unreadable posted
 // flag counts as unposted.
@@ -292,8 +327,9 @@ if (Number.isFinite(subsessionId)) {
       circuitList,
       layoutList,
       roundLayoutById,
+      lapChartIndex,
     ] = await Promise.all([
-      getRoundBySubsessionId(supabaseEnv, subsessionId),
+      roundPromise,
       getRoundResults(resultsEnv, subsessionId),
       getDriverClasses(supabaseEnv),
       getExhibitionRoundIds(supabaseEnv),
@@ -309,6 +345,7 @@ if (Number.isFinite(subsessionId)) {
       getRoundLayoutsForSubsessions(supabaseEnv, [subsessionId]).catch(
         optional("this round's layout name", new Map<number, string | null>())
       ),
+      getRoundLapChartIndex(supabaseEnv, subsessionId).catch(optional("this round's lap charts", [] as LapChartIndexEntry[])),
     ]);
     penalties = roundResults.penalties;
   } catch (err) {
@@ -604,6 +641,67 @@ if (postForm && postForm.get('intent') === 'submit-interview' && !loadError && r
   return json({ ok: true });
 }
 
+// Quick kudos from the results table (QuickKudosButton.astro, quickKudos.ts; 20261222130000_quick_kudos.sql):
+// one click gives the driver kudos for the session shown, and Undo deletes it. Answers JSON (the script uses
+// fetch). The database decides who may give or delete; these checks only shape the request.
+const kudosSessionValue = category === 'race' ? `race:${activeRaceNumber}` : `${category}:0`;
+const kudosDrivers = [...roundResults.overall.values()]
+  .flat()
+  .filter((row) => !row.notInRoster)
+  .map((row) => row.driver);
+const kudosDriverById = new Map(kudosDrivers.map((d) => [d.id, d]));
+const kudosDialogDrivers = [...kudosDriverById.values()]
+  .map((d) => ({ id: d.id, name: d.name, car_number: d.car_number }))
+  .sort((a, b) => (a.car_number ?? Infinity) - (b.car_number ?? Infinity) || a.name.localeCompare(b.name));
+if (postForm && (postForm.get('intent') === 'quick-kudos' || postForm.get('intent') === 'undo-kudos') && !loadError && round) {
+  const json = (body: { ok: boolean; kudosId?: string; error?: string }, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  if (!reportSession) return json({ ok: false, error: 'Sign in to give kudos.' }, 401);
+  if (postForm.get('intent') === 'undo-kudos') {
+    const kudosId = String(postForm.get('kudos_id') ?? '');
+    if (!isKudosId(kudosId)) return json({ ok: false, error: 'That kudos couldn’t be found.' }, 400);
+    try {
+      const deleted = await deleteKudos(supabaseEnv, reportSession.accessToken, subsessionId, kudosId);
+      return deleted ? json({ ok: true }) : json({ ok: false, error: 'That kudos couldn’t be undone.' }, 404);
+    } catch (err) {
+      console.error('Failed to undo kudos:', err);
+      return json({ ok: false, error: 'Couldn’t undo that right now. Please try again.' }, 500);
+    }
+  }
+  const driverId = String(postForm.get('driver_id') ?? '');
+  const sessionValue = String(postForm.get('session') ?? '');
+  if (!kudosDriverById.has(driverId) || !/^(race:\d+|qualifying:0|practice:0)$/.test(sessionValue)) {
+    return json({ ok: false, error: 'That driver can’t be given kudos here.' }, 400);
+  }
+  if (driverId === reportSession.profile?.driver_id) return json({ ok: false, error: 'You can’t give yourself kudos.' }, 400);
+  try {
+    const kudosId = await giveQuickKudos(supabaseEnv, reportSession.accessToken, {
+      subsession_id: subsessionId,
+      session: sessionValue,
+      driver_id: driverId,
+    });
+    return json({ ok: true, kudosId });
+  } catch (err) {
+    console.error('Failed to give kudos:', err);
+    return json({ ok: false, error: 'Couldn’t give kudos right now. Please try again.' }, 500);
+  }
+}
+// The caller's kudos in the session shown, by driver, so a driver already given kudos shows it. Signed-in
+// renders are never edge-cached (src/middleware.ts), so this per-caller read is safe here.
+const kudosGivenByDriver = new Map<string, string>();
+if (reportSession && round && !loadError) {
+  try {
+    for (const k of await getKudosForSubsession(supabaseEnv, subsessionId)) {
+      if (k.author_id !== reportSession.user.id || k.session !== kudosSessionValue) continue;
+      for (const id of k.driver_ids) if (!kudosGivenByDriver.has(id)) kudosGivenByDriver.set(id, k.id);
+    }
+  } catch (err) {
+    // The buttons still work without it; a repeat click returns the existing kudos.
+    console.error('Failed to read your kudos:', err);
+  }
+}
+const quickKudos = { ownDriverId: reportSession?.profile?.driver_id ?? null, given: kudosGivenByDriver };
+
 const qualifying = await qualifyingPromise;
 
 const practice = await practicePromise;
@@ -709,6 +807,68 @@ for (const [raceNumber, overallRows] of roundResults.overall) {
 const canonicalRaceNumber = overallRaceNumbers[0] ?? 1;
 const raceLinks = raceLinksByRace.get(canonicalRaceNumber) ?? null;
 
+const sessionRowsByClass = (classId: number | null): number => {
+  if (category === 'race') {
+    return classId === null
+      ? (roundResults.overall.get(activeRaceNumber)?.length ?? 0)
+      : (roundResults.byClass.get(classId)?.get(activeRaceNumber)?.length ?? 0);
+  }
+  const session = category === 'qualifying' ? qualifying : practice;
+  return classId === null ? session.overall.length : (session.byClass.get(classId)?.length ?? 0);
+};
+
+// The session's lap chart (FR3): the tab, the chart panel and the Pits column appear only when it has one.
+const lapChartKey = parseSessionParam(sessionKey);
+const sessionLapChart =
+  lapChartKey === null
+    ? null
+    : (lapChartIndex.find((e) => e.session === lapChartKey.session && e.raceNumber === lapChartKey.raceNumber) ?? null);
+const lapChartSrc = sessionLapChart
+  ? `/results/${subsessionId}/laps.json?session=${sessionKey}&v=${lapChartUrlVersion(sessionLapChart)}`
+  : '';
+const lapPitStops = category === 'race' && sessionLapChart ? pitStopsByCustId(sessionLapChart.summaries) : null;
+const sessionLabel = sessionChoices.find((o) => o.key === sessionKey)?.label ?? 'this session';
+// Names for the chart's labels, for the drivers on screen only (masked rows keep their stand-in id and name).
+const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
+  if (!sessionLapChart) return [];
+  // finish is the row's place in the table shown (class order in a class view), for the Minimum Finish filter.
+  // The team (Line Color by Team) is this race's; practice and qualifying take the round's first race's.
+  const raceTeamByCustId = new Map<number, { name: string; colour?: string | null }>();
+  for (const rows of [roundResults.overall.get(activeRaceNumber) ?? [], ...roundResults.overall.values()]) {
+    for (const r of rows) if (r.custId !== undefined && r.team && !raceTeamByCustId.has(r.custId)) raceTeamByCustId.set(r.custId, r.team);
+  }
+  const meta = (row: { driver: { id: string; name: string; car_number: number | null; is_hidden?: boolean | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number): LapChartDriverMeta | null =>
+    custId === undefined
+      ? null
+      : {
+          cust_id: custId,
+          name: displayDriverName(row.driver.name),
+          short: shortDriverName(row.driver.name),
+          className: row.classId !== null ? (classNameById.get(row.classId) ?? null) : null,
+          car: row.driver.car_number !== null ? String(row.driver.car_number) : null,
+          start,
+          finish,
+          team: raceTeamByCustId.get(custId)?.name ?? null,
+          teamColour: raceTeamByCustId.get(custId)?.colour ?? null,
+          href: driverHref(row.driver),
+        };
+  const rows =
+    category === 'race'
+      ? raceTableRows.map((r, i) => meta(r, r.custId, r.startingPosition, i + 1))
+      : (category === 'qualifying' ? qualifyingTableRows : practiceTableRows).map((r, i) => meta(r, r.custId, null, i + 1));
+  return rows.filter((m): m is LapChartDriverMeta => m !== null);
+})();
+const lapChartApi = '/admin/lap-charts/api';
+const uploadSessions = sessionChoices.map((o) => {
+  const key = parseSessionParam(o.key);
+  return {
+    key: o.key,
+    label: o.label,
+    hasChart: key !== null && lapChartIndex.some((e) => e.session === key.session && e.raceNumber === key.raceNumber),
+  };
+});
+const sessionHasResults = sessionRowsByClass(null) > 0;
+
 // A page showing a report confirmation/error banner (?report=…) must never be
 // stored in the shared edge cache (reporting is open to signed-out visitors,
 // whose renders otherwise ARE cached) — everyone else would see it.
@@ -753,10 +913,12 @@ if (loadError) markUncacheable(Astro);
 
     {round && (
       <>
-        <span hidden data-page-title={round.track_name}></span>
+        <span hidden data-page-title={displayTrackName(round.track_name)}></span>
         <h1 class="reveal mt-3 font-display text-2xl sm:text-5xl" style="transition-delay: 40ms">
-          {round.track_name}
+          {displayTrackName(round.track_name)}
         </h1>
+
+        <RaceMediaLine links={raceLinks} subsessionId={subsessionId} isAdmin={isAdmin} dialogId={`race-links-dialog-${subsessionId}`} kudosHref={kudosHref} />
 
         {isExhibition && (
           <p class="reveal mt-2 flex flex-wrap items-center gap-2 text-sm" style="transition-delay: 90ms">
@@ -778,10 +940,10 @@ if (loadError) markUncacheable(Astro);
           </p>
         )}
 
-        {/* One toolbar for every screen size: Session and Class dropdowns on
-            the left (each option's value is the full destination URL;
-            onchange just navigates there, same as a plain link would), the
-            incident button(s) first, then the Event Media and Kudos icon buttons, on the right. */}
+        {/* One toolbar for every screen size: the Round picker, then the Session and Class link groups on the
+            left (on phones they sit in the filters popup), the incident button(s) and Interview on the
+            right. The media links and the Kudos page link sit under the title; this card keeps only the links' edit
+            dialog. Kudos are given from each results row (QuickKudosButton.astro). */}
         <FilterCard
           id="round-results-filters"
           class="mt-12 relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4"
@@ -791,7 +953,7 @@ if (loadError) markUncacheable(Astro);
           {roundPickerGroups.length > 0 && (
             <label class="flex w-full flex-col gap-1.5 sm:w-60">
               <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Round</span>
-              <select aria-label="Round" class={selectClass} data-navigate-on-change>
+              <select aria-label="Round" class={selectClass} data-navigate-on-change data-filter-default={round ? roundHref(round) : undefined}>
                 {roundPickerGroups.map((g) => (
                   <optgroup label={g.label} class="bg-brand-ink text-white">
                     {g.rounds.map((r) => (
@@ -804,7 +966,7 @@ if (loadError) markUncacheable(Astro);
           )}
           <label class="flex flex-col gap-1.5 sm:w-[6.6rem]">
             <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Session</span>
-            <select aria-label="Session" class={selectClass} data-navigate-on-change data-filter-default={resultsHref(defaultSessionKey, classKey)}>
+            <select aria-label="Session" class={selectClass} data-navigate-on-change data-keep-view data-filter-default={resultsHref(defaultSessionKey, classKey)}>
               {sessionChoices.map((o) => (
                 <option value={resultsHref(o.key, classKey)} selected={o.key === sessionKey} class="bg-brand-ink text-white">{o.label}</option>
               ))}
@@ -812,7 +974,7 @@ if (loadError) markUncacheable(Astro);
           </label>
           <label class="flex flex-col gap-1.5 sm:w-[6.6rem]">
             <span class="text-xs font-semibold uppercase tracking-wide text-white/40">Class</span>
-            <select aria-label="Class" class={selectClass} data-navigate-on-change data-filter-default={resultsHref(sessionKey, 'all')}>
+            <select aria-label="Class" class={selectClass} data-navigate-on-change data-keep-view data-filter-default={resultsHref(sessionKey, 'all')}>
               <option value={resultsHref(sessionKey, 'all')} selected={!activeClass} class="bg-brand-ink text-white">All</option>
               {classes.map((c) => (
                 <option value={resultsHref(sessionKey, c.name.toLowerCase())} selected={activeClass?.id === c.id} class="bg-brand-ink text-white">{c.name}</option>
@@ -824,21 +986,7 @@ if (loadError) markUncacheable(Astro);
               <IncidentButton state="report" incidentsHref={incidentsHref} closesAtIso={reportingWindow?.closesUtc.toISOString() ?? null} />
             )}
             <IncidentButton state={incidentButtonState} incidentsHref={incidentsHref} />
-            <RaceLinksBlock links={raceLinks} isAdmin={isAdmin} subsessionId={subsessionId} canonicalRaceNumber={canonicalRaceNumber} action={formAction} fieldError={isAdmin ? Astro.url.searchParams.get('links_error') : null} />
-            {/* Icon-only; the label shows on hover/keyboard focus (same tooltip look as the incident button's). */}
-            <span class="group relative">
-              <a href={kudosHref} class="btn btn-primary !px-2.5" aria-label="Kudos">
-                {/* Thumbs up with a sparkle */}
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5" aria-hidden="true">
-                  <g transform="translate(0 1) scale(0.92)">
-                    <path d="M7 10v12" />
-                    <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
-                  </g>
-                  <path d="M20 2v4M18 4h4" stroke-width="1.6" />
-                </svg>
-              </a>
-              <span class="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 w-max -translate-x-1/2 rounded-md bg-brand-ink px-2 py-1 text-[11px] font-semibold text-white opacity-0 shadow-lg ring-1 ring-white/15 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" role="tooltip">Kudos</span>
-            </span>
+            <RaceLinksBlock links={raceLinks} isAdmin={isAdmin} subsessionId={subsessionId} canonicalRaceNumber={canonicalRaceNumber} action={formAction} fieldError={isAdmin ? Astro.url.searchParams.get('links_error') : null} showButton={false} />
             {/* Microphone — Record Interview. Disabled unless signed in with a login linked to a driver. */}
             <span class="group relative">
               <button
@@ -864,27 +1012,63 @@ if (loadError) markUncacheable(Astro);
 
         {raceCard && <RaceSummaryCard card={raceCard} />}
 
+        {isAdmin && !sessionLapChart && sessionHasResults && (
+          <div
+            class="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-brand-gold/60 px-4 py-3 text-sm text-white/70"
+            data-lap-chart-prompt
+          >
+            <span>No lap chart for {sessionLabel} yet.</span>
+            <button type="button" class="btn btn-gold btn-sm ml-auto" data-open-lap-chart-upload data-testid="lap-chart-upload-open">
+              Upload lap chart
+            </button>
+          </div>
+        )}
+        {isAdmin && <LapChartUploadDialog mode="round" apiUrl={lapChartApi} subsessionId={subsessionId} sessions={uploadSessions} />}
+
+        {/* "Add details" after a quick kudos (quickKudos.ts opens it filled in); saves on the round's Kudos page. */}
+        {reportSession && (
+          <KudosDialog sessionOptions={reportSessionOptions} drivers={kudosDialogDrivers} action={`/results/${subsessionId}/kudos/fragment`} />
+        )}
         {interviewDriverId && !interviewAlreadySubmitted && interviewWindowOpen && <InterviewDialog action={formAction} maxSeconds={INTERVIEW_MAX_SECONDS} />}
 
         {showReportButton && (
           <ReportIncidentDialog subsessionId={subsessionId} sessionOptions={reportSessionOptions} drivers={reportDrivers} action={formAction} />
         )}
 
+        {/* The view buttons float just right of whichever panel shows (resultsViews.ts). */}
+        <div class="relative" data-results-views-anchor>
+        <ResultsTabs hasChart={sessionLapChart !== null} isRace={category === 'race'} />
+        <div
+          id="results-panel-results"
+          role={sessionLapChart ? 'tabpanel' : undefined}
+          aria-labelledby={sessionLapChart ? 'results-tab-results' : undefined}
+          data-results-panel
+        >
         {category === 'race' && canEditResults && raceTableRows.length > 0 && (
           <p class="mt-6 text-sm text-brand-pink" role="alert" data-edit-incidents-error="edit-incidents-form" hidden></p>
         )}
 
         {category === 'race' && (
           raceTableRows.length > 0 ? (
-            <div class="relative">
-            {/* Edit Results: an icon column just outside the table's top-right corner, out of the flow so nothing
-                moves. editIncidents.ts shows it only when the window has room beside the table. */}
+            <div
+              class="relative"
+              data-quick-kudos-root
+              data-action={formAction}
+              data-session={kudosSessionValue}
+              data-session-label={sessionLabel}
+              data-signed-in={reportSession ? 'true' : undefined}
+              data-own-driver-id={quickKudos.ownDriverId && kudosDriverById.has(quickKudos.ownDriverId) ? quickKudos.ownDriverId : undefined}
+              data-signin-href={`/login?next=${encodeURIComponent(`${shellPath}${Astro.url.search}`)}`}
+            >
+            {/* Edit Results: an icon column just outside the table's top-right corner (under the four
+                view buttons when there is a chart), out of the flow so nothing moves. editIncidents.ts shows it
+                only when the window has room beside the table. */}
             {canEditResults && (
               <form
                 id="edit-incidents-form"
                 method="post"
                 action={formAction}
-                class="absolute left-full top-0 ml-2 hidden flex-col gap-2"
+                class={`absolute left-full ${sessionLapChart ? 'top-40' : 'top-0'} ml-2 hidden flex-col gap-2`}
                 data-edit-incidents-form
                 data-testid="edit-results-controls"
               >
@@ -934,6 +1118,10 @@ if (loadError) markUncacheable(Astro);
               raceBestLapTenThousandths={raceBestLapTenThousandths}
               showPenaltyTags={roundPosted}
               editIncidentsFormId={canEditResults ? 'edit-incidents-form' : null}
+              classView={activeClass !== null}
+              lapPitStops={lapPitStops}
+              hasLapChart={sessionLapChart !== null}
+              quickKudos={quickKudos}
             />
             </div>
           ) : (
@@ -956,6 +1144,30 @@ if (loadError) markUncacheable(Astro);
             <p class="mt-10 text-white/60">No practice results.</p>
           )
         )}
+        </div>
+
+        {sessionLapChart && lapChartKey && (
+          <LapChartPanel
+            src={lapChartSrc}
+            kind={category}
+            classKey={classKey}
+            driverMeta={lapChartDriverMeta}
+            canReplace={isAdmin}
+            canDelete={canEditResults}
+            sessionLabel={sessionLabel}
+            apiUrl={lapChartApi}
+            subsessionId={subsessionId}
+            session={lapChartKey.session}
+            raceNumber={lapChartKey.raceNumber}
+          />
+        )}
+        {sessionLapChart && category === 'race' && (
+          <>
+            <PitStopPanel src={lapChartSrc} classKey={classKey} />
+            <ConsistencyPanel src={lapChartSrc} classKey={classKey} lastFinish={Math.max(1, ...lapChartDriverMeta.map((m) => m.finish ?? 1))} />
+          </>
+        )}
+        </div>
 
       </>
     )}

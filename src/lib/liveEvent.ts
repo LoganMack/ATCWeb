@@ -4,6 +4,7 @@ import { getEventsForLiveBanner } from './db/events';
 import { zonedTimeToUtc, LEAGUE_TIME_ZONE } from './timezone';
 import { CATEGORY_LABELS } from './eventFormatting';
 import { getLayoutBestLapSeconds } from './results/layoutLaps';
+import { displayTrackName, displayTrackNameOrNull } from './versionTags';
 
 /**
  * The "Happening Now" banner under the nav, computed per request from whichever scheduled event contains
@@ -126,8 +127,8 @@ export async function getLiveBannerInfo(env: SupabaseEnv): Promise<LiveBannerInf
     return {
       roundLabel: roundLabelFor(event),
       sessionLabel: current.label,
-      trackName: event.circuits?.name ?? event.title ?? 'TBD',
-      layoutName: event.layout ?? event.subtitle ?? null,
+      trackName: displayTrackName(event.circuits?.name ?? event.title ?? 'TBD'),
+      layoutName: displayTrackNameOrNull(event.layout ?? event.subtitle),
       remainingMinutes: Math.max(0, Math.round((endUtcMs - now) / 60_000)),
       sessionEndUtcIso: new Date(endUtcMs).toISOString(),
       nextSessionLabel: next ? next.label : null,

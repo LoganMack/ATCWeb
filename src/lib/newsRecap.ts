@@ -21,6 +21,7 @@ import { getRoundResults, type RaceResultRow } from './results/roundResults';
 import { topTeamScorers } from './results/seasonCarTeam';
 import type { DriverBasic } from './results/rows';
 import { normalizeTrackOrLayoutName } from './results/layouts';
+import { displayTrackName } from './versionTags';
 import {
   createRecordKeyResolver,
   isEarlierRound,
@@ -421,7 +422,8 @@ export async function computeRoundRecap(env: SupabaseEnv, subsessionId: number):
 
   return {
     subsessionId,
-    trackName: round.track_name,
+    // Display only: the matching above, and the admin-only trackRecordMatchIssue, use the stored name.
+    trackName: displayTrackName(round.track_name),
     races,
     topTeamOverall: topTeam(overallByTeam),
     topTeamDelta: topTeam(deltaByTeam),

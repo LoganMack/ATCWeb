@@ -18,6 +18,7 @@ import {
 } from '../../lib/results/champions';
 import { driversSelect, type DriverBasic } from '../../lib/results/rows';
 import type { DriverSeasonExtras } from '../../lib/results/seasonCarTeam';
+import { loadSeasonNumberBook, withChampionSeasonNumbers, withSeasonNumbers } from '../../lib/seasonCarNumbers';
 
 /**
  * The champions and team-champions cards as a fragment for the champions.astro shell, so the cross-season
@@ -71,9 +72,10 @@ if (!loadError && activeTeamView) {
     // Delta Team only for seasons with delta_team_enabled: the Delta class raced from ATC5 but the team
     // championship began at ATC10, so earlier seasons would show spurious champions.
     const teamSeasons = activeTeamView === 'delta' ? seasons.filter((s) => s.delta_team_enabled) : seasons;
-    const [teamChampionsResult, drivers] = await Promise.all([
+    const [teamChampionsResult, drivers, seasonNumbers] = await Promise.all([
       getTeamChampions(supabaseEnv, teamSeasons, classId),
       driversSelect(supabaseEnv),
+      loadSeasonNumberBook(supabaseEnv),
     ]);
     teamChampions = teamChampionsResult;
     const driverById = new Map(drivers.map((d) => [d.id, d]));
@@ -82,7 +84,9 @@ if (!loadError && activeTeamView) {
         .map((id) => driverById.get(id))
         .filter((d): d is DriverBasic => d !== undefined)
         .sort((a, b) => displayDriverName(a.name).localeCompare(displayDriverName(b.name)));
-      rosterByTeamChampion.set(entry.season.id, roster);
+      // The team's scorers that season, each with their number for it (FR3.2).
+      const scorers = new Set(entry.standing.driverIds);
+      rosterByTeamChampion.set(entry.season.id, withSeasonNumbers(roster, entry.season.id, seasonNumbers, scorers));
     }
   } catch (err) {
     console.error('Failed to compute team champions (fragment):', err);
@@ -91,11 +95,12 @@ if (!loadError && activeTeamView) {
 } else if (!loadError && activeClass) {
   try {
     const eligibleSeasons = seasons.filter((s) => classIsEnabledFor(activeClass.name, s));
-    const [{ champions: championsResult, extrasBySeasonId: extrasResult }, photos] = await Promise.all([
+    const [{ champions: championsResult, extrasBySeasonId: extrasResult }, photos, seasonNumbers] = await Promise.all([
       getChampionsWithExtras(supabaseEnv, eligibleSeasons, activeClass.id),
       getChampionPhotosForClass(supabaseEnv, activeClass.id),
+      loadSeasonNumberBook(supabaseEnv),
     ]);
-    champions = championsResult;
+    champions = withChampionSeasonNumbers(championsResult, seasonNumbers);
     extrasBySeasonId = extrasResult;
     for (const photo of photos) {
       if (!photosBySeason.has(photo.season_id)) photosBySeason.set(photo.season_id, []);

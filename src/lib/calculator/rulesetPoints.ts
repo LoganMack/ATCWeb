@@ -122,9 +122,9 @@ function bonusEnabled(bonus: Json): boolean {
 
 /**
  * Every bonus one driver can earn in a round (BR3.4), as per-race amounts plus a once-per-round amount.
- * Per-race: Sublime Finesse, Naked Aggression, lap led, and fewest incidents and fastest lap when they are
- * per race. Once per round: class pole, fewest incidents and fastest lap when they are per round, and the
- * sprint sweep in sprint rounds of more than one race.
+ * Per-race: Sublime Finesse, Naked Aggression and lap led unless they are per round, and fewest incidents and
+ * fastest lap when they are per race. Once per round: pole, any of those five set per round, and the sprint
+ * sweep in sprint rounds of more than one race.
  */
 export function bonusCaps(
   rules: unknown,
@@ -136,7 +136,9 @@ export function bonusCaps(
   let perRound = 0;
   for (const name of ['sublime_finesse', 'naked_aggression', 'lap_led']) {
     const b = obj(bonuses[name]);
-    if (bonusEnabled(b)) perRace += int(b[format]);
+    if (!bonusEnabled(b)) continue;
+    if (b.per === 'round') perRound += int(b[format]);
+    else perRace += int(b[format]);
   }
   for (const name of ['fewest_incidents', 'fastest_lap']) {
     const b = obj(bonuses[name]);

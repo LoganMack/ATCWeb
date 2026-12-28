@@ -9,7 +9,13 @@ import { resolveSupabaseEnv } from '../../lib/db/client';
 import { getSeasons, type Season } from '../../lib/db/seasons';
 import { seasonOptionAttrs } from '../../lib/seasonSelect';
 import { getRoundContexts, type RoundContext } from '../../lib/roundContext';
-import { formatInterviewLength, getMemberInterviews, type MemberInterview } from '../../lib/interviewsFeed';
+import {
+  formatInterviewLength,
+  getMemberInterviews,
+  withInterviewSeasonNumbers,
+  type MemberInterview,
+} from '../../lib/interviewsFeed';
+import { loadSeasonNumberBook } from '../../lib/seasonCarNumbers';
 import { formatDateShort } from '../../lib/db/circuits';
 
 /**
@@ -36,8 +42,15 @@ if (session) {
     selected = seasons.find((s) => s.id === requested) ?? defaultSeason;
     if (selected) {
       rounds = await getRoundContexts(supabaseEnv, selected.id);
-      interviews = (await getMemberInterviews(supabaseEnv, session.accessToken, [...rounds.keys()])).filter((i) =>
-        rounds.has(i.subsession_id),
+      const [shown, seasonNumbers] = await Promise.all([
+        getMemberInterviews(supabaseEnv, session.accessToken, [...rounds.keys()]),
+        loadSeasonNumberBook(supabaseEnv),
+      ]);
+      // Every listed round is in the selected season, so that is each interview's season (FR3.6).
+      interviews = withInterviewSeasonNumbers(
+        shown.filter((i) => rounds.has(i.subsession_id)),
+        selected.id,
+        seasonNumbers,
       );
     }
   } catch (err) {

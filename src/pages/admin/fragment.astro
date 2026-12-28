@@ -29,6 +29,7 @@ import {
   type EmailTemplateRow,
 } from '../../lib/notifications/emailTemplates';
 import { DEFAULT_TEMPLATE_TEXT, SETTING_NAMES, previewTemplate } from '../../lib/notifications/templates';
+import { getSignupActivity, signupSpikeBanner, type SignupActivity } from '../../lib/signupActivity';
 
 const admin = requireAdmin(Astro);
 if (admin instanceof Response) return admin;
@@ -59,6 +60,8 @@ let latestEvent = { state: 'error' } as LatestEventResult;
 let emailCounts = null as NotificationCounts | null;
 // Null when the templates could not be read; the editor then says so.
 let emailTemplateRows = null as EmailTemplateRow[] | null;
+// Null when the sign-up counts could not be read; the spike banner then stays hidden (FR6).
+let signupActivity = null as SignupActivity | null;
 
 // Independent fetches run together; the counts with their own .catch are separate Promise.all entries.
 async function loadCounts() {
@@ -97,6 +100,7 @@ await Promise.all([
     now,
   ).then((result) => (latestEvent = result)),
   getNotificationCounts(supabaseEnv, accessToken).then((counts) => (emailCounts = counts)),
+  getSignupActivity(supabaseEnv, accessToken).then((activity) => (signupActivity = activity)),
   getEmailTemplates(supabaseEnv, accessToken)
     .then((rows) => (emailTemplateRows = rows))
     .catch((err) => console.error('Failed to load email templates:', err)),
@@ -211,6 +215,7 @@ const ICONS: Record<string, string[]> = {
   ],
   Rulebook: ['M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25'],
   Interviews: ['M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3z'],
+  'Lap Charts': ['M3 3v18h18M7 15l4-5 3 3 5-7'],
   Polls: ['M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125z'],
   Users: ['M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
 };
@@ -239,6 +244,7 @@ const allTools: DashboardCard[] = [
   { href: '/admin/organizations', label: 'Organizations', detail: `${organizationCount} organization${organizationCount === 1 ? '' : 's'}` },
   { href: '/admin/news', label: 'News', detail: `${draftCount} draft${draftCount === 1 ? '' : 's'}` },
   { href: '/admin/interviews', label: 'Interviews', detail: 'Post-race driver interviews' },
+  { href: '/admin/lap-charts', label: 'Lap Charts', detail: 'iRacing lap charts per session' },
   { href: '/admin/polls', label: 'Polls', detail: `${pollDraftCount} draft${pollDraftCount === 1 ? '' : 's'}` },
   { href: '/admin/awards', label: 'Awards', detail: 'Best Racecraft & Most Improved picks' },
   { href: '/admin/circuits', label: 'Circuits', detail: `${circuitCount} circuits` },
@@ -254,8 +260,22 @@ const allTools: DashboardCard[] = [
 ];
 const tools = adminToolsFor(allTools, admin.profile);
 
+const spikeBanner = signupSpikeBanner(signupActivity);
+
 // No Cache-Control: per-admin data, like every /admin page.
 ---
+
+{spikeBanner && (
+  <p
+    role="alert"
+    class="mb-8 rounded-lg border border-brand-gold/30 bg-brand-gold/10 p-4 text-sm text-white/80"
+    data-testid="signup-spike-banner"
+  >
+    {spikeBanner.accountsLastHour} accounts were created in the last hour.
+    {spikeBanner.paused && <span data-testid="signup-spike-paused"> New sign-ups are paused by the hourly limit.</span>}
+    {' '}Check them in <a href="/admin/users" class="font-semibold text-brand-primary underline">Admin &gt; Users</a>.
+  </p>
+)}
 
 <section>
   <h2 class="font-display text-2xl uppercase tracking-widest text-white/50">Notifications</h2>

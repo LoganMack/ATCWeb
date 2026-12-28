@@ -19,9 +19,14 @@ import {
   parseDriverId,
   parseLinkState,
   requestErrorMessage,
+  requestOwnPasswordReset,
+  inPlaceStatusMessage,
   shapeRequestInput,
   submitDriverSignup,
+  type OwnerSession,
+  type ResetGuard,
 } from '../../src/lib/driverAccount';
+import { BOT_CHECK_MESSAGE } from '../../src/lib/auth';
 import { toSignupRequest, signupSourceLabel } from '../../src/lib/signups';
 
 const env = { url: 'https://project.example.test', anonKey: 'anon-key' };
@@ -500,5 +505,126 @@ describe('sign-up rows on Admin > Sign-ups', () => {
     expect(signupSourceLabel({ source: 'discord', discord_username: null, discord_user_id: '123' })).toBe(
       '123',
     );
+  });
+});
+
+describe('the profile password reset behind the bot check and the hourly limit (sign-up abuse WF4)', () => {
+  const OWN_EMAIL = 'owner@example.test';
+  const owner: OwnerSession = {
+    accessToken: 'user-token',
+    user: { id: 'aaaaaaaa-1111-4222-8333-444444444444', email: OWN_EMAIL, newEmail: null },
+  };
+  const guard = (overrides: Partial<ResetGuard> = {}): ResetGuard => ({
+    siteKey: 'site-key',
+    token: 'turnstile-token',
+    attempts: { url: 'https://project.example.test', serviceKey: 'service-key-for-tests' },
+    request: new Request('https://site.example.test/drivers/x', {
+      method: 'POST',
+      headers: { 'CF-Connecting-IP': '2001:db8::5' },
+    }),
+    ...overrides,
+  });
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+  /** Routes fetch by path end and records the order of the paths called. */
+  function stub(routes: Record<string, () => Response>): { paths: string[]; bodies: Record<string, string> } {
+    const paths: string[] = [];
+    const bodies: Record<string, string> = {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init: RequestInit = {}) => {
+        const path = new URL(String(input)).pathname;
+        paths.push(path);
+        bodies[path] = String(init.body ?? '');
+        const key = Object.keys(routes).find((p) => path.endsWith(p));
+        if (!key) throw new Error(`unexpected fetch ${path}`);
+        return routes[key]();
+      }),
+    );
+    return { paths, bodies };
+  }
+
+  it('refuses a missing token with CHECK_FAILED before claiming anything', async () => {
+    const { paths } = stub({});
+    expect(
+      await requestOwnPasswordReset(
+        env,
+        owner,
+        'https://site.example.test/reset-password',
+        guard({ token: '' }),
+      ),
+    ).toBe('CHECK_FAILED');
+    expect(paths).toHaveLength(0);
+    expect(inPlaceStatusMessage('reset-password', 'CHECK_FAILED')).toEqual({
+      ok: false,
+      message: BOT_CHECK_MESSAGE,
+    });
+  });
+
+  it('checks the hourly limit before the per-minute claim, and answers RATE_LIMITED when it refuses', async () => {
+    const { paths } = stub({
+      '/rpc/claim_auth_attempt': () => json({ allowed: false, reason: 'ip_limit' }),
+    });
+    expect(
+      await requestOwnPasswordReset(env, owner, 'https://site.example.test/reset-password', guard()),
+    ).toBe('RATE_LIMITED');
+    expect(paths).toEqual(['/rest/v1/rpc/claim_auth_attempt']);
+  });
+
+  it('runs limit, per-minute claim, then the reset with the token, in that order', async () => {
+    const { paths, bodies } = stub({
+      '/rpc/claim_auth_attempt': () => json({ allowed: true, reason: 'ok', attempt_id: 3 }),
+      '/rpc/claim_email_action': () => json(true),
+      '/auth/v1/recover': () => json({}),
+    });
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    expect(
+      await requestOwnPasswordReset(env, owner, 'https://site.example.test/reset-password', guard()),
+    ).toBe('sent');
+    expect(paths).toEqual([
+      '/rest/v1/rpc/claim_auth_attempt',
+      '/rest/v1/rpc/claim_email_action',
+      '/auth/v1/recover',
+    ]);
+    expect(JSON.parse(bodies['/auth/v1/recover'])).toEqual({
+      email: OWN_EMAIL,
+      gotrue_meta_security: { captcha_token: 'turnstile-token' },
+    });
+  });
+
+  it('releases the attempt and answers CHECK_FAILED when Supabase refuses the bot check, logging no address', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { paths } = stub({
+      '/rpc/claim_auth_attempt': () => json({ allowed: true, reason: 'ok', attempt_id: 3 }),
+      '/rpc/claim_email_action': () => json(true),
+      '/auth/v1/recover': () =>
+        json({ error_code: 'captcha_failed', msg: 'captcha protection: failed' }, 400),
+      '/rpc/release_auth_attempt': () => json(true),
+    });
+    expect(
+      await requestOwnPasswordReset(env, owner, 'https://site.example.test/reset-password', guard()),
+    ).toBe('CHECK_FAILED');
+    expect(paths.at(-1)).toBe('/rest/v1/rpc/release_auth_attempt');
+    expect(error.mock.calls.flat().map(String).join(' ')).not.toContain(OWN_EMAIL);
+  });
+
+  it('gives the hourly slot back when the per-minute claim refuses, since no email is sent', async () => {
+    const { paths } = stub({
+      '/rpc/claim_auth_attempt': () => json({ allowed: true, reason: 'ok', attempt_id: 4 }),
+      '/rpc/claim_email_action': () => json({ code: 'P0001', message: 'RATE_LIMITED' }, 400),
+      '/rpc/release_auth_attempt': () => json(true),
+    });
+    const status = await requestOwnPasswordReset(
+      env,
+      owner,
+      'https://site.example.test/reset-password',
+      guard(),
+    );
+    expect(status).not.toBe('sent');
+    expect(paths).toEqual([
+      '/rest/v1/rpc/claim_auth_attempt',
+      '/rest/v1/rpc/claim_email_action',
+      '/rest/v1/rpc/release_auth_attempt',
+    ]);
   });
 });

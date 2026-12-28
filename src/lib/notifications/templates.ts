@@ -5,6 +5,7 @@
  * falls back to neutral wording, so one odd row can't hold up a batch.
  */
 import { LEAGUE_TIME_ZONE } from '../timezone';
+import { displayTrackNameOrNull } from '../versionTags';
 import {
   checkTemplateField,
   fillPlaceholders,
@@ -71,11 +72,14 @@ export function roundLabel(payload: Record<string, unknown>): string {
   const season = field(payload, 'season_label');
   const round = field(payload, 'round_number');
   const parts = [season, round && /^\d+$/.test(round) ? `Round ${round}` : null].filter(Boolean);
-  return parts.length > 0 ? parts.join(' ') : (field(payload, 'track_name') ?? 'a recent round');
+  return parts.length > 0
+    ? parts.join(' ')
+    : (displayTrackNameOrNull(field(payload, 'track_name')) ?? 'a recent round');
 }
 
 function eventLabel(payload: Record<string, unknown>): string {
-  const name = field(payload, 'event_name');
+  // The circuit name (or event title) drivers see in the email, without iRacing's [Legacy]/[Retired] tag.
+  const name = displayTrackNameOrNull(field(payload, 'event_name'));
   const season = field(payload, 'season_label');
   const round = field(payload, 'round_number');
   if (season && round && /^\d+$/.test(round))

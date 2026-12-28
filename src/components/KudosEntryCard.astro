@@ -3,7 +3,7 @@
 // (driver-profile-polish FR6.2, FR7.2). Names come masked from the views; DriverLink drops a hidden
 // driver's link.
 import DriverLink from './DriverLink.astro';
-import { kudosClipHost, kudosSessionLabel, type KudosEntry } from '../lib/kudos';
+import { kudosClipHost, kudosWhereLabel, type KudosEntry } from '../lib/kudos';
 import type { RoundContext } from '../lib/roundContext';
 import { formatDateShort } from '../lib/db/circuits';
 
@@ -23,7 +23,7 @@ const { entry, round } = Astro.props;
         <span class="font-normal text-white/40"> · {round.trackName} · {formatDateShort(round.startTime)}</span>
       </p>
       <p class="mt-0.5 text-xs text-white/60">
-        {kudosSessionLabel(entry.session)} · Lap {entry.lap} · Turn {entry.turn}
+        {kudosWhereLabel(entry)}
       </p>
     </div>
     {entry.clip_url && (

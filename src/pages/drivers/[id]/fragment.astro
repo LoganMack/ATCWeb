@@ -9,6 +9,7 @@ import TeamLogo from '../../../components/TeamLogo.astro';
 import NewsCard from '../../../components/NewsCard.astro';
 import { resolveSupabaseEnv } from '../../../lib/db/client';
 import { formatDateShort } from '../../../lib/db/circuits';
+import { displayCarName } from '../../../lib/versionTags';
 import { classTextColorClass } from '../../../lib/classColors';
 import ClassBadge from '../../../components/ClassBadge.astro';
 import { loadDriverPage } from '../../../lib/driverPage/load';
@@ -265,7 +266,7 @@ if (loadError) markUncacheable(Astro);
                       <td class="py-2 pr-2" data-col="class" data-sort-value={r.classId}>
                         <ClassBadge className={r.className} />
                       </td>
-                      <td class="py-2 pr-2" data-col="cars" data-sort-value={r.cars.map((c) => c.carName).join(', ')}>
+                      <td class="py-2 pr-2" data-col="cars" data-sort-value={r.cars.map((c) => displayCarName(c.carName)).join(', ')}>
                         <CarLogos cars={r.cars} empty="dash" />
                       </td>
                       <td class="py-2 pr-2" data-col="teams" data-sort-value={r.teams.map((t) => t.teamName).join(', ')}>

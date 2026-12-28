@@ -4,6 +4,7 @@
  */
 import { displayDriverName, shortDriverName, formatDateShort } from './db/circuits';
 import type { IncidentRow } from './incidents';
+import { displayTrackName } from './versionTags';
 
 export function sessionLabel(row: IncidentRow): string {
   if (row.sessionType === 'qualifying') return 'Qualifying';
@@ -43,7 +44,7 @@ export function incidentSummary(row: IncidentRow) {
         : `${row.driver.car_number !== null ? `#${row.driver.car_number} ` : ''}${displayDriverName(row.driver.name)}`,
     season: row.seasonLabel ?? '—',
     round: roundLabel(row),
-    track: row.trackName,
+    track: displayTrackName(row.trackName),
     date: formatDateShort(row.startTime),
     session: sessionLabel(row),
     incidentNumber: row.incidentNumber

@@ -2,6 +2,7 @@
 // One logo for a driver's most-raced car (`cars` is sorted by races), with a small "+" when there are more,
 // because a logo per car broke column spacing. The hover lists "Car name: x races" per car.
 import TeamLogo from './TeamLogo.astro';
+import { displayCarName } from '../lib/versionTags';
 
 interface Props {
   cars: { carName: string; logoUrl: string | null; races: number }[];
@@ -13,7 +14,7 @@ interface Props {
 
 const { cars, size = 'h-5 w-5', empty = 'none' } = Astro.props;
 const primary = cars[0];
-const hoverText = cars.map((c) => `${c.carName}: ${c.races} race${c.races === 1 ? '' : 's'}`).join('\n');
+const hoverText = cars.map((c) => `${displayCarName(c.carName)}: ${c.races} race${c.races === 1 ? '' : 's'}`).join('\n');
 ---
 
 {primary ? (

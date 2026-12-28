@@ -10,13 +10,17 @@
 import type { SupabaseEnv } from './db/client';
 import { COUNTRIES } from './countries';
 import {
-  AuthRequestError,
+  AuthError,
+  BOT_CHECK_MESSAGE,
   changeEmail,
   getUser,
+  isCaptchaFailure,
   normaliseEmail,
+  readBotCheckToken,
   requestPasswordReset,
   type AuthUser,
 } from './auth';
+import { claimAuthAttempt, releaseAuthAttempt, type AuthAttemptEnv } from './authAttempts';
 import {
   DRIVER_AVATAR_MAX_BYTES,
   DRIVER_AVATAR_TYPES,
@@ -755,7 +759,8 @@ export interface InPlaceResult {
 }
 
 export type EmailChangeStatus = 'sent' | 'INVALID' | 'SAME' | 'EMAIL_IN_USE' | 'RATE_LIMITED' | 'UNKNOWN';
-export type PasswordResetStatus = 'sent' | 'NO_EMAIL' | 'RATE_LIMITED' | 'UNKNOWN';
+/** CHECK_FAILED: the bot check was missing or Supabase refused it (sign-up abuse WF4). */
+export type PasswordResetStatus = 'sent' | 'NO_EMAIL' | 'RATE_LIMITED' | 'CHECK_FAILED' | 'UNKNOWN';
 
 const RATE_LIMITED_MESSAGE = 'Too many requests. Try again in a minute.';
 const SEND_FAILED_MESSAGE = "Couldn't send the email. Try again.";
@@ -789,6 +794,8 @@ export function passwordResetMessage(status: PasswordResetStatus, address?: stri
       return { ok: false, message: 'This account has no email address to send a reset link to.' };
     case 'RATE_LIMITED':
       return { ok: false, message: RATE_LIMITED_MESSAGE };
+    case 'CHECK_FAILED':
+      return { ok: false, message: BOT_CHECK_MESSAGE };
     default:
       return { ok: false, message: SEND_FAILED_MESSAGE };
   }
@@ -828,20 +835,48 @@ export async function requestEmailChange(
   return { status: result.ok ? 'sent' : result.code, email };
 }
 
-/** Sends the recovery email to the account's own address (never a typed one), after the minute's claim. */
+/**
+ * The bot check and per-visitor reset limit for the profile's Reset password (sign-up abuse WF4): the page's
+ * site key ('' when none is configured), the form's token, and what the limit check needs.
+ */
+export interface ResetGuard {
+  siteKey: string;
+  token: string;
+  attempts: AuthAttemptEnv;
+  request: Request;
+}
+
+/**
+ * Sends the recovery email to the account's own address (never a typed one). With a guard, the bot check and
+ * the per-visitor reset limit come first, so a refused check or limit never uses up the account's minute;
+ * then the minute's claim, then Supabase. A failed bot check releases the attempt (BR2.5).
+ */
 export async function requestOwnPasswordReset(
   env: SupabaseEnv,
   session: OwnerSession,
   redirectTo: string,
+  guard?: ResetGuard,
 ): Promise<PasswordResetStatus> {
   const email = session.user.email;
   if (!email) return 'NO_EMAIL';
+  if (guard && guard.siteKey !== '' && guard.token === '') return 'CHECK_FAILED';
+  const attempt = guard ? await claimAuthAttempt(guard.attempts, guard.request, 'reset') : null;
+  if (attempt && !attempt.allowed) return 'RATE_LIMITED';
   const limited = await claimStatus(env, session.accessToken);
-  if (limited) return limited;
+  if (limited) {
+    // No email goes out, so the hourly slot is given back.
+    if (guard) await releaseAuthAttempt(guard.attempts, attempt?.attemptId);
+    return limited;
+  }
   try {
-    await requestPasswordReset(env, email, redirectTo);
+    await requestPasswordReset(env, email, redirectTo, guard?.token || undefined);
   } catch (err) {
-    const status = err instanceof AuthRequestError && err.status === 429 ? 'RATE_LIMITED' : 'UNKNOWN';
+    if (isCaptchaFailure(err)) {
+      if (guard) await releaseAuthAttempt(guard.attempts, attempt?.attemptId);
+      console.error('reset-password failed', 'CHECK_FAILED');
+      return 'CHECK_FAILED';
+    }
+    const status = err instanceof AuthError && err.status === 429 ? 'RATE_LIMITED' : 'UNKNOWN';
     console.error('reset-password failed', status);
     return status;
   }
@@ -907,6 +942,11 @@ export interface ProfilePostContext {
   /** The site's origin, for the email links' redirect targets. */
   origin: string;
   json: boolean;
+  /**
+   * The bot check and reset limit for Reset password, without the token (read here from the form). The page
+   * always passes it; only unit tests of other intents leave it out.
+   */
+  resetGuard?: Omit<ResetGuard, 'token'>;
   form: { get(name: string): unknown; getAll(name: string): unknown[] };
 }
 
@@ -993,7 +1033,8 @@ export async function handleProfilePost(ctx: ProfilePostContext): Promise<Profil
     status = change.status;
     result = emailChangeMessage(change.status, change.email ?? undefined);
   } else {
-    status = await requestOwnPasswordReset(ctx.env, ctx.session, `${ctx.origin}/reset-password`);
+    const guard = ctx.resetGuard ? { ...ctx.resetGuard, token: readBotCheckToken(ctx.form) } : undefined;
+    status = await requestOwnPasswordReset(ctx.env, ctx.session, `${ctx.origin}/reset-password`, guard);
     result = passwordResetMessage(status as PasswordResetStatus, ctx.session.user.email ?? undefined);
   }
   if (ctx.json) {
@@ -1034,7 +1075,7 @@ export function inPlaceStatusMessage(
       ? emailChangeMessage(status as EmailChangeStatus)
       : null;
   }
-  const known: PasswordResetStatus[] = ['sent', 'NO_EMAIL', 'RATE_LIMITED', 'UNKNOWN'];
+  const known: PasswordResetStatus[] = ['sent', 'NO_EMAIL', 'RATE_LIMITED', 'CHECK_FAILED', 'UNKNOWN'];
   return known.includes(status as PasswordResetStatus)
     ? passwordResetMessage(status as PasswordResetStatus)
     : null;

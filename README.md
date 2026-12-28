@@ -45,6 +45,8 @@ Everything is managed in the browser under `/admin`: seasons, events, rulesets, 
 
 **Rulebook.** Admin > Rulebook (`/admin/rulebook`) edits the rulebook as markdown with a live preview. Each save becomes the new public version, and the 10 most recent versions are kept, each viewable and restorable. The table `rulebook_versions` is public to read; writes go only through `save_rulebook_version()`, which refuses non-admins, empty input and a save from an editor opened before someone else's save (`supabase/checks/rulebook-fixtures.sql` checks this in CI). Raw HTML in the markdown is shown as text and only web, email and in-page links stay links (`src/lib/rulebookMarkdown.ts`, shared by the page and the preview).
 
+**Lap charts.** Admins and Staff upload iRacing lap-chart JSON exports, one file per session, from a round's results page ("Upload lap chart") or from Admin > Lap Charts (`/admin/lap-charts`), which lists a season's rounds with a dot per session and takes many files at once. Each file is read in the browser, matched to Practice, Qualifying or Race N by its drivers, and saved as a compact record through `save_session_lap_chart()`, which re-checks every limit; the gzipped original goes to the private `lap-charts` bucket. Visitors see the chart (Gaps, Positions and Lap times) on the results page's Lap Chart tab and a lap strip in each expanded row, read through the masked view `session_lap_charts_shown` via `/results/<id>/laps.json`. Only full Admins can delete a chart (`supabase/checks/lap-charts-fixtures.sql` checks this in CI).
+
 ## Architecture
 
 - **Hybrid rendering.** Astro runs with `output: 'hybrid'` on the Cloudflare adapter. Most data-driven pages set `export const prerender = false` and render at the edge on each request.
@@ -106,6 +108,16 @@ The site reads four runtime variables. All are public values and are safe to com
 | `PUBLIC_REDBUBBLE_URL`     | Merchandise link shown in the menu    |
 
 Locally they come from `.env`. In production they come from the `vars` block in `wrangler.jsonc`.
+
+**Bot check (optional).** `PUBLIC_TURNSTILE_SITE_KEY` holds a Cloudflare Turnstile site key (public). When it is set, the sign-up, sign-in, forgot-password and profile password reset forms show a Turnstile check, and the page CSP allows `https://challenges.cloudflare.com` on those pages only. When it is empty (the default), the forms work without it and Turnstile is never loaded. To turn it on:
+
+1. In Cloudflare, create a Turnstile widget for the site's hostname and copy its site key and secret key.
+2. In Supabase, open Authentication → Attack Protection, enable CAPTCHA protection with provider Turnstile and paste the **secret** key there. It is never committed and never set on the Worker.
+3. Put the **site** key in `PUBLIC_TURNSTILE_SITE_KEY` in `wrangler.jsonc` (and `.env` for local runs) and deploy.
+
+Do steps 2 and 3 together: once Supabase requires CAPTCHA, a form without the widget can no longer sign in or sign up.
+
+Sign-ups and password resets are also limited per hour in the database (3 sign-ups and 5 resets per IP, 20 sign-ups site-wide; `src/lib/authAttempts.ts`). The Worker hashes the IP with a key derived from `SUPABASE_SERVICE_ROLE_KEY` (a Cloudflare secret) before it reaches the database, and the 15-minute cron deletes accounts left unconfirmed for 7 days.
 
 **Never commit a Supabase service role key.** The site does not need one.
 

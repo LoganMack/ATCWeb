@@ -24,7 +24,9 @@ describe('Incident Report header (US1.1, US3.1)', () => {
   it('titles the two screens without the track name', () => {
     expect(MARKUP).toContain("{viewReports ? 'Reported Incidents' : 'Incident Report'}\n        </h1>");
     // The browser tab keeps the track name.
-    expect(MARKUP).toContain("data-page-title={`${viewReports ? 'Reported Incidents' : 'Incident Report'}: ${round.track_name}`}");
+    expect(MARKUP).toContain(
+      "data-page-title={`${viewReports ? 'Reported Incidents' : 'Incident Report'}: ${displayTrackName(round.track_name)}`}",
+    );
   });
 
   it('builds the subtitle from incidentSubtitle with the season round number', () => {

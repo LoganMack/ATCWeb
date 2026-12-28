@@ -1,7 +1,17 @@
 import { uploadToStorage } from './assets';
 import { formatDate } from './circuits';
-import { restDelete, restGet, restPatch, restPost, writeHeaders, type SupabaseEnv } from './client';
+import {
+  restDelete,
+  restGet,
+  restGetAll,
+  restPatch,
+  restPost,
+  writeHeaders,
+  type SupabaseEnv,
+} from './client';
 import privacyReads from '../privacyReads.json';
+import { participationKey } from '../admin/driverSeasonEdit';
+import { memoized } from '../requestMemo';
 
 // --- Drivers (admin — raw FK columns, not the embedded/joined shape) -------
 
@@ -357,11 +367,18 @@ export function getDriverSeasonCarNumbersForSeason(env: SupabaseEnv, seasonId: s
   );
 }
 
-/** Every driver_season_car_numbers row, across every season — the manual Race Results and Incident Report CSV importers fetch this once (rather than per-round-season) to resolve a CSV row's car number to a driver_id for that round's own season, before falling back to drivers.car_number. */
+/**
+ * Every driver_season_car_numbers row, across every season — the manual Race Results and Incident Report CSV
+ * importers fetch this once (rather than per-round-season) to resolve a CSV row's car number to a driver_id for
+ * that round's own season, before falling back to drivers.car_number. Public pages read it through
+ * src/lib/seasonCarNumbers.ts. Memoized per request, so every loader in one render shares one subrequest (BR4.1).
+ */
 export function getAllDriverSeasonCarNumbers(env: SupabaseEnv) {
-  return restGet<DriverSeasonCarNumber[]>(
-    env,
-    `driver_season_car_numbers?select=${DRIVER_SEASON_CAR_NUMBER_SELECT}`,
+  return memoized(env, 'allDriverSeasonCarNumbers', [], () =>
+    restGet<DriverSeasonCarNumber[]>(
+      env,
+      `driver_season_car_numbers?select=${DRIVER_SEASON_CAR_NUMBER_SELECT}`,
+    ),
   );
 }
 
@@ -394,6 +411,74 @@ export function deleteDriverSeasonCarNumber(
     accessToken,
     `driver_season_car_numbers?driver_id=eq.${encodeURIComponent(driverId)}&season_id=eq.${encodeURIComponent(seasonId)}`,
   );
+}
+
+/** Every driver's number override in these seasons only, for the editor's free-number check (BR2.3). */
+export function getDriverSeasonCarNumbersForSeasons(env: SupabaseEnv, seasonIds: readonly string[]) {
+  const unique = [...new Set(seasonIds)];
+  if (unique.length === 0) return Promise.resolve([] as DriverSeasonCarNumber[]);
+  const list = unique.map((id) => encodeURIComponent(id)).join(',');
+  return restGet<DriverSeasonCarNumber[]>(
+    env,
+    `driver_season_car_numbers?select=${DRIVER_SEASON_CAR_NUMBER_SELECT}&season_id=in.(${list})`,
+  );
+}
+
+/**
+ * Whether a failed number write was refused by the one-number-per-season constraint (PostgREST answers a
+ * unique violation with 409 and code 23505), so the editor can show the clash message instead (BR3.5).
+ */
+export function isUniqueViolation(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  // Only the code: a 409 also covers foreign-key violations (23503), which are not a number clash.
+  return /\b23505\b/.test(message);
+}
+
+// --- Season participation (BR1.1) ---------------------------------------
+
+interface ParticipationRow {
+  driver_id: string;
+  season_id: string;
+  subsession_id: number;
+}
+
+/**
+ * The seasons this driver took part in: at least one scored result in a round that is not exhibition or
+ * test (BR1.1). One narrow read of the driver's own score rows; paged in a stable order.
+ */
+export async function getDriverParticipatedSeasonIds(
+  env: SupabaseEnv,
+  driverId: string,
+  excludedRoundIds: ReadonlySet<number>,
+): Promise<Set<string>> {
+  const rows = await restGetAll<ParticipationRow>(
+    env,
+    `race_score_results_public?select=driver_id,season_id,subsession_id&driver_id=eq.${encodeURIComponent(driverId)}&order=subsession_id.asc,race_number.asc`,
+  );
+  return new Set(rows.filter((r) => !excludedRoundIds.has(r.subsession_id)).map((r) => r.season_id));
+}
+
+/**
+ * Every (driver, season) pair that took part in these seasons only (BR1.1), as `participationKey` strings.
+ * Never a whole-history read: no seasons means no request.
+ */
+export async function getSeasonParticipants(
+  env: SupabaseEnv,
+  seasonIds: readonly string[],
+  excludedRoundIds: ReadonlySet<number>,
+): Promise<Set<string>> {
+  const unique = [...new Set(seasonIds)];
+  if (unique.length === 0) return new Set();
+  const list = unique.map((id) => encodeURIComponent(id)).join(',');
+  const rows = await restGetAll<ParticipationRow>(
+    env,
+    `race_score_results_public?select=driver_id,season_id,subsession_id&season_id=in.(${list})&order=subsession_id.asc,race_number.asc,driver_id.asc`,
+  );
+  const keys = new Set<string>();
+  for (const r of rows) {
+    if (!excludedRoundIds.has(r.subsession_id)) keys.add(participationKey(r.driver_id, r.season_id));
+  }
+  return keys;
 }
 
 export interface DriverOption {
@@ -497,31 +582,6 @@ export async function updateMyDriverProfile(
   if (!res.ok) throw new Error(`Failed to update profile (${res.status}): ${await res.text()}`);
 }
 
-/**
- * A Supabase Storage image through Cloudflare Image Transformations (`/cdn-cgi/image/...`, `format=auto`),
- * resized at the edge. Needs Transformations enabled and the Storage host allow-listed (dashboard, once).
- * Root-relative, so it works on any deployment but 404s under `astro dev`; other URLs, or no size, pass
- * through.
- */
-export function resizedImageUrl(
-  url: string | null | undefined,
-  options: { width?: number; height?: number },
-): string | null {
-  if (!url) return null;
-  if (!url.includes('.supabase.co/storage/v1/object/public/')) return url;
-  if (!options.width && !options.height) return url;
-
-  const params = ['format=auto', 'fit=scale-down'];
-  if (options.width) params.push(`width=${options.width}`);
-  if (options.height) params.push(`height=${options.height}`);
-  return `/cdn-cgi/image/${params.join(',')}/${url}`;
-}
-
-/**
- * A `srcset` of resizedImageUrl at each width, so the browser fetches the one that fits the displayed size.
- * Null when resizedImageUrl would pass the URL through, so callers fall back to a plain `src`.
- */
-export function resizedImageSrcset(url: string | null | undefined, widths: number[]): string | null {
-  if (!url || resizedImageUrl(url, { width: 1 }) === url) return null;
-  return widths.map((w) => `${resizedImageUrl(url, { width: w })} ${w}w`).join(', ');
-}
+// Kept importable from here so existing callers need no change; the helpers live in a dependency-free module
+// that browser scripts can import.
+export { resizedImageUrl, resizedImageSrcset } from '../imageResize';

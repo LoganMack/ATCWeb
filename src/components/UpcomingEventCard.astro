@@ -3,6 +3,7 @@ import type { EventWithCircuit } from '../lib/db/events';
 import type { CircuitLayout } from '../lib/db/circuits';
 import { displayLayoutName, eventImageUrl, logoBgAttrs, type LogoBackground } from '../lib/db/circuits';
 import { resizedImageUrl } from '../lib/db/drivers';
+import { displayTrackName } from '../lib/versionTags';
 import {
   formatEventDate,
   formatEventDateShort,
@@ -39,7 +40,7 @@ interface Props {
 }
 
 const { event, featured = false, index = 0, layouts = [], logoBackgrounds = {}, subtitle = null } = Astro.props;
-const circuitName = event.title ?? event.circuits?.name ?? TBD_LABEL;
+const circuitName = displayTrackName(event.title ?? event.circuits?.name ?? TBD_LABEL);
 // Circuit not known yet: a TBD championship shows no badge, a TBD exhibition its category; no briefing.
 const tbd = isTbdEvent(event);
 const showFormat = usesFormatBadge(event.category) && !tbd;
@@ -81,9 +82,9 @@ const icsFilename = `atc-${slugify(circuitName)}-${event.event_date}.ics`;
       <div>
         <h3 class="font-display text-2xl leading-none">{circuitName}</h3>
         {event.title ? (
-          event.subtitle && <p class="text-sm text-white/50">{event.subtitle}</p>
+          event.subtitle && <p class="text-sm text-white/50">{displayTrackName(event.subtitle)}</p>
         ) : (
-          event.layout && <p class="text-sm text-white/50">{displayLayoutName(event.layout)}</p>
+          event.layout && <p class="text-sm text-white/50">{displayTrackName(displayLayoutName(event.layout))}</p>
         )}
       </div>
     </div>

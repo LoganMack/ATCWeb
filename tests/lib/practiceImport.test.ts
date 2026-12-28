@@ -13,7 +13,14 @@ vi.mock('../../src/lib/db/client', () => ({
 vi.mock('../../src/lib/db/circuits', () => ({ getCircuits: vi.fn() }));
 vi.mock('../../src/lib/db/seasons', () => ({ getSeasons: vi.fn() }));
 vi.mock('../../src/lib/db/events', () => ({ getEvents: vi.fn() }));
-vi.mock('../../src/lib/db/drivers', () => ({ getAllDriverSeasonCarNumbers: vi.fn() }));
+vi.mock('../../src/lib/db/drivers', () => ({
+  getAllDriverSeasonCarNumbers: vi.fn(),
+  // Nobody has raced yet; the upload's season is the current one, so primary numbers match (BR2.1).
+  getSeasonParticipants: vi.fn(async () => new Set<string>()),
+}));
+vi.mock('../../src/lib/db/rounds', () => ({
+  getStandingsExcludedRoundIds: vi.fn(async () => new Set<number>()),
+}));
 
 import { restDelete, restGet, restGetAuthed, restPatch, restPost } from '../../src/lib/db/client';
 import type { SupabaseEnv } from '../../src/lib/db/client';

@@ -2,6 +2,7 @@
 // Small logo tile, or a placeholder with initials (src/lib/teamLogo.ts). Used for both team and car logos,
 // with the full name on hover.
 import { teamInitials } from '../lib/teamLogo';
+import { stripVersionTag } from '../lib/versionTags';
 import { logoBgAttrs, type LogoBackground } from '../lib/db/circuits';
 import { resizedImageUrl } from '../lib/db/drivers';
 import IconTip from './IconTip.astro';
@@ -34,7 +35,7 @@ interface Props {
 }
 
 const {
-  name,
+  name: rawName,
   logoUrl,
   size = 'h-6 w-6',
   grayscale = false,
@@ -44,6 +45,8 @@ const {
   logoBg = null,
   labelled = false,
 } = Astro.props;
+// Car and track logos pass stored names; public pages never show iRacing's [Legacy]/[Retired] tag.
+const name = stripVersionTag(rawName);
 const hoverText = title ?? name;
 const resizedLogoUrl = resizedImageUrl(logoUrl, { width: resizeWidth });
 ---

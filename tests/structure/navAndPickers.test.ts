@@ -90,13 +90,14 @@ describe('top navigation (BR6.1-BR6.4)', () => {
     expect(menuOf('Roster')).toEqual(['/roster Drivers', '/teams Teams mobile', '/cars Cars mobile']);
   });
 
-  it('opens /driver-stats from Stats and lists Drivers, Teams, Seasons, Circuits and Advanced (BR1.1, BR5.7)', () => {
+  it('opens /driver-stats from Stats and lists Drivers, Teams, Seasons, Circuits, Numbers and Advanced (BR1.1, BR5.7; pace-numbers-awards FR4.2)', () => {
     expect(linksBlock).toMatch(/href: '\/driver-stats',\s*label: 'Stats',/);
     expect(menuOf('Stats')).toEqual([
       '/driver-stats Drivers',
       '/team-stats Teams mobile',
       '/season-stats Seasons mobile',
       '/circuits Circuits mobile',
+      '/number-stats Numbers mobile',
       '/advanced-stats Advanced mobile',
     ]);
   });
@@ -116,6 +117,17 @@ describe('top navigation (BR6.1-BR6.4)', () => {
       '/interviews Interviews mobile',
     ]);
     expect(linksBlock).not.toContain('Driver Stats');
+  });
+
+  it('lists Graphics first in the Media menu and no Posters (logo-graphics-page FR2.1, FR2.2)', () => {
+    expect(menuOf('Media')).toEqual([
+      '/media?tab=graphics Graphics',
+      '/media?tab=videos Video',
+      '/media?tab=race-photos Photos',
+      '/media?tab=replays Replays',
+      '/media?tab=meetups Meetups',
+    ]);
+    expect(linksBlock).not.toContain('Posters');
   });
 });
 
@@ -269,7 +281,7 @@ describe('section pickers (BR6.5, BR6.6)', () => {
     expect(hrefs).toEqual(['/champions', '/hall-of-fame', '/awards', '/incidents', '/kudos', '/interviews']);
   });
 
-  it('puts the five-option Stats picker on the five stats pages and no History picker there (BR5.7)', () => {
+  it('puts the six-option Stats picker on the six stats pages and no History picker there (BR5.7; pace-numbers-awards FR4.2)', () => {
     const options = [...STATS_TABS.matchAll(/\{ key: '(\w+)', href: '([^']+)', label: '([^']+)' \}/g)].map(
       (m) => `${m[2]} ${m[3]}`,
     );
@@ -278,6 +290,7 @@ describe('section pickers (BR6.5, BR6.6)', () => {
       '/team-stats Teams',
       '/season-stats Seasons',
       '/circuits Circuits',
+      '/number-stats Numbers',
       '/advanced-stats Advanced',
     ]);
     expect(STATS_TABS).toContain('data-testid="stats-section-picker"');
@@ -286,6 +299,7 @@ describe('section pickers (BR6.5, BR6.6)', () => {
       '/src/pages/team-stats.astro': 'teams',
       '/src/pages/season-stats.astro': 'seasons',
       '/src/pages/circuits.astro': 'circuits',
+      '/src/pages/number-stats.astro': 'numbers',
       '/src/pages/advanced-stats.astro': 'advanced',
     };
     for (const [page, key] of Object.entries(pages)) {
@@ -315,16 +329,19 @@ describe('section pickers (BR6.5, BR6.6)', () => {
     expect(ADVANCED).not.toContain('Astro.url.search}');
   });
 
-  it('offers the four views in the View select, Compare first and Lineup Changes last (points-calc FR1.1, FR1.5; lineup-changes BR1.1)', () => {
-    expect(ADVANCED_VIEWS).toEqual(['compare', 'contenders', 'irating', 'lineups']);
+  it('offers the five views in the View select, Compare first and Pace Analysis last (points-calc FR1.1, FR1.5; lineup-changes BR1.1; pace-numbers-awards FR6.1)', () => {
+    expect(ADVANCED_VIEWS).toEqual(['compare', 'contenders', 'irating', 'lineups', 'pace']);
     expect(ADVANCED_VIEWS.map((v) => ADVANCED_VIEW_LABELS[v])).toEqual([
       'Compare',
       'Points Contenders',
       'Series iRating',
       'Lineup Changes',
+      'Pace Analysis',
     ]);
     expect(resolveAdvancedView('irating')).toBe('irating');
     expect(resolveAdvancedView('lineups')).toBe('lineups');
+    expect(resolveAdvancedView('pace')).toBe('pace');
+    expect(resolveAdvancedView('Pace')).toBe('compare');
     expect(resolveAdvancedView('Lineups')).toBe('compare');
     // Points Scenarios is gone; its old links open Points Contenders.
     expect(resolveAdvancedView('scenarios')).toBe('contenders');

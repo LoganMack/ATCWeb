@@ -8,6 +8,7 @@ import { getStandingsExcludedRoundIds } from './db/rounds';
 import { computeDisplayRoundNumbers, getAllRounds, getRoundsForSeason } from './results/rounds';
 import type { RoundSummary } from './results/rows';
 import { seasonRoundLabel } from './roundLabels';
+import { displayTrackName } from './versionTags';
 
 export interface RoundContext {
   subsessionId: number;
@@ -15,6 +16,7 @@ export interface RoundContext {
   displayRoundNumber: number | null;
   /** "ATC17, Round 4" or "ATC17, Exhibition". */
   label: string;
+  /** Shown name: public lists only, so the [Legacy]/[Retired] tag is already dropped. */
   trackName: string;
   startTime: string;
 }
@@ -40,7 +42,7 @@ export function buildRoundContexts(
         seasonLabel: r.season_label,
         displayRoundNumber,
         label: seasonRoundLabel(r.season_label, displayRoundNumber),
-        trackName: r.track_name,
+        trackName: displayTrackName(r.track_name),
         startTime: r.start_time,
       });
     }

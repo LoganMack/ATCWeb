@@ -110,6 +110,12 @@ export interface BoardInput {
   drivers: readonly LineupDriver[];
   currentNumbers: readonly SeasonCarNumber[];
   previousNumbers: readonly SeasonCarNumber[];
+  /**
+   * Drivers who can hold a number in that season (BR2.1): it is current or they took part in it. Anyone else
+   * shows no number, whatever override or primary number they have. Omitted means everyone can.
+   */
+  currentEligible?: ReadonlySet<string> | null;
+  previousEligible?: ReadonlySet<string> | null;
   seasonLogos: Map<string, string>;
 }
 
@@ -161,8 +167,14 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
 
   const teams = new Map(input.teams.map((t) => [t.id, t]));
   const drivers = new Map(input.drivers.map((d) => [d.id, d]));
-  const currentNumbers = new Map(input.currentNumbers.map((n) => [n.driver_id, n.car_number]));
-  const previousNumbers = new Map(input.previousNumbers.map((n) => [n.driver_id, n.car_number]));
+  // A null entry means "no number in that season" and stops the fall-back to today's number.
+  const numbersFor = (rows: readonly SeasonCarNumber[], eligible: ReadonlySet<string> | null | undefined) => {
+    const map = new Map<string, number | null>(rows.map((n) => [n.driver_id, n.car_number]));
+    if (eligible) for (const c of classified) if (!eligible.has(c.driverId)) map.set(c.driverId, null);
+    return map;
+  };
+  const currentNumbers = numbersFor(input.currentNumbers, input.currentEligible);
+  const previousNumbers = numbersFor(input.previousNumbers, input.previousEligible);
   const teamName = (id: string | null) => (id ? (teams.get(id)?.name ?? UNKNOWN_TEAM) : UNKNOWN_TEAM);
   const colourOf = (id: string | null) => (id ? normaliseLogoColour(teams.get(id)?.primary_color_hex) : null);
   const logoOf = (id: string, seasonId: string) => {
@@ -187,12 +199,13 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
   const keys = new Map<string, string>();
   for (const c of classified) if (c.status !== 'stayed') keys.set(c.driverId, `d${keys.size + 1}`);
 
-  function seat(c: Classified, numbers: Map<string, number>, teamId: string | null): Seat {
+  function seat(c: Classified, numbers: Map<string, number | null>, teamId: string | null): Seat {
     const shown = drivers.get(c.driverId);
     const hidden = shown?.is_hidden === true;
     const name = !shown ? UNKNOWN_DRIVER : hidden ? HIDDEN_DRIVER_NAME : shown.name;
     // A hidden driver's number still shows, as on standings and results (BR1.16, Q1 A); an unknown one has none.
-    const number = shown ? (numbers.get(c.driverId) ?? shown.car_number ?? null) : null;
+    const seasonNumber = numbers.get(c.driverId);
+    const number = !shown ? null : seasonNumber !== undefined ? seasonNumber : (shown.car_number ?? null);
     const from = teamName(c.fromTeamId);
     const to = teamName(c.toTeamId);
     const text = {
@@ -226,7 +239,7 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
 
   function teamGroups(
     member: (c: Classified) => string | null,
-    numbers: Map<string, number>,
+    numbers: Map<string, number | null>,
     seasonId: string,
   ) {
     return order
@@ -247,7 +260,7 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
   function changeGroup(
     kind: 'joined' | 'left',
     teamOf: (c: Classified) => string | null,
-    numbers: Map<string, number>,
+    numbers: Map<string, number | null>,
   ) {
     const seats = classified
       .filter((c) => c.status === kind)

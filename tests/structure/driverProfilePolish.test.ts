@@ -110,7 +110,8 @@ describe('FR6: profile kudos button and dialog', () => {
   const kudos = code(source('/src/pages/drivers/[id]/kudos.astro'));
 
   it('renders nothing for no kudos or a private profile, and names the button by its count', () => {
-    expect(kudos).toContain('{!privateProfile && !loadError && count > 0 && (');
+    expect(kudos).toContain('{!privateProfile && !loadError && entries.length > 0 && (');
+    expect(kudos).toContain('const count = entries.filter((e) => !e.self_given).length;');
     expect(kudos).toMatch(/aria-haspopup="dialog"\s+aria-label=\{label\}/);
     expect(kudos).toContain('const label = `${count} kudos`;');
   });

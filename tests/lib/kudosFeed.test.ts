@@ -80,7 +80,7 @@ describe('kudos reads', () => {
     const entries = await getKudosInvolvingDriver(ENV, DRIVER_ID);
     expect(entries).toHaveLength(1);
     expect(urls[0]).toContain('/rest/v1/kudos_shown?select=');
-    expect(urls[0]).toContain('involved_match:kudos_drivers!inner(driver_id)');
+    expect(urls[0]).toContain('involved_match:kudos_drivers!inner(driver_id,is_giver)');
     expect(urls[0]).toContain(`involved_match.driver_id=eq.${DRIVER_ID}`);
     expect(urls[0]).toContain('order=created_at.desc');
   });

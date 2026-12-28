@@ -11,6 +11,7 @@ import { displayDriverName } from '../db/circuits';
 import { resizedImageUrl } from '../db/drivers';
 import { driverHref, driverPhoto, HIDDEN_DRIVER_NAME } from '../privacy';
 import { hasCarPage } from '../carSpecs';
+import { displayCarName } from '../versionTags';
 import { canonicalSeasonNumber, formatEntityKey, hiddenDriverKey, type CompareEntity } from '../compareRows';
 import type { TeamBasic } from './rows';
 import { isChampionshipSeason } from './shared';
@@ -439,7 +440,8 @@ export function buildCompareLists(input: CompareInput): CompareLists {
     const base = {
       key: formatEntityKey('car', carName),
       type: 'car' as const,
-      name: carName,
+      // The key and logo lookup keep the stored name; the shown (and sorted) name drops the version tag.
+      name: displayCarName(carName),
       imageUrl: resizedImageUrl(carLogoByName.get(carName) ?? null, { width: IMAGE_WIDTH }),
       href: hasCarPage(carName) ? '/cars' : null,
       championships: null,

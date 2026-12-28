@@ -6,6 +6,11 @@ import PageBanner from '../components/PageBanner.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { getPageBanners } from '../lib/db/assets';
 import { bannerUrlFor } from '../lib/pageBanners';
+import { mediaTabRedirect } from '../lib/mediaGraphics';
+
+// Old Posters links land on Graphics > Posters.
+const redirectTo = mediaTabRedirect(Astro.url.searchParams);
+if (redirectTo) return Astro.redirect(redirectTo, 301);
 
 // Shell: fetches only the banner and paints a skeleton; tabs and content come from media/fragment.astro. The
 // scripts stay here, bound per element on astro:page-load, because scripts in fetched HTML never run.
@@ -21,7 +26,7 @@ try {
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 ---
 
-<Layout title="Media" description="Broadcasts, cinematics, briefings, track guides, race photos, posters, and meetups from Alpha Touring Challenge.">
+<Layout title="Media" description="Graphics, broadcasts, cinematics, briefings, track guides, race photos, replays, and meetups from Alpha Touring Challenge.">
   <section class="relative mx-auto max-w-5xl overflow-hidden px-6 pb-24 pt-8">
     <PageBanner imageUrl={bannerUrl} />
     <h1 class="reveal font-display text-2xl sm:text-5xl">Media</h1>
@@ -43,7 +48,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
   </section>
 
   <script>
-    // Show/hide search for the Videos, Posters and Replays tabs (one per page, since `tab` is a server query
+    // Show/hide search for the Videos, Graphics, Race Photos and Replays tabs (one per page, since `tab` is a server query
     // param). Meetups has its own, since map pins can't be hidden with a class.
     function initGridSearch(inputId: string, gridId: string, emptyId: string | null) {
       const input = document.getElementById(inputId) as HTMLInputElement | null;
@@ -88,7 +93,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     document.addEventListener('astro:page-load', () => {
       initGridSearch('media-search-videos', 'media-search-grid', 'media-search-empty-videos');
       initGridSearch('media-search-race-photos', 'media-photo-albums-grid', 'media-search-empty-race-photos');
-      initGridSearch('media-search-posters', 'media-posters-grid', 'media-search-empty-posters');
+      initGridSearch('media-search-graphics', 'media-graphics-grid', 'media-search-empty-graphics');
       initGridSearch('media-search-replays', 'media-replays-list', 'media-search-empty-replays');
       initAlbumThumbnails();
     });

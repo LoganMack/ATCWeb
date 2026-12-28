@@ -5,6 +5,7 @@ import { getExhibitionRoundIds, getTestRoundIds } from '../../lib/db/rounds';
 import { getAllRounds } from '../../lib/results/rounds';
 import { getRoundLayoutsForSubsessions } from '../../lib/results/layoutLaps';
 import { findRoundsForLayout, type LayoutRoundSummary } from '../../lib/results/layouts';
+import { displayTrackName } from '../../lib/versionTags';
 
 export const prerender = false;
 
@@ -40,7 +41,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       supabaseEnv,
       allRounds.map((r) => r.subsession_id),
     );
-    const rounds: LayoutRoundSummary[] = findRoundsForLayout(
+    const matched: LayoutRoundSummary[] = findRoundsForLayout(
       allRounds,
       roundLayoutBySubsession,
       circuits,
@@ -50,6 +51,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
       exhibitionRoundIds,
       testRoundIds,
     );
+    const rounds = matched.map((r) => ({ ...r, trackName: displayTrackName(r.trackName) }));
 
     return new Response(JSON.stringify(rounds), {
       status: 200,

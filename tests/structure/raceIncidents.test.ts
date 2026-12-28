@@ -129,12 +129,10 @@ describe('the Race Results page (US9.1)', () => {
   it('checks for a full admin before saving and redirects to the shell page', () => {
     expect(handler.indexOf('isFullAdmin(adminSession.profile)')).toBeGreaterThan(-1);
     expect(handler.indexOf('isFullAdmin(adminSession.profile)')).toBeLessThan(
-      handler.indexOf('saveRaceIncidents('),
+      handler.indexOf('saveRaceResults('),
     );
     expect(handler).toMatch(/return Astro\.redirect\(`\$\{shellPath\}/);
-    expect(handler).toContain(
-      "console.error('Failed to save incident counts:', { subsessionId, raceNumber, code })",
-    );
+    expect(handler).toContain("console.error('Failed to save results:', { subsessionId, raceNumber, code })");
   });
 
   it('shows the form and the inputs to full admins only', () => {
@@ -167,8 +165,8 @@ describe('the Race Results page (US9.1)', () => {
 
 describe('the asterisk and CPI tips (US9.2, US9.4)', () => {
   it('marks an adjusted count after the car number with IconTip', () => {
-    expect(TABLE).toContain(
-      'const adjustmentLabel = incidentAdjustmentLabel(row.originalIncidents, row.incidents);',
+    expect(TABLE).toMatch(
+      /const adjustmentLabel = resultAdjustmentLabel\(\{[^}]*originalIncidents: row\.originalIncidents,\s*incidents: row\.incidents,/,
     );
     expect(TABLE).toMatch(/<IconTip label=\{adjustmentLabel\}>/);
     expect(TABLE.match(/#\{row\.driver\.car_number\}<\/span>\}\{adjustmentMark\}/g)).toHaveLength(2);

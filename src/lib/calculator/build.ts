@@ -8,6 +8,7 @@
  */
 import type { SeasonCalendarEvent } from '../db/events';
 import { displayDriverName } from '../db/circuits';
+import { displayTrackName } from '../versionTags';
 import type { DriverBasic, RacePointsRow, ScoreRow, TeamBasic } from '../results/rows';
 import type { DriverSeasonStanding } from '../results/standingsCore';
 import { teamRoundTotal } from './engine';
@@ -114,7 +115,7 @@ export function buildRounds(
     const short = `R${i + 1}`;
     const base = {
       index: i + 1,
-      label: slot.track ? `${short} · ${slot.track}` : short,
+      label: slot.track ? `${short} · ${displayTrackName(slot.track)}` : short,
       short,
       order: slot.subsessionId ?? FUTURE_ORDER_BASE + i,
       races: slot.races,
