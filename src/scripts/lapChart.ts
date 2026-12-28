@@ -1,30 +1,31 @@
 /**
- * The results page's lap chart (C4, C5, C7; FR3, BR4.4): the Results | Lap Chart buttons, the Gaps, Positions
+ * The results page's lap chart (C5, C7; FR3, BR4.4): the Gaps, Positions
  * and Lap times graphs drawn as SVG at the frame's width (never a sideways scroll) with their filters, hover
  * labels for pit stops and the nearest lap on a line, a driver's charts in an expanded row, and full-admin
  * Delete. laps.json is fetched once per address. ?view= and ?chart= live only in the address bar and the
  * session and class links, never in the server's cache key. Colours follow theme tokens via currentColor.
  */
-import { CLASS_BADGE_COLOR } from '../lib/classColors';
-import { buildChartModel, formatGap, formatLapTime, type ChartModel, type DriverSeries } from '../lib/lapCharts/chartModel';
+import {
+  buildChartModel,
+  formatGap,
+  formatLapTime,
+  type ChartModel,
+  type DriverSeries,
+} from '../lib/lapCharts/chartModel';
 import type { LapChartPayload } from '../lib/lapCharts/types';
+import {
+  classColour,
+  escapeHtml,
+  leadLaps,
+  loadLaps,
+  readMeta,
+  stepperValue,
+  visibleDrivers,
+  type DriverMeta,
+} from './lapData';
+import { currentView, onViewOpen, syncLinks, withViewParams } from './resultsViews';
 
-export type ResultsView = 'results' | 'chart';
 export type ChartView = 'gaps' | 'positions' | 'laps';
-
-export interface DriverMeta {
-  cust_id: number;
-  name: string;
-  short: string;
-  className: string | null;
-  car: string | null;
-  start: number | null;
-  /** Place in the table shown; older pages may not send it. */
-  finish?: number;
-  /** The team raced for and its primary colour (#rrggbb), for Line Color by Team. */
-  team?: string | null;
-  teamColour?: string | null;
-}
 
 /** Line Color: the driver's class colour (default), their team's primary colour, or one colour per finishing place. */
 export type LineColour = 'class' | 'team' | 'driver';
@@ -43,10 +44,15 @@ const PODIUM_CLASSES = ['text-brand-gold', 'text-brand-silver', 'text-brand-bron
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** The colour attributes for a driver's line: a theme class, or an SVG `color` (which sets currentColor). */
-export function lineColourAttrs(m: DriverMeta | undefined, mode: LineColour): { cls: string; color: string | null } {
+export function lineColourAttrs(
+  m: DriverMeta | undefined,
+  mode: LineColour,
+): { cls: string; color: string | null } {
   if (mode === 'team') {
     const hex = m?.teamColour ?? null;
-    return hex && HEX.test(hex) ? { cls: '', color: hex.toLowerCase() } : { cls: 'text-white/50', color: null };
+    return hex && HEX.test(hex)
+      ? { cls: '', color: hex.toLowerCase() }
+      : { cls: 'text-white/50', color: null };
   }
   if (mode === 'driver' && m?.finish) {
     const i = (m.finish - 1) % DRIVER_COLOURS.length;
@@ -90,42 +96,11 @@ const padRight = (width: number) => (width < 560 ? 64 : 120);
 const DEFAULT_WIDTH = 960;
 const MIN_WIDTH = 240;
 const DIM = '0.12';
-/** The view buttons' two layouts: a row above the table, or a column floated just right of it. */
-const VIEWS_INLINE = ['mt-6', 'justify-end'];
-const VIEWS_FLOATING = ['absolute', 'left-full', 'top-2', 'ml-2', 'flex-col'];
-/** Space the floated column keeps from the table (its ml-2). */
-const VIEWS_GAP_PX = 8;
-
-export function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
-
-/** The tab named by ?view=; anything else is Results. */
-export function readView(search: string): ResultsView {
-  return new URLSearchParams(search).get('view') === 'chart' ? 'chart' : 'results';
-}
 
 /** The chart view named by ?chart=, if this session offers it, else the session's default. */
 export function readChartView(search: string, offered: readonly ChartView[]): ChartView {
   const asked = new URLSearchParams(search).get('chart');
   return offered.find((v) => v === asked) ?? offered[0] ?? 'laps';
-}
-
-/** `href` with ?view= and ?chart= set for the open tab; Results and the default chart view drop them. */
-export function withViewParams(href: string, view: ResultsView, chart: ChartView, defaultChart: ChartView): string {
-  const url = new URL(href, 'http://x');
-  url.searchParams.delete('view');
-  url.searchParams.delete('chart');
-  if (view === 'chart') {
-    url.searchParams.set('view', 'chart');
-    if (chart !== defaultChart) url.searchParams.set('chart', chart);
-  }
-  return `${url.pathname}${url.search}${url.hash}`;
-}
-
-/** The theme text-colour class for a driver's class, so the stroke follows currentColor. */
-export function classColour(className: string | null | undefined): string {
-  return (className && CLASS_BADGE_COLOR[className]) || 'text-white/70';
 }
 
 export interface Plot {
@@ -150,7 +125,11 @@ function secondsLabel(tenThousandths: number): string {
 }
 
 /** The geometry of one graph at a width: its axes and where each driver's point on each lap sits. */
-export function chartGeometry(model: ChartModel, view: ChartView, filters: ChartFilters = { visible: null }): Plot {
+export function chartGeometry(
+  model: ChartModel,
+  view: ChartView,
+  filters: ChartFilters = { visible: null },
+): Plot {
   const firstLap = view === 'laps' ? 1 : 0;
   const lapSpan = Math.max(1, model.lapCount - firstLap);
   const width = Math.max(MIN_WIDTH, Math.round(filters.width ?? DEFAULT_WIDTH));
@@ -168,7 +147,8 @@ export function chartGeometry(model: ChartModel, view: ChartView, filters: Chart
   if (view === 'positions') {
     const count = Math.max(1, model.series.length);
     const step = (bottom - top) / Math.max(1, count - 1);
-    for (let p = 1; p <= count; p += count > 20 ? 5 : count > 10 ? 2 : 1) ticks += tick(top + (p - 1) * step, `P${p}`);
+    for (let p = 1; p <= count; p += count > 20 ? 5 : count > 10 ? 2 : 1)
+      ticks += tick(top + (p - 1) * step, `P${p}`);
     return {
       ...base,
       axis: ticks,
@@ -218,7 +198,10 @@ export function chartGeometry(model: ChartModel, view: ChartView, filters: Chart
 }
 
 /** The lap whose point is nearest an x in the chart's own units. */
-export function nearestLap(plot: Pick<Plot, 'x' | 'firstLap' | 'lapCount' | 'left' | 'right'>, svgX: number): number {
+export function nearestLap(
+  plot: Pick<Plot, 'x' | 'firstLap' | 'lapCount' | 'left' | 'right'>,
+  svgX: number,
+): number {
   const span = Math.max(1, plot.lapCount - plot.firstLap);
   const lap = Math.round(plot.firstLap + ((svgX - plot.left) / (plot.right - plot.left)) * span);
   return Math.max(plot.firstLap, Math.min(plot.lapCount, lap));
@@ -255,22 +238,6 @@ export function inOutLabel(series: DriverSeries, inLap: number): string {
   const inTime = series.lapTimes[inLap - 1]?.time ?? 0;
   const outTime = series.lapTimes[inLap]?.time ?? 0;
   return `In+Out Lap Time: ${inTime > 0 && outTime > 0 ? formatLapTime(inTime + outTime) : 'N/A'}`;
-}
-
-/** Drivers the filters leave in: finished no lower than minFinish, and on the lead lap when asked. */
-export function visibleDrivers(
-  drivers: readonly { cust_id: number; lap_times: number[] }[],
-  meta: ReadonlyMap<number, DriverMeta>,
-  options: { leadLapOnly: boolean; minFinish: number; leadLapCount: number },
-): Set<number> {
-  const keep = new Set<number>();
-  for (const d of drivers) {
-    const finish = meta.get(d.cust_id)?.finish;
-    if (finish !== undefined && finish > options.minFinish) continue;
-    if (options.leadLapOnly && d.lap_times.length < options.leadLapCount) continue;
-    keep.add(d.cust_id);
-  }
-  return keep;
 }
 
 /** The SVG for one view: a line per driver in its class colour, gold pit dots and end labels. */
@@ -350,9 +317,15 @@ export function renderChartSvg(
 }
 
 /** One-sentence label for the plot's role="img". */
-export function chartSummary(model: ChartModel, view: ChartView, meta: ReadonlyMap<number, DriverMeta>): string {
+export function chartSummary(
+  model: ChartModel,
+  view: ChartView,
+  meta: ReadonlyMap<number, DriverMeta>,
+): string {
   const what = view === 'gaps' ? 'Gap to the leader' : view === 'positions' ? 'Position' : 'Lap times';
-  const names = model.series.map((s) => meta.get(s.cust_id)?.name ?? (s.car_number ? `#${s.car_number}` : 'Driver'));
+  const names = model.series.map(
+    (s) => meta.get(s.cust_id)?.name ?? (s.car_number ? `#${s.car_number}` : 'Driver'),
+  );
   const leader = model.series.find((s) => s.positions[model.lapCount] === 1);
   const leaderName = leader ? (meta.get(leader.cust_id)?.name ?? null) : null;
   return `${what} by lap for ${names.length} drivers over ${model.lapCount} laps${leaderName ? `; ${leaderName} led at the end` : ''}. The table below lists every value.`;
@@ -367,7 +340,8 @@ export function renderDataTable(
 ): string {
   const first = view === 'laps' ? 1 : 0;
   const head = ['<th scope="col">Driver</th>'];
-  for (let lap = first; lap <= model.lapCount; lap++) head.push(`<th scope="col">${lap === 0 ? 'Start' : `Lap ${lap}`}</th>`);
+  for (let lap = first; lap <= model.lapCount; lap++)
+    head.push(`<th scope="col">${lap === 0 ? 'Start' : `Lap ${lap}`}</th>`);
   const cell = (s: DriverSeries, lap: number): string => {
     if (view === 'positions') return s.positions[lap] == null ? '—' : `P${s.positions[lap]}`;
     if (view === 'gaps') {
@@ -378,13 +352,16 @@ export function renderDataTable(
     const p = s.lapTimes[lap - 1];
     return p && p.time > 0 ? formatLapTime(p.time) : '—';
   };
-  const rows = model.series.filter((s) => !visible || visible.has(s.cust_id)).map((s) => {
-    const name = meta.get(s.cust_id)?.name ?? (s.car_number ? `#${s.car_number}` : 'Driver');
-    const cells = [];
-    for (let lap = first; lap <= model.lapCount; lap++) cells.push(`<td>${escapeHtml(cell(s, lap))}</td>`);
-    return `<tr><th scope="row">${escapeHtml(name)}</th>${cells.join('')}</tr>`;
-  });
-  const caption = view === 'gaps' ? 'Gap to the leader by lap' : view === 'positions' ? 'Positions by lap' : 'Lap times';
+  const rows = model.series
+    .filter((s) => !visible || visible.has(s.cust_id))
+    .map((s) => {
+      const name = meta.get(s.cust_id)?.name ?? (s.car_number ? `#${s.car_number}` : 'Driver');
+      const cells = [];
+      for (let lap = first; lap <= model.lapCount; lap++) cells.push(`<td>${escapeHtml(cell(s, lap))}</td>`);
+      return `<tr><th scope="row">${escapeHtml(name)}</th>${cells.join('')}</tr>`;
+    });
+  const caption =
+    view === 'gaps' ? 'Gap to the leader by lap' : view === 'positions' ? 'Positions by lap' : 'Lap times';
   return `<caption>${caption}</caption><thead><tr>${head.join('')}</tr></thead><tbody>${rows.join('')}</tbody>`;
 }
 
@@ -461,7 +438,14 @@ export function driverChartGeometry(
   model: ChartModel,
   series: DriverSeries,
   view: 'gaps' | 'positions',
-): { plot: Plot; x: (lap: number) => number; y: (v: number) => number; lo: number; hi: number; axisLabel: (v: number) => string } {
+): {
+  plot: Plot;
+  x: (lap: number) => number;
+  y: (v: number) => number;
+  lo: number;
+  hi: number;
+  axisLabel: (v: number) => string;
+} {
   const { width, height, left, right, top, bottom } = MINI;
   const plotBottom = height - bottom;
   const x = (lap: number) => left + (lap / Math.max(1, model.lapCount)) * (width - left - right);
@@ -490,38 +474,18 @@ export function driverChartGeometry(
       return v == null ? null : y(v);
     },
   };
-  const axisLabel = (v: number) => (view === 'positions' ? `P${Math.round(v)}` : v === 0 ? 'Leader' : formatGap(v));
+  const axisLabel = (v: number) =>
+    view === 'positions' ? `P${Math.round(v)}` : v === 0 ? 'Leader' : formatGap(v);
   return { plot, x, y, lo, hi, axisLabel };
 }
 
 // ---- Page wiring ----
-
-const cache = new Map<string, Promise<LapChartPayload>>();
-
-/** Fetches a laps.json address once; a failure is forgotten so Retry asks again. */
-export function loadLaps(url: string, fetcher: typeof fetch = fetch): Promise<LapChartPayload> {
-  let pending = cache.get(url);
-  if (!pending) {
-    pending = fetcher(url, { headers: { Accept: 'application/json' } }).then(async (res) => {
-      if (!res.ok) throw new Error(`laps.json ${res.status}`);
-      return (await res.json()) as LapChartPayload;
-    });
-    pending.catch(() => cache.delete(url));
-    cache.set(url, pending);
-  }
-  return pending;
-}
-
-export function clearLapCache(): void {
-  cache.clear();
-}
 
 interface PanelState {
   panel: HTMLElement;
   meta: Map<number, DriverMeta>;
   offered: ChartView[];
   chart: ChartView;
-  view: ResultsView;
   leadLapOnly: boolean;
   minFinish: number;
   /** Seconds to Floor, kept apart for Gaps and Lap times. */
@@ -539,72 +503,6 @@ const hoverLookups = new WeakMap<SVGSVGElement, HoverLookup>();
 
 const states = new WeakMap<HTMLElement, PanelState>();
 
-function readMeta(panel: HTMLElement): Map<number, DriverMeta> {
-  const raw = panel.querySelector('[data-lap-chart-meta]')?.textContent ?? '[]';
-  try {
-    const list = JSON.parse(raw) as DriverMeta[];
-    return new Map(list.map((m) => [m.cust_id, m]));
-  } catch {
-    return new Map();
-  }
-}
-
-function syncLinks(state: PanelState): void {
-  const defaultChart = state.offered[0];
-  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-keep-view]')) {
-    const href = link.getAttribute('href');
-    if (href) link.setAttribute('href', withViewParams(href, state.view, state.chart, defaultChart));
-  }
-  // The Session and Class dropdowns navigate to their option values, so those carry the view as well.
-  for (const select of document.querySelectorAll<HTMLSelectElement>('select[data-keep-view]')) {
-    for (const option of select.options) option.value = withViewParams(option.value, state.view, state.chart, defaultChart);
-    const reset = select.getAttribute('data-filter-default');
-    if (reset) select.setAttribute('data-filter-default', withViewParams(reset, state.view, state.chart, defaultChart));
-  }
-  const next = withViewParams(window.location.pathname + window.location.search, state.view, state.chart, defaultChart);
-  window.history.replaceState(window.history.state, '', next + window.location.hash);
-}
-
-/** True when a column this wide fits between the anchor's right edge and the window's. */
-export function fitsBeside(anchorRight: number, viewportWidth: number, columnWidth: number): boolean {
-  return viewportWidth - anchorRight >= columnWidth + VIEWS_GAP_PX;
-}
-
-/** Floats the Results | Lap Chart buttons beside the table when they fit there, else puts them above it. */
-function placeViewButtons(): void {
-  const tabs = document.querySelector<HTMLElement>('[data-results-tabs]');
-  const anchor = tabs?.closest<HTMLElement>('[data-results-views-anchor]');
-  if (!tabs || !anchor) return;
-  // Measured floating; nothing paints until this returns.
-  tabs.classList.remove(...VIEWS_INLINE);
-  tabs.classList.add(...VIEWS_FLOATING);
-  const wide = typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 640px)').matches;
-  const floating = wide && fitsBeside(anchor.getBoundingClientRect().right, document.documentElement.clientWidth, tabs.offsetWidth);
-  if (!floating) {
-    tabs.classList.remove(...VIEWS_FLOATING);
-    tabs.classList.add(...VIEWS_INLINE);
-  }
-  tabs.setAttribute('aria-orientation', floating ? 'vertical' : 'horizontal');
-}
-
-function selectTab(state: PanelState, view: ResultsView, focus = false): void {
-  state.view = view;
-  const results = document.getElementById('results-panel-results');
-  for (const tab of document.querySelectorAll<HTMLElement>('[data-results-tab]')) {
-    const on = tab.dataset.resultsTab === view;
-    tab.setAttribute('aria-selected', String(on));
-    tab.setAttribute('tabindex', on ? '0' : '-1');
-    if (on) tab.setAttribute('data-active', 'true');
-    else tab.removeAttribute('data-active');
-    if (on && focus) tab.focus();
-  }
-  if (results) results.hidden = view !== 'results';
-  state.panel.hidden = view !== 'chart';
-  if (view === 'chart') void draw(state);
-  syncLinks(state);
-}
-
-/** Shows Seconds to Floor only on the Lap times view. */
 /** Shows Seconds to Floor on Gaps and Lap times, holding that graph's own value. */
 function syncFilterControls(state: PanelState): void {
   const graph = state.panel.querySelector<HTMLSelectElement>('[data-lap-chart-graph]');
@@ -614,7 +512,9 @@ function syncFilterControls(state: PanelState): void {
     el.classList.toggle('hidden', !hasFloor);
     el.classList.toggle('flex', hasFloor);
   }
-  const floor = state.panel.querySelector<HTMLInputElement>('[data-chart-stepper="floor"] [data-chart-stepper-input]');
+  const floor = state.panel.querySelector<HTMLInputElement>(
+    '[data-chart-stepper="floor"] [data-chart-stepper-input]',
+  );
   if (floor && hasFloor) floor.value = String(state.floor[state.chart as FloorView]);
 }
 
@@ -650,7 +550,7 @@ async function draw(state: PanelState): Promise<void> {
     const data = await loadLaps(panel.dataset.src);
     const model = modelFor(state, data);
     // The lead lap is the overall leader's, whichever class is shown.
-    const leadLapCount = data.drivers.reduce((m, d) => Math.max(m, d.lap_times.length), 0);
+    const leadLapCount = leadLaps(data.drivers);
     const visible = visibleDrivers(data.drivers, state.meta, {
       leadLapOnly: state.leadLapOnly,
       minFinish: state.minFinish,
@@ -674,7 +574,13 @@ async function draw(state: PanelState): Promise<void> {
         const series = model.series.find((s) => s.cust_id === custId);
         if (!series || (visible && !visible.has(custId))) return null;
         const m = state.meta.get(custId);
-        return hoverPoint(geometry, series, view, svgX, m?.short || (series.car_number ? `#${series.car_number}` : 'Driver'));
+        return hoverPoint(
+          geometry,
+          series,
+          view,
+          svgX,
+          m?.short || (series.car_number ? `#${series.car_number}` : 'Driver'),
+        );
       });
     }
     plot.setAttribute('aria-label', chartSummary(model, state.chart, state.meta));
@@ -720,8 +626,10 @@ let labelShown = false;
 function hideLabels(): void {
   if (!labelShown) return;
   labelShown = false;
-  for (const tip of document.querySelectorAll<HTMLElement>('[data-chart-tooltip]')) tip.classList.add('hidden');
-  for (const dot of document.querySelectorAll<SVGCircleElement>('circle[data-hover-dot]')) dot.setAttribute('class', 'hidden');
+  for (const tip of document.querySelectorAll<HTMLElement>('[data-chart-tooltip]'))
+    tip.classList.add('hidden');
+  for (const dot of document.querySelectorAll<SVGCircleElement>('circle[data-hover-dot]'))
+    dot.setAttribute('class', 'hidden');
 }
 
 /** Pit dots show their In+Out time; anywhere else on a line shows the nearest lap's value with a dot. */
@@ -747,7 +655,13 @@ function onChartPointer(e: PointerEvent): void {
   dot.setAttribute('cx', point.x.toFixed(1));
   dot.setAttribute('cy', point.y.toFixed(1));
   // The dot takes the line's colour: its theme class, or its `color` attribute.
-  dot.setAttribute('class', line.getAttribute('class')?.split(' ').find((c) => c.startsWith('text-')) ?? '');
+  dot.setAttribute(
+    'class',
+    line
+      .getAttribute('class')
+      ?.split(' ')
+      .find((c) => c.startsWith('text-')) ?? '',
+  );
   const color = line.getAttribute('color');
   if (color) dot.setAttribute('color', color);
   else dot.removeAttribute('color');
@@ -755,23 +669,19 @@ function onChartPointer(e: PointerEvent): void {
   labelShown = true;
 }
 
-/** Reads a stepper's number, clamped to its min and max. */
-function stepperValue(input: HTMLInputElement, fallback: number): number {
-  const min = Number(input.min) || 1;
-  const max = input.max ? Number(input.max) : Infinity;
-  const n = Math.floor(Number(input.value));
-  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
-}
-
 function readFilters(state: PanelState): void {
   const { panel } = state;
   state.leadLapOnly = panel.querySelector<HTMLInputElement>('[data-chart-lead-lap]')?.checked ?? false;
-  const min = panel.querySelector<HTMLInputElement>('[data-chart-stepper="min-finish"] [data-chart-stepper-input]');
+  const min = panel.querySelector<HTMLInputElement>(
+    '[data-chart-stepper="min-finish"] [data-chart-stepper-input]',
+  );
   if (min) {
     state.minFinish = stepperValue(min, Number(min.max) || Infinity);
     min.value = String(state.minFinish);
   }
-  const floor = panel.querySelector<HTMLInputElement>('[data-chart-stepper="floor"] [data-chart-stepper-input]');
+  const floor = panel.querySelector<HTMLInputElement>(
+    '[data-chart-stepper="floor"] [data-chart-stepper-input]',
+  );
   if (floor && state.chart !== 'positions') {
     state.floor[state.chart] = stepperValue(floor, defaultFloor(state.chart));
     floor.value = String(state.floor[state.chart]);
@@ -787,7 +697,6 @@ function bindPanel(panel: HTMLElement): void {
     meta: readMeta(panel),
     offered,
     chart: readChartView(window.location.search, offered),
-    view: readView(window.location.search),
     leadLapOnly: false,
     minFinish: Infinity,
     floor: { gaps: DEFAULT_GAP_FLOOR_SECONDS, laps: DEFAULT_FLOOR_SECONDS },
@@ -796,6 +705,8 @@ function bindPanel(panel: HTMLElement): void {
     unticked: new Set(),
   };
   states.set(panel, state);
+  // The links and the address carry the graph shown (resultsViews.ts).
+  panel.dataset.chartView = state.chart;
   syncFilterControls(state);
   readFilters(state);
 
@@ -803,7 +714,9 @@ function bindPanel(panel: HTMLElement): void {
     const target = e.target as HTMLElement;
     const step = target.closest<HTMLElement>('[data-chart-step]');
     if (step) {
-      const input = step.closest('[data-chart-stepper]')?.querySelector<HTMLInputElement>('[data-chart-stepper-input]');
+      const input = step
+        .closest('[data-chart-stepper]')
+        ?.querySelector<HTMLInputElement>('[data-chart-stepper-input]');
       if (input) {
         input.value = String((Math.floor(Number(input.value)) || 0) + Number(step.dataset.chartStep));
         readFilters(state);
@@ -826,9 +739,10 @@ function bindPanel(panel: HTMLElement): void {
     if (target.matches('[data-lap-chart-graph]')) {
       const picked = (target as HTMLSelectElement).value as ChartView;
       state.chart = state.offered.includes(picked) ? picked : state.offered[0];
+      panel.dataset.chartView = state.chart;
       syncFilterControls(state);
       void draw(state);
-      syncLinks(state);
+      syncLinks();
       return;
     }
     if (target.matches('[data-lap-chart-colour]')) {
@@ -867,7 +781,10 @@ function bindPanel(panel: HTMLElement): void {
   plot?.addEventListener('pointerleave', onLeave);
   plot?.addEventListener('focusout', onLeave);
 
-  if (state.view === 'chart') selectTab(state, 'chart');
+  if (currentView() === 'chart') {
+    void draw(state);
+    syncLinks();
+  }
 }
 
 function currentState(): PanelState | null {
@@ -889,9 +806,7 @@ async function drawDriverCharts(mount: HTMLElement): Promise<void> {
       const svg = renderDriverChartSvg(model, custId, view, state.meta, state.lineColour);
       box.classList.add('relative');
       const series = model.series.find((s) => s.cust_id === custId);
-      box.innerHTML = svg
-        ? svg + TOOLTIP
-        : '<p class="text-white/40">No laps for this driver.</p>';
+      box.innerHTML = svg ? svg + TOOLTIP : '<p class="text-white/40">No laps for this driver.</p>';
       const drawn = box.querySelector('svg');
       if (drawn && series) {
         const { plot } = driverChartGeometry(model, series, view);
@@ -922,7 +837,9 @@ async function confirmDelete(dialog: HTMLDialogElement): Promise<void> {
     });
     const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
     if (!res.ok || !body.ok) throw new Error(body.error ?? 'Couldn’t delete the lap chart — try again.');
-    window.location.replace(withViewParams(window.location.pathname + window.location.search, 'results', 'gaps', 'gaps'));
+    window.location.replace(
+      withViewParams(window.location.pathname + window.location.search, 'results', 'gaps', 'gaps'),
+    );
   } catch (err) {
     if (error) {
       error.textContent = err instanceof Error ? err.message : 'Couldn’t delete the lap chart — try again.';
@@ -936,20 +853,11 @@ let documentBound = false;
 
 export function initLapCharts(): void {
   for (const panel of document.querySelectorAll<HTMLElement>('[data-lap-chart]')) bindPanel(panel);
-  placeViewButtons();
   if (documentBound) return;
   documentBound = true;
 
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
-    const tab = target.closest<HTMLElement>('[data-results-tab]');
-    if (tab) {
-      const state = currentState();
-      if (!state) return;
-      e.preventDefault();
-      selectTab(state, tab.dataset.resultsTab === 'chart' ? 'chart' : 'results');
-      return;
-    }
     if (target.closest('[data-open-lap-chart-delete]')) {
       document.querySelector<HTMLDialogElement>('[data-lap-chart-delete-dialog]')?.showModal();
       return;
@@ -959,14 +867,9 @@ export function initLapCharts(): void {
     if (dialog && target.closest('[data-lap-chart-delete-confirm]')) void confirmDelete(dialog);
   });
 
-  document.addEventListener('keydown', (e) => {
-    const tab = (e.target as HTMLElement).closest?.<HTMLElement>('[data-results-tab]');
-    if (!tab || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+  onViewOpen('chart', () => {
     const state = currentState();
-    if (!state) return;
-    e.preventDefault();
-    const next = e.key === 'Home' ? 'results' : e.key === 'End' ? 'chart' : tab.dataset.resultsTab === 'chart' ? 'results' : 'chart';
-    selectTab(state, next, true);
+    if (state) void draw(state);
   });
 
   // Hover labels on the panel's chart and on a row's driver charts: pit stops, and the nearest lap on a line.
@@ -980,12 +883,12 @@ export function initLapCharts(): void {
 
   let resizeFrame = 0;
   window.addEventListener('resize', () => {
-    placeViewButtons();
     // Redraw at the frame's new width; the laps are cached, so this fetches nothing.
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(() => {
       const state = currentState();
-      if (state && state.view === 'chart' && frameWidth(state.panel) !== state.drawnWidth) void draw(state);
+      if (state && currentView() === 'chart' && frameWidth(state.panel) !== state.drawnWidth)
+        void draw(state);
     });
   });
 }

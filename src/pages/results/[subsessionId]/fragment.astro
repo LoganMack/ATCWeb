@@ -15,6 +15,8 @@ import RaceMediaLine from '../../../components/RaceMediaLine.astro';
 import KudosDialog from '../../../components/KudosDialog.astro';
 import { deleteKudos, getKudosForSubsession, giveQuickKudos, isKudosId } from '../../../lib/kudos';
 import ResultsTabs from '../../../components/ResultsTabs.astro';
+import PitStopPanel from '../../../components/PitStopPanel.astro';
+import ConsistencyPanel from '../../../components/ConsistencyPanel.astro';
 import LapChartPanel, { type LapChartDriverMeta } from '../../../components/LapChartPanel.astro';
 import LapChartUploadDialog from '../../../components/LapChartUploadDialog.astro';
 import { getRoundLapChartIndex, lapChartUrlVersion } from '../../../lib/db/lapCharts';
@@ -73,6 +75,7 @@ import { EVENT_TAG_CLASSES } from '../../../lib/eventFormatting';
 import { isAdminView, isFullAdmin, requireAdminSession } from '../../../lib/auth';
 import { displayDriverName, shortDriverName } from '../../../lib/db/circuits';
 import { displayTrackName } from '../../../lib/versionTags';
+import { driverHref } from '../../../lib/privacy';
 import { parsePositionChanges, readIncidentChanges, saveRaceResults } from '../../../lib/db/raceIncidents';
 import { incidentsResultMessage, isIncidentsResultCode } from '../../../lib/results/incidentAdjustment';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
@@ -834,7 +837,7 @@ const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
   for (const rows of [roundResults.overall.get(activeRaceNumber) ?? [], ...roundResults.overall.values()]) {
     for (const r of rows) if (r.custId !== undefined && r.team && !raceTeamByCustId.has(r.custId)) raceTeamByCustId.set(r.custId, r.team);
   }
-  const meta = (row: { driver: { name: string; car_number: number | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number): LapChartDriverMeta | null =>
+  const meta = (row: { driver: { id: string; name: string; car_number: number | null; is_hidden?: boolean | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number): LapChartDriverMeta | null =>
     custId === undefined
       ? null
       : {
@@ -847,6 +850,7 @@ const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
           finish,
           team: raceTeamByCustId.get(custId)?.name ?? null,
           teamColour: raceTeamByCustId.get(custId)?.colour ?? null,
+          href: driverHref(row.driver),
         };
   const rows =
     category === 'race'
@@ -1031,9 +1035,9 @@ if (loadError) markUncacheable(Astro);
           <ReportIncidentDialog subsessionId={subsessionId} sessionOptions={reportSessionOptions} drivers={reportDrivers} action={formAction} />
         )}
 
-        {/* The Results | Lap Chart buttons float just right of whichever panel shows (lapChart.ts). */}
+        {/* The view buttons float just right of whichever panel shows (resultsViews.ts). */}
         <div class="relative" data-results-views-anchor>
-        <ResultsTabs hasChart={sessionLapChart !== null} />
+        <ResultsTabs hasChart={sessionLapChart !== null} isRace={category === 'race'} />
         <div
           id="results-panel-results"
           role={sessionLapChart ? 'tabpanel' : undefined}
@@ -1056,15 +1060,15 @@ if (loadError) markUncacheable(Astro);
               data-own-driver-id={quickKudos.ownDriverId && kudosDriverById.has(quickKudos.ownDriverId) ? quickKudos.ownDriverId : undefined}
               data-signin-href={`/login?next=${encodeURIComponent(`${shellPath}${Astro.url.search}`)}`}
             >
-            {/* Edit Results: an icon column just outside the table's top-right corner (under the Results | Lap
-                Chart buttons when there is a chart), out of the flow so nothing moves. editIncidents.ts shows it
+            {/* Edit Results: an icon column just outside the table's top-right corner (under the four
+                view buttons when there is a chart), out of the flow so nothing moves. editIncidents.ts shows it
                 only when the window has room beside the table. */}
             {canEditResults && (
               <form
                 id="edit-incidents-form"
                 method="post"
                 action={formAction}
-                class={`absolute left-full ${sessionLapChart ? 'top-[5.5rem]' : 'top-0'} ml-2 hidden flex-col gap-2`}
+                class={`absolute left-full ${sessionLapChart ? 'top-40' : 'top-0'} ml-2 hidden flex-col gap-2`}
                 data-edit-incidents-form
                 data-testid="edit-results-controls"
               >
@@ -1156,6 +1160,12 @@ if (loadError) markUncacheable(Astro);
             session={lapChartKey.session}
             raceNumber={lapChartKey.raceNumber}
           />
+        )}
+        {sessionLapChart && category === 'race' && (
+          <>
+            <PitStopPanel src={lapChartSrc} classKey={classKey} />
+            <ConsistencyPanel src={lapChartSrc} classKey={classKey} lastFinish={Math.max(1, ...lapChartDriverMeta.map((m) => m.finish ?? 1))} />
+          </>
         )}
         </div>
 

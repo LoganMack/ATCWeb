@@ -18,6 +18,8 @@ export interface LapChartDriverMeta {
   /** The team raced for, and its primary colour (#rrggbb), for Line Color by Team. */
   team?: string | null;
   teamColour?: string | null;
+  /** The driver's page, for the views that link names; null for a hidden driver. */
+  href?: string | null;
 }
 
 interface Props {

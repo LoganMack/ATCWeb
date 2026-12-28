@@ -1,18 +1,14 @@
 /**
  * The lap chart scripts' pure parts (C4, C5, C7, C8; BR2.2, BR4.4): the address state, one fetch per laps.json
  * address and a retry after a failure, the SVG views and their filters, pit stop labels, a row's driver charts,
- * the view buttons' room check and the upload dialog's request bodies.
+ * and the upload dialog's request bodies.
  * Runs in Node: no `document`, so the scripts bind nothing on import.
  */
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   chartSummary,
-  clearLapCache,
-  escapeHtml,
-  loadLaps,
   readChartView,
-  readView,
   renderChartSvg,
   renderDataTable,
   DEFAULT_FLOOR_SECONDS,
@@ -20,16 +16,20 @@ import {
   DRIVER_COLOURS,
   lineColourAttrs,
   chartGeometry,
-  fitsBeside,
   hoverPoint,
   nearestLap,
   valueLabel,
   inOutLabel,
   renderDriverChartSvg,
-  visibleDrivers,
-  withViewParams,
-  type DriverMeta,
 } from '../../src/scripts/lapChart';
+import {
+  clearLapCache,
+  escapeHtml,
+  loadLaps,
+  visibleDrivers,
+  type DriverMeta,
+} from '../../src/scripts/lapData';
+import { readView, withViewParams } from '../../src/scripts/resultsViews';
 import {
   buildMatchBody,
   buildSaveBody,
@@ -46,7 +46,15 @@ const parsed = parseLapChartText(FIXTURE);
 const meta = new Map<number, DriverMeta>(
   parsed.drivers.map((d, i) => [
     d.cust_id,
-    { cust_id: d.cust_id, name: `Driver <${i}>`, short: `D. ${i}`, className: i % 2 ? 'Gamma' : 'Alpha', car: d.car_number, start: i + 1, finish: i + 1 },
+    {
+      cust_id: d.cust_id,
+      name: `Driver <${i}>`,
+      short: `D. ${i}`,
+      className: i % 2 ? 'Gamma' : 'Alpha',
+      car: d.car_number,
+      start: i + 1,
+      finish: i + 1,
+    },
   ]),
 );
 
@@ -57,8 +65,8 @@ afterEach(() => {
 
 describe('address state (BR4.4)', () => {
   it('reads the tab and chart view, falling back to the session default', () => {
-    expect(readView('?view=chart')).toBe('chart');
-    expect(readView('?view=other')).toBe('results');
+    expect(readView('?view=chart', ['results', 'chart'])).toBe('chart');
+    expect(readView('?view=other', ['results', 'chart'])).toBe('results');
     expect(readChartView('?chart=positions', ['gaps', 'positions', 'laps'])).toBe('positions');
     expect(readChartView('?chart=positions', ['laps'])).toBe('laps');
     expect(readChartView('', ['gaps', 'positions', 'laps'])).toBe('gaps');
@@ -68,15 +76,23 @@ describe('address state (BR4.4)', () => {
     const base = '/results/123?session=race-2&class=alpha';
     const chart = withViewParams(base, 'chart', 'positions', 'gaps');
     expect(chart).toBe('/results/123?session=race-2&class=alpha&view=chart&chart=positions');
-    expect(readView(new URL(chart, 'http://x').search)).toBe('chart');
+    expect(readView(new URL(chart, 'http://x').search, ['results', 'chart'])).toBe('chart');
     expect(readChartView(new URL(chart, 'http://x').search, ['gaps', 'positions', 'laps'])).toBe('positions');
-    expect(withViewParams(chart, 'chart', 'gaps', 'gaps')).toBe('/results/123?session=race-2&class=alpha&view=chart');
+    expect(withViewParams(chart, 'chart', 'gaps', 'gaps')).toBe(
+      '/results/123?session=race-2&class=alpha&view=chart',
+    );
     expect(withViewParams(chart, 'results', 'positions', 'gaps')).toBe(base);
   });
 });
 
 describe('loadLaps', () => {
-  const payload = { session: 'race', race_number: 1, version: 1, lap_count: parsed.lapCount, drivers: parsed.drivers };
+  const payload = {
+    session: 'race',
+    race_number: 1,
+    version: 1,
+    lap_count: parsed.lapCount,
+    drivers: parsed.drivers,
+  };
 
   it('fetches each address once', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 }));
@@ -97,7 +113,9 @@ describe('loadLaps', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
     const url = '/results/1/laps.json?session=race-1&v=1-1';
     await expect(loadLaps(url, fetcher as unknown as typeof fetch)).rejects.toThrow('laps.json 500');
-    await expect(loadLaps(url, fetcher as unknown as typeof fetch)).resolves.toMatchObject({ lap_count: parsed.lapCount });
+    await expect(loadLaps(url, fetcher as unknown as typeof fetch)).resolves.toMatchObject({
+      lap_count: parsed.lapCount,
+    });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
@@ -133,14 +151,20 @@ describe('chart filters (owner feedback)', () => {
   const leadLapCount = Math.max(...parsed.drivers.map((d) => d.lap_times.length));
 
   it('keeps every driver by default, and drops drivers who finished below Minimum Finish', () => {
-    expect(visibleDrivers(parsed.drivers, meta, { leadLapOnly: false, minFinish: ids.length, leadLapCount }).size).toBe(ids.length);
-    expect([...visibleDrivers(parsed.drivers, meta, { leadLapOnly: false, minFinish: 2, leadLapCount })]).toEqual(ids.slice(0, 2));
+    expect(
+      visibleDrivers(parsed.drivers, meta, { leadLapOnly: false, minFinish: ids.length, leadLapCount }).size,
+    ).toBe(ids.length);
+    expect([
+      ...visibleDrivers(parsed.drivers, meta, { leadLapOnly: false, minFinish: 2, leadLapCount }),
+    ]).toEqual(ids.slice(0, 2));
   });
 
   it('keeps only lead lap finishers when asked', () => {
     const short = { ...parsed.drivers[1], lap_times: parsed.drivers[1].lap_times.slice(0, -1) };
     const drivers = [parsed.drivers[0], short];
-    expect([...visibleDrivers(drivers, meta, { leadLapOnly: true, minFinish: 99, leadLapCount })]).toEqual([ids[0]]);
+    expect([...visibleDrivers(drivers, meta, { leadLapOnly: true, minFinish: 99, leadLapCount })]).toEqual([
+      ids[0],
+    ]);
     expect(visibleDrivers(drivers, meta, { leadLapOnly: false, minFinish: 99, leadLapCount }).size).toBe(2);
   });
 
@@ -167,7 +191,9 @@ describe('floors, width and line hover (owner feedback, round 2)', () => {
   const model = buildChartModel(parsed.drivers);
 
   it('draws at the width it is given, so the chart never scrolls sideways', () => {
-    expect(renderChartSvg(model, 'gaps', meta, { visible: null, width: 420 })).toContain('viewBox="0 0 420 640" width="420" height="640"');
+    expect(renderChartSvg(model, 'gaps', meta, { visible: null, width: 420 })).toContain(
+      'viewBox="0 0 420 640" width="420" height="640"',
+    );
     expect(chartGeometry(model, 'gaps', { visible: null, width: 100 }).width).toBe(240);
   });
 
@@ -175,7 +201,9 @@ describe('floors, width and line hover (owner feedback, round 2)', () => {
     expect(DEFAULT_GAP_FLOOR_SECONDS).toBe(120);
     const svg = renderChartSvg(model, 'gaps', meta);
     expect(svg).toContain('>+120s</text>');
-    expect(renderChartSvg(model, 'gaps', meta, { visible: null, floorSeconds: 10 })).toContain('>+2.5s</text>');
+    expect(renderChartSvg(model, 'gaps', meta, { visible: null, floorSeconds: 10 })).toContain(
+      '>+2.5s</text>',
+    );
   });
 
   it('runs a line past the floor off the bottom instead of flattening it, and clips it to the plot', () => {
@@ -235,7 +263,10 @@ describe('line colours, outline and height (owner feedback, round 3)', () => {
 
   it('colours by team from its primary colour, and greys a driver without one', () => {
     expect(lineColourAttrs(m(5, { teamColour: '#AB12CD' }), 'team')).toEqual({ cls: '', color: '#ab12cd' });
-    expect(lineColourAttrs(m(5, { teamColour: null }), 'team')).toEqual({ cls: 'text-white/50', color: null });
+    expect(lineColourAttrs(m(5, { teamColour: null }), 'team')).toEqual({
+      cls: 'text-white/50',
+      color: null,
+    });
     expect(lineColourAttrs(m(5, { teamColour: 'red"onload' }), 'team').color).toBeNull();
   });
 
@@ -288,7 +319,9 @@ describe('pit stop labels (owner feedback)', () => {
 
   it('puts the label on the chart’s pit dots instead of a title', () => {
     // The trimmed fixture has no stops, so the first driver pits on lap 3 (the pitted flag is 2).
-    const pitted = parsed.drivers.map((d, i) => (i === 0 ? { ...d, flags: d.flags.map((f, lap) => (lap === 2 ? f | 2 : f)) } : d));
+    const pitted = parsed.drivers.map((d, i) =>
+      i === 0 ? { ...d, flags: d.flags.map((f, lap) => (lap === 2 ? f | 2 : f)) } : d,
+    );
     const model = buildChartModel(pitted);
     const svg = renderChartSvg(model, 'gaps', meta);
     expect(model.series[0].pitLaps).toEqual([3]);
@@ -319,13 +352,6 @@ describe('a row’s driver charts (C7, owner feedback)', () => {
   });
 });
 
-describe('view buttons room check (owner feedback)', () => {
-  it('floats the buttons only when they fit beside the table', () => {
-    expect(fitsBeside(1000, 1100, 36)).toBe(true);
-    expect(fitsBeside(1000, 1040, 36)).toBe(false);
-  });
-});
-
 describe('upload dialog requests (C8)', () => {
   it('builds the match and save bodies, and labels the Save button', () => {
     const match = JSON.parse(buildMatchBody([parsed], -42));
@@ -335,7 +361,13 @@ describe('upload dialog requests (C8)', () => {
     const [target] = roundTargets(-42, [{ key: 'race-2', label: 'Race 2', hasChart: true }]);
     expect(target).toMatchObject({ subsessionId: -42, session: 'race', raceNumber: 2 });
     const save = JSON.parse(buildSaveBody(parsed, target));
-    expect(save).toMatchObject({ intent: 'save', subsession_id: -42, session: 'race', race_number: 2, source_subsession_id: parsed.subsessionId });
+    expect(save).toMatchObject({
+      intent: 'save',
+      subsession_id: -42,
+      session: 'race',
+      race_number: 2,
+      source_subsession_id: parsed.subsessionId,
+    });
     expect(save.record).toHaveLength(parsed.drivers.length);
     expect(saveLabel(0)).toBe('Save lap charts');
     expect(saveLabel(1)).toBe('Save 1 lap chart');
@@ -344,7 +376,16 @@ describe('upload dialog requests (C8)', () => {
 
   it('says when a file replaces a chart or shares its session with another file', () => {
     const options = roundTargets(7, [{ key: 'race-1', label: 'Race 1', hasChart: true }]);
-    const row: UploadRow = { name: 'a.json', parsed, error: null, options, chosen: '7:race:1', include: true, status: 'ready', message: null };
+    const row: UploadRow = {
+      name: 'a.json',
+      parsed,
+      error: null,
+      options,
+      chosen: '7:race:1',
+      include: true,
+      status: 'ready',
+      message: null,
+    };
     expect(rowNote(row, false, undefined)).toMatch(/drivers · \d+ laps · replaces existing$/);
     expect(rowNote(row, true, undefined)).toMatch(/another file has this session$/);
     expect(rowNote({ ...row, chosen: null }, false, 'no-results')).toMatch(/this round has no results yet$/);

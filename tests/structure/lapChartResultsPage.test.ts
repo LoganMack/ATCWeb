@@ -28,6 +28,8 @@ const NEW_MARKUP = [
   '/src/components/RaceMediaLine.astro',
   '/src/components/ResultsTabs.astro',
   '/src/components/LapChartPanel.astro',
+  '/src/components/PitStopPanel.astro',
+  '/src/components/ConsistencyPanel.astro',
   '/src/components/LapChartUploadDialog.astro',
   '/src/pages/admin/lap-charts/index.astro',
 ];
@@ -43,7 +45,7 @@ describe('results page Session and Class dropdowns (owner feedback: back to drop
     expect(FRAGMENT).toMatch(/<select aria-label="Class"[^>]*data-keep-view/);
     expect(FRAGMENT).not.toContain('<SessionLinks');
     expect(FRAGMENT).not.toContain('<ClassLinks');
-    expect(SRC['/src/scripts/lapChart.ts']).toContain('select[data-keep-view]');
+    expect(SRC['/src/scripts/resultsViews.ts']).toContain('select[data-keep-view]');
   });
 });
 
@@ -54,7 +56,7 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     const tabs = SRC['/src/components/ResultsTabs.astro'];
     expect(tabs).toMatch(/\{hasChart && \(/);
     expect(tabs).toContain('role="tablist"');
-    expect(tabs.match(/role="tab"/g)).toHaveLength(2);
+    expect(tabs.match(/role="tab"/g)).toHaveLength(4);
     expect(tabs).toContain('aria-controls="results-panel-chart"');
     const panel = SRC['/src/components/LapChartPanel.astro'];
     expect(panel).toContain('role="tabpanel"');
@@ -70,9 +72,9 @@ describe('results tabs and the chart panel (C4, C5)', () => {
   it('switches views with icon buttons, never links, so the router does not reload the fragment', () => {
     const tabs = SRC['/src/components/ResultsTabs.astro'];
     expect(tabs).not.toContain('<a ');
-    expect(tabs.match(/<button\s+type="button"\s+role="tab"/g)).toHaveLength(2);
+    expect(tabs.match(/<button\s+type="button"\s+role="tab"/g)).toHaveLength(4);
     expect(FRAGMENT).toMatch(
-      /<div class="relative" data-results-views-anchor>\s*<ResultsTabs hasChart=\{sessionLapChart !== null\} \/>/,
+      /<div class="relative" data-results-views-anchor>\s*<ResultsTabs hasChart=\{sessionLapChart !== null\} isRace=\{category === 'race'\} \/>/,
     );
   });
 
@@ -123,6 +125,82 @@ describe('results tabs and the chart panel (C4, C5)', () => {
     expect(FRAGMENT).toContain('v=${lapChartUrlVersion(sessionLapChart)}');
     // ?view= and ?chart= are never read by the server.
     expect(FRAGMENT).not.toMatch(/searchParams\.get\('(?:view|chart)'\)/);
+  });
+});
+
+describe('Pit Stop Rankings and Driver Consistency', () => {
+  const tabs = SRC['/src/components/ResultsTabs.astro'];
+  const PITS = SRC['/src/components/PitStopPanel.astro'];
+  const CONSISTENCY = SRC['/src/components/ConsistencyPanel.astro'];
+
+  it('names the four buttons in order, tooltip and accessible name alike', () => {
+    const names = ['Results Table', 'Lap Chart', 'Pit Stop Rankings', 'Driver Consistency'];
+    expect([...tabs.matchAll(/ aria-label="([^"]+)"\n\s+title="([^"]+)"/g)].map((m) => [m[1], m[2]])).toEqual(
+      names.map((n) => [n, n]),
+    );
+  });
+
+  it('offers the last two for races only, buttons and panels alike', () => {
+    for (const view of ['pits', 'consistency']) {
+      expect(tabs).toMatch(new RegExp(`\\{isRace && \\(\\s*<button[^>]*id="results-tab-${view}"`));
+    }
+    expect(FRAGMENT).toMatch(
+      /\{sessionLapChart && category === 'race' && \(\s*<>\s*<PitStopPanel src=\{lapChartSrc\}[^>]*\/>\s*<ConsistencyPanel src=\{lapChartSrc\}/,
+    );
+  });
+
+  it('ties each panel to its button and starts it hidden', () => {
+    for (const [panel, view] of [
+      [PITS, 'pits'],
+      [CONSISTENCY, 'consistency'],
+    ]) {
+      expect(panel).toMatch(
+        new RegExp(
+          `id="results-panel-${view}"\\s+role="tabpanel"\\s+aria-labelledby="results-tab-${view}"\\s+hidden`,
+        ),
+      );
+      for (const part of ['loading', 'ready', 'error']) expect(panel).toContain(`data-view-part="${part}"`);
+      expect(panel).toContain('data-view-retry');
+      expect(panel).not.toContain('overflow-x-auto');
+      expect(panel).not.toMatch(/text-white\/[1-5]\d?\b/);
+    }
+  });
+
+  it('marks each panel with an attribute nothing else on the page uses, so its script finds the panel', () => {
+    for (const [marker, file] of [
+      ['data-pit-rankings', 'PitStopPanel'],
+      ['data-consistency', 'ConsistencyPanel'],
+    ]) {
+      const users = Object.entries(SRC).filter(
+        ([path, text]) => path.endsWith('.astro') && new RegExp(`\\s${marker}[\\s=>]`).test(text),
+      );
+      expect(users.map(([path]) => path)).toEqual([`/src/components/${file}.astro`]);
+    }
+  });
+
+  it('has the Lap Chart’s two filters plus Order, starting at the full grid', () => {
+    expect(CONSISTENCY).toContain('>Minimum Finish</span>');
+    expect(CONSISTENCY).toContain('Lead Lap Finishers Only');
+    expect(CONSISTENCY).toContain('value={lastFinish}');
+    for (const label of ['Finishing order', 'Most consistent', 'Fastest median'])
+      expect(CONSISTENCY).toContain(`label: '${label}'`);
+  });
+
+  it('sends the names once, each with its page link unless the driver is hidden', () => {
+    expect(FRAGMENT).toContain('href: driverHref(row.driver)');
+    expect(PITS + CONSISTENCY).not.toContain('safeJson');
+  });
+
+  it('loads the scripts from the page and the laps through one shared loader', () => {
+    for (const name of ['resultsViews', 'pitStopRankings', 'driverConsistency']) {
+      expect(SHELL).toContain(`import '../../scripts/${name}';`);
+      expect(LAYOUT).not.toContain(name);
+    }
+    for (const name of ['lapChart', 'pitStopRankings', 'driverConsistency']) {
+      const text = SRC[`/src/scripts/${name}.ts`];
+      expect(text).toContain('loadLaps(');
+      expect(text).not.toMatch(/fetch\([^)]*laps\.json/);
+    }
   });
 });
 
