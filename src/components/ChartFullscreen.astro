@@ -1,0 +1,58 @@
+---
+// A chart's fullscreen box (FR1): its title, Download Graph and Exit Fullscreen, and an empty body.
+// chartFullscreen.ts moves the panel's own chart into the body while the box is open. It sits inside the chart's
+// panel, so that panel's hover, tap and keyboard handling keeps working.
+interface Props {
+  /** The round, session and class shown, for the title and the downloaded file's name. */
+  context: string;
+  /** The start of each test id: 'lap-chart' or 'consistency'. */
+  testId: string;
+}
+
+const { context, testId } = Astro.props;
+---
+
+<dialog
+  class="h-[95vh] max-h-none w-[96vw] max-w-none rounded-xl border border-white/10 bg-brand-ink p-0 text-white backdrop:bg-black/70"
+  aria-labelledby={`${testId}-fullscreen-title`}
+  data-chart-fullscreen
+  data-context={context}
+  data-testid={`${testId}-fullscreen`}
+>
+  <div class="flex h-full flex-col gap-2 p-3 sm:p-4">
+    <div class="flex items-start gap-2">
+      <h2
+        id={`${testId}-fullscreen-title`}
+        class="min-w-0 flex-1 self-center font-display text-lg leading-tight sm:text-2xl"
+        data-chart-fullscreen-title
+      ></h2>
+      <button
+        type="button"
+        class="btn btn-neutral btn-sm !px-2"
+        aria-label="Download Graph"
+        title="Download Graph"
+        data-chart-download
+        data-testid={`${testId}-download`}
+      >
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12M7 10l5 5 5-5M4 20h16" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="btn btn-neutral btn-sm !px-2"
+        aria-label="Exit Fullscreen"
+        title="Exit Fullscreen"
+        data-chart-fullscreen-exit
+        data-testid={`${testId}-fullscreen-exit`}
+      >
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+        </svg>
+      </button>
+    </div>
+    <p class="text-sm text-brand-pink" role="alert" data-chart-download-error hidden></p>
+    {/* Side padding, because a picked row's outline runs a few pixels past the chart. */}
+    <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 [scrollbar-gutter:stable]" data-chart-fullscreen-body></div>
+  </div>
+</dialog>

@@ -2,6 +2,9 @@
 // Driver Consistency (races with a lap chart): a horizontal box plot of each driver's laps, one row per driver.
 // driverConsistency.ts draws it from laps.json when the view opens. The filters have the Lap Chart's rules but
 // their own settings.
+import ChartFullscreen from './ChartFullscreen.astro';
+import ChartFullscreenButton from './ChartFullscreenButton.astro';
+
 interface Props {
   /** laps.json address, the same one the Lap Chart uses. */
   src: string;
@@ -9,9 +12,11 @@ interface Props {
   classKey: string;
   /** The last finishing place in the table shown: where Minimum Finish starts. */
   lastFinish: number;
+  /** The round, session and class, for the fullscreen title. */
+  context: string;
 }
 
-const { src, classKey, lastFinish } = Astro.props;
+const { src, classKey, lastFinish, context } = Astro.props;
 const filterLabel = 'text-xs font-semibold uppercase tracking-wide text-white/60';
 const stepButton = 'w-9 text-lg leading-none text-white/70 hover:bg-white/5 hover:text-white';
 const orders = [
@@ -68,6 +73,7 @@ const orders = [
         <input type="checkbox" class="h-4 w-4 accent-brand-primary" data-consistency-lead-lap data-testid="consistency-lead-lap" />
         Lead Lap Finishers Only
       </label>
+      <ChartFullscreenButton testId="consistency" />
     </div>
 
     <div data-view-part="loading" class="mt-4 space-y-2" aria-hidden="true">
@@ -90,13 +96,8 @@ const orders = [
           data-consistency-details
           data-testid="consistency-details"
         ></div>
+        <p class="hidden py-10 text-center text-sm text-white/60" data-consistency-empty role="status">No drivers match these filters.</p>
       </div>
-      <p class="hidden py-10 text-center text-sm text-white/60" data-consistency-empty role="status">No drivers match these filters.</p>
-      <p class="mt-3 text-xs text-white/60">
-        Box: the middle half of a driver’s laps. Line: median. Whiskers: the usual range. Dots: every lap used. Spread: the
-        width of the box; smaller is more consistent. Arrowheads mark laps past the edge. Not used: in laps, out laps, lap 1,
-        and car-contact laps 5 seconds or more off the driver’s best.
-      </p>
       {/* Screen readers' copy. The wrapper hides it: a table ignores sr-only's 1px width and would stretch the page. */}
       <div class="sr-only">
         <table data-layout-table data-consistency-table></table>
@@ -108,4 +109,5 @@ const orders = [
       <button type="button" class="btn btn-neutral btn-sm" data-view-retry data-testid="consistency-retry">Retry</button>
     </div>
   </div>
+  <ChartFullscreen context={context} testId="consistency" />
 </section>

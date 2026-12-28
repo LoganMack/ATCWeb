@@ -12,7 +12,8 @@ import {
   type Team,
 } from '../../lib/db/teams';
 import { getDrivers, resolveSupabaseEnv } from '../../lib/db/client';
-import { getSeasons, type Season } from '../../lib/db/seasons';
+import type { Season } from '../../lib/db/seasons';
+import { getFilterSeasons } from '../../lib/seasonFilter';
 import { displayDriverName } from '../../lib/db/circuits';
 import { driversSelect, type DriverBasic } from '../../lib/results/rows';
 import { loadSeasonNumberBook, withSeasonNumbers } from '../../lib/seasonCarNumbers';
@@ -40,7 +41,7 @@ const loadTeams = async () => {
 let seasons: Season[] = [];
 const loadSeasons = async () => {
   try {
-    seasons = await getSeasons(supabaseEnv);
+    seasons = await getFilterSeasons(supabaseEnv);
   } catch (err) {
     console.error('Failed to load seasons:', err);
   }

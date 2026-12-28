@@ -89,7 +89,7 @@ export function setEditing(form: HTMLFormElement, editing: boolean) {
   const toggle = form.querySelector<HTMLButtonElement>('[data-edit-incidents-toggle]');
   const cancel = form.querySelector<HTMLButtonElement>('[data-edit-incidents-cancel]');
   if (toggle) {
-    const label = editing ? 'Save results' : 'Edit results';
+    const label = editing ? 'Save Results' : 'Edit Results';
     toggle.setAttribute('aria-label', label);
     toggle.setAttribute('title', label);
     toggle.setAttribute('aria-pressed', String(editing));

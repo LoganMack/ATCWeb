@@ -148,7 +148,7 @@ describe('FR7 and FR8: History > Kudos and Interviews', () => {
   it('reads nothing for a signed-out visitor and offers a sign-in link instead (FR8.2)', () => {
     const fragment = code(source('/src/pages/interviews/fragment.astro'));
     const reads = fragment.slice(fragment.indexOf('if (session) {'), fragment.indexOf('const signInHref'));
-    expect(reads).toContain('getSeasons(');
+    expect(reads).toContain('getFilterSeasons(');
     expect(reads).toContain('getMemberInterviews(supabaseEnv, session.accessToken');
     expect(fragment.slice(0, fragment.indexOf('if (session) {'))).not.toMatch(/await /);
     expect(fragment).toMatch(/\{!session && \([\s\S]*href=\{signInHref\}/);

@@ -5,7 +5,7 @@ import { markUncacheable } from '../../lib/security';
 
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { displayDriverName, formatDateShort } from '../../lib/db/circuits';
-import HistoryTabs from '../../components/HistoryTabs.astro';
+import StatsTabs from '../../components/StatsTabs.astro';
 import FilterCard from '../../components/FilterCard.astro';
 import IncidentsAllTable from '../../components/IncidentsAllTable.astro';
 import IncidentDetailsDialog from '../../components/IncidentDetailsDialog.astro';
@@ -43,7 +43,7 @@ if (loadError) markUncacheable(Astro);
 {!loadError && (
   <div data-incidents-widget>
     <FilterCard id="incidents-filters" class="reveal is-visible relative z-30 mt-12 rounded-xl border border-white/10 bg-brand-ink p-4">
-      <HistoryTabs slot="keep-start" active="incidents" />
+      <StatsTabs slot="keep-start" active="incidents" />
       <label class="flex flex-col gap-1.5 sm:w-56">
         <span class="text-xs font-semibold uppercase tracking-wide text-white/40">View</span>
         <select aria-label="View" data-incidents-select data-filter-default="all" class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5">

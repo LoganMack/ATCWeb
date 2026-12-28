@@ -142,9 +142,10 @@ describe('phone text and flag slot (BR2.3, BR3.1)', () => {
 });
 
 describe('per-page phone changes (BR4.1 to BR4.11)', () => {
-  it('hides the race winners and the layout suffix on the Results list (BR4.1)', () => {
+  it('shows the overall winner alone, and no layout suffix, on the Results list on phones (BR4.1)', () => {
     const text = page('results/fragment.astro');
-    expect(text).toMatch(/class="mt-1 hidden flex-wrap[^"]*sm:flex"/);
+    expect(text).toContain('<td class="px-3 sm:hidden" data-testid="overall-winner">');
+    expect(text).toContain('class="hidden px-2 text-white/80 sm:table-cell" data-winner-slot={slot}');
     expect(text).toContain('<span class="hidden sm:inline" data-testid="round-layout-suffix">');
   });
 
@@ -159,7 +160,7 @@ describe('per-page phone changes (BR4.1 to BR4.11)', () => {
     // The Previous Result podium tiles (only used on the home page) follow the same rule.
     const podium = SRC['/src/components/PodiumTile.astro'];
     expect(podium).toContain('class="hidden h-4 w-5 items-center justify-center sm:flex" data-testid="podium-flag"');
-    expect(podium).toContain('class="w-full truncate text-xs font-semibold sm:text-sm"');
+    expect(podium).toContain('class="flex w-full justify-center gap-1 text-xs font-semibold sm:text-sm"');
   });
 
   it('hides Site Analytics and Email on the admin home on phones (BR4.4)', () => {

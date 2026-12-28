@@ -2,7 +2,7 @@
 // The stats pages' section picker (BR6.6), placed first in each page's filter card like HistoryTabs. Each
 // option's value is its URL.
 interface Props {
-  active: 'drivers' | 'teams' | 'seasons' | 'circuits' | 'numbers' | 'advanced';
+  active: 'drivers' | 'teams' | 'seasons' | 'circuits' | 'numbers' | 'incidents' | 'advanced';
 }
 
 const { active } = Astro.props;
@@ -13,6 +13,7 @@ const sections: { key: Props['active']; href: string; label: string }[] = [
   { key: 'seasons', href: '/season-stats', label: 'Seasons' },
   { key: 'circuits', href: '/circuits', label: 'Circuits' },
   { key: 'numbers', href: '/number-stats', label: 'Numbers' },
+  { key: 'incidents', href: '/incidents', label: 'Incidents' },
   { key: 'advanced', href: '/advanced-stats', label: 'Advanced' },
 ];
 ---

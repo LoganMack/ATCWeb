@@ -1,0 +1,24 @@
+---
+// Opens a chart's fullscreen box (ChartFullscreen.astro). Last on the filter row, pushed to its right end.
+// Disabled until the chart is drawn (setFullscreenReady).
+interface Props {
+  testId: string;
+}
+
+const { testId } = Astro.props;
+---
+
+<button
+  type="button"
+  class="btn btn-neutral btn-sm ml-auto !px-2"
+  aria-label="Fullscreen"
+  title="Fullscreen"
+  aria-haspopup="dialog"
+  disabled
+  data-chart-fullscreen-open
+  data-testid={`${testId}-fullscreen-open`}
+>
+  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+  </svg>
+</button>

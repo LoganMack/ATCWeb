@@ -16,6 +16,7 @@ import KudosDialog from '../../../components/KudosDialog.astro';
 import { deleteKudos, getKudosForSubsession, giveQuickKudos, isKudosId } from '../../../lib/kudos';
 import ResultsTabs from '../../../components/ResultsTabs.astro';
 import PitStopPanel from '../../../components/PitStopPanel.astro';
+import ResultsInfo from '../../../components/ResultsInfo.astro';
 import ConsistencyPanel from '../../../components/ConsistencyPanel.astro';
 import LapChartPanel, { type LapChartDriverMeta } from '../../../components/LapChartPanel.astro';
 import LapChartUploadDialog from '../../../components/LapChartUploadDialog.astro';
@@ -828,6 +829,16 @@ const lapChartSrc = sessionLapChart
   : '';
 const lapPitStops = category === 'race' && sessionLapChart ? pitStopsByCustId(sessionLapChart.summaries) : null;
 const sessionLabel = sessionChoices.find((o) => o.key === sessionKey)?.label ?? 'this session';
+// What a fullscreen or downloaded chart is of.
+const chartContext = [
+  round?.season_label,
+  displayRoundNumber !== null ? `Round ${displayRoundNumber}` : null,
+  round ? displayTrackName(round.track_name) : null,
+  sessionLabel,
+  activeClass?.name,
+]
+  .filter(Boolean)
+  .join(' · ');
 // Names for the chart's labels, for the drivers on screen only (masked rows keep their stand-in id and name).
 const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
   if (!sessionLapChart) return [];
@@ -1038,6 +1049,7 @@ if (loadError) markUncacheable(Astro);
         {/* The view buttons float just right of whichever panel shows (resultsViews.ts). */}
         <div class="relative" data-results-views-anchor>
         <ResultsTabs hasChart={sessionLapChart !== null} isRace={category === 'race'} />
+        {sessionLapChart && category === 'race' && <ResultsInfo />}
         <div
           id="results-panel-results"
           role={sessionLapChart ? 'tabpanel' : undefined}
@@ -1076,11 +1088,11 @@ if (loadError) markUncacheable(Astro);
                 <input type="hidden" name="race_number" value={activeRaceNumber} />
                 <button
                   type="button"
-                  class="btn btn-neutral btn-sm"
+                  class="btn btn-neutral btn-sm !px-2"
                   data-edit-incidents-toggle
                   aria-pressed="false"
-                  aria-label="Edit results"
-                  title="Edit results"
+                  aria-label="Edit Results"
+                  title="Edit Results"
                   data-testid="edit-results-toggle"
                 >
                   <svg data-icon="edit" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1092,7 +1104,7 @@ if (loadError) markUncacheable(Astro);
                 </button>
                 <button
                   type="button"
-                  class="btn btn-neutral btn-sm hidden"
+                  class="btn btn-neutral btn-sm !px-2 hidden"
                   data-edit-incidents-cancel
                   aria-label="Cancel"
                   title="Cancel"
@@ -1154,6 +1166,7 @@ if (loadError) markUncacheable(Astro);
             driverMeta={lapChartDriverMeta}
             canReplace={isAdmin}
             canDelete={canEditResults}
+            context={chartContext}
             sessionLabel={sessionLabel}
             apiUrl={lapChartApi}
             subsessionId={subsessionId}
@@ -1164,7 +1177,7 @@ if (loadError) markUncacheable(Astro);
         {sessionLapChart && category === 'race' && (
           <>
             <PitStopPanel src={lapChartSrc} classKey={classKey} />
-            <ConsistencyPanel src={lapChartSrc} classKey={classKey} lastFinish={Math.max(1, ...lapChartDriverMeta.map((m) => m.finish ?? 1))} />
+            <ConsistencyPanel src={lapChartSrc} classKey={classKey} context={chartContext} lastFinish={Math.max(1, ...lapChartDriverMeta.map((m) => m.finish ?? 1))} />
           </>
         )}
         </div>

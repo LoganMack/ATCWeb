@@ -4,7 +4,7 @@ import LoadError from '../../components/LoadError.astro';
 import { markUncacheable } from '../../lib/security';
 
 import { resolveSupabaseEnv } from '../../lib/db/client';
-import { getSeasons } from '../../lib/db/seasons';
+import { getFilterSeasons } from '../../lib/seasonFilter';
 import { getExhibitionRoundIds, getTestRoundIds } from '../../lib/db/rounds';
 import {
   formatDate,
@@ -16,7 +16,13 @@ import {
 import TeamLogo from '../../components/TeamLogo.astro';
 import FilterCard from '../../components/FilterCard.astro';
 import ClassBadge from '../../components/ClassBadge.astro';
-import { SLOT_CLASS_NAME, getRaceWinnersForRounds, type RaceWinners } from '../../lib/results/raceWinners';
+import {
+  SLOT_CLASS_NAME,
+  getOverallWinnersForRounds,
+  getRaceWinnersForRounds,
+  type WinnerSlot,
+} from '../../lib/results/raceWinners';
+import { buildResultRows, championshipRounds, winnerColumns, type ResultRow } from '../../lib/results/resultsList';
 import { getRoundsForSeason, getAllRounds, computeDisplayRoundNumbers } from '../../lib/results/rounds';
 import { isChampionshipSeason } from '../../lib/results/shared';
 import { getRoundLayoutsForSubsessions } from '../../lib/results/layoutLaps';
@@ -27,10 +33,10 @@ import { seasonOptionAttrs } from '../../lib/seasonSelect';
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 
-let seasons: Awaited<ReturnType<typeof getSeasons>> = [];
+let seasons: Awaited<ReturnType<typeof getFilterSeasons>> = [];
 let loadError = false;
 try {
-  seasons = await getSeasons(supabaseEnv);
+  seasons = await getFilterSeasons(supabaseEnv);
 } catch (err) {
   console.error('Failed to load results page seasons:', err);
   loadError = true;
@@ -51,13 +57,16 @@ const activePooledFilter: PooledFilter | null = (POOLED_FILTERS as readonly stri
   ? (requestedSeasonParam as PooledFilter)
   : null;
 
-const activeSeason = activePooledFilter
+// "All": every championship race of every season (FR5.7).
+const showAll = requestedSeasonParam === 'all';
+
+const activeSeason = activePooledFilter || showAll
   ? null
   : seasons.find((s) => String(s.number) === requestedSeasonParam) ?? seasons.find((s) => s.is_current) ?? seasons[0];
 
 // The `season` value for the current view, added to round links so "Back to Race Results" returns to it.
 const defaultSeason = seasons.find((s) => s.is_current) ?? seasons[0];
-const currentSeasonParam = activePooledFilter ?? (activeSeason ? String(activeSeason.number) : '');
+const currentSeasonParam = showAll ? 'all' : activePooledFilter ?? (activeSeason ? String(activeSeason.number) : '');
 
 let rounds: Awaited<ReturnType<typeof getRoundsForSeason>> = [];
 let exhibitionRoundIds: Set<number> = new Set();
@@ -71,13 +80,20 @@ let layoutBySubsession: Map<number, string | null> = new Map();
 // Track logo per round (circuit matched by track name, same as the Standings matrix headers); a track without one gets TeamLogo's initials tile.
 let trackLogoByName: Map<string, string | null> = new Map();
 let trackLogoBgByName: Map<string, LogoBackground> = new Map();
-// Each race's class and team winners (FR4.2), from one database call; empty when it fails.
-let winnersBySubsession: Map<number, RaceWinners[]> = new Map();
+let rows: ResultRow[] = [];
+let winnersFailed = false;
 
-if (!loadError && (activeSeason || activePooledFilter)) {
+if (!loadError && (activeSeason || activePooledFilter || showAll)) {
   try {
     [exhibitionRoundIds, testRoundIds] = await Promise.all([getExhibitionRoundIds(supabaseEnv), getTestRoundIds(supabaseEnv)]);
-    if (activePooledFilter) {
+    if (showAll) {
+      ({ rounds, numbers: displayRoundNumbers } = championshipRounds(
+        seasons,
+        await getAllRounds(supabaseEnv),
+        exhibitionRoundIds,
+        testRoundIds,
+      ));
+    } else if (activePooledFilter) {
       const allRounds = await getAllRounds(supabaseEnv);
       const pooledIds = activePooledFilter === 'exhibition-rounds' ? exhibitionRoundIds : testRoundIds;
       rounds = allRounds.filter((r) => pooledIds.has(r.subsession_id));
@@ -92,10 +108,14 @@ if (!loadError && (activeSeason || activePooledFilter)) {
         : seasonRounds; // a whole exhibition season: every round already belongs there, nothing to hide
     }
     const roundIds = rounds.map((r) => r.subsession_id);
-    [layoutBySubsession, winnersBySubsession] = await Promise.all([
+    const [layouts, winners, overall] = await Promise.all([
       getRoundLayoutsForSubsessions(supabaseEnv, roundIds),
       getRaceWinnersForRounds(supabaseEnv, roundIds),
+      getOverallWinnersForRounds(supabaseEnv, roundIds),
     ]);
+    layoutBySubsession = layouts;
+    winnersFailed = winners.failed || overall.failed;
+    rows = buildResultRows(rounds, winners.byRound, overall.byRound);
     try {
       const [circuits, logoBackgrounds] = await Promise.all([getCircuits(supabaseEnv), getCircuitLogoBackgrounds(supabaseEnv)]);
       trackLogoByName = new Map(circuits.map((c) => [normalizeTrackOrLayoutName(c.name), c.logo_url ?? null]));
@@ -109,8 +129,45 @@ if (!loadError && (activeSeason || activePooledFilter)) {
   }
 }
 
+const columns = winnerColumns(rows);
+const columnLabel = (slot: WinnerSlot) => (slot.endsWith('_team') ? `${SLOT_CLASS_NAME[slot]} Team` : SLOT_CLASS_NAME[slot]);
+
+/** What a row's first cell says, and where it links. */
+function describeRow({ round, raceNumber, severalRaces }: ResultRow) {
+  const displayNumber = displayRoundNumbers.get(round.subsession_id) ?? null;
+  const isExhibition = activePooledFilter ? exhibitionRoundIds.has(round.subsession_id) : displayNumber === null;
+  const prefix = activePooledFilter
+    ? (round.season_label ?? 'Exhibition')
+    : isExhibition
+      ? 'Exhibition'
+      : [showAll && round.season_label, `Round ${displayNumber}`].filter(Boolean).join(' ');
+  const layoutRaw = layoutBySubsession.get(round.subsession_id) ?? null;
+  const params = new URLSearchParams();
+  if (currentSeasonParam) params.set('season', currentSeasonParam);
+  if (severalRaces && raceNumber !== null && raceNumber > 1) params.set('session', `race-${raceNumber}`);
+  const track = normalizeTrackOrLayoutName(round.track_name);
+  return {
+    prefix,
+    track: displayTrackName(round.track_name),
+    // Phones show the track only (BR4.1).
+    layout: layoutRaw ? `, ${displayTrackName(displayLayoutName(layoutRaw))}` : '',
+    details: [
+      severalRaces && `Race ${raceNumber}`,
+      formatDate(round.start_time),
+      round.format && (round.format === 'endurance' ? 'Endurance' : 'Sprint'),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    href: `/results/${round.subsession_id}${params.size > 0 ? `?${params}` : ''}`,
+    logoUrl: trackLogoByName.get(track) ?? null,
+    logoBg: trackLogoBgByName.get(track) ?? null,
+    exhibitionTag: activePooledFilter === 'test-sessions' && isExhibition,
+    testTag: testRoundIds.has(round.subsession_id),
+  };
+}
+
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-if (loadError) markUncacheable(Astro);
+if (loadError || winnersFailed) markUncacheable(Astro);
 ---
 
     {loadError && <LoadError />}
@@ -132,6 +189,7 @@ if (loadError) markUncacheable(Astro);
             data-filter-default={defaultSeason ? String(defaultSeason.number) : undefined}
             class="h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
           >
+            <option value="all" selected={showAll} class="bg-brand-ink text-white">All</option>
             <optgroup label="Championships" class="bg-brand-ink text-white">
               {championshipSeasons.map((s) => (
                 <option value={s.number} selected={s.id === activeSeason?.id} {...seasonOptionAttrs(s)} class="bg-brand-ink text-white">{s.name}</option>
@@ -164,78 +222,77 @@ if (loadError) markUncacheable(Astro);
       </FilterCard>
     )}
 
-    {!loadError && rounds.length === 0 && (
-      <p class="mt-10 text-white/60">No results.</p>
+    {!loadError && rows.length === 0 && (
+      <p class="mt-10 text-white/60" data-testid="results-empty">No results{activeSeason ? ` in ${activeSeason.name} yet` : ''}.</p>
     )}
 
-    {!loadError && rounds.length > 0 && (
-      <div class="mt-6 divide-y divide-white/10 rounded-xl border border-white/10">
-        {rounds.map((round) => {
-          const displayNumber = displayRoundNumbers.get(round.subsession_id) ?? null;
-          const isExhibition = activePooledFilter ? exhibitionRoundIds.has(round.subsession_id) : displayNumber === null;
-          const isTest = testRoundIds.has(round.subsession_id);
-          const titlePrefix = activePooledFilter
-            ? `${round.season_label ?? 'Exhibition'}: `
-            : isExhibition
-              ? 'Exhibition: '
-              : `Round ${displayNumber}: `;
-          // "Round 2: Track Name, Layout", the layout only when set, via displayLayoutName() ("N/A" -> "Full
-          // Course").
-          const layoutRaw = layoutBySubsession.get(round.subsession_id) ?? null;
-          // Phones show the track only (BR4.1).
-          const layoutSuffix = layoutRaw ? `, ${displayTrackName(displayLayoutName(layoutRaw))}` : '';
-          const races = winnersBySubsession.get(round.subsession_id) ?? [];
-          return (
-          <a
-            href={`/results/${round.subsession_id}${currentSeasonParam ? `?season=${encodeURIComponent(currentSeasonParam)}` : ''}`}
-            class="flex flex-wrap items-center justify-between gap-2 px-6 py-4 transition hover:bg-white/[0.03]"
-          >
-            <div class="flex min-w-0 items-center gap-4">
-              <TeamLogo name={round.track_name} logoUrl={trackLogoByName.get(normalizeTrackOrLayoutName(round.track_name)) ?? null} size="h-10 w-10" logoBg={trackLogoBgByName.get(normalizeTrackOrLayoutName(round.track_name)) ?? null} />
-              <div class="min-w-0">
-              <p class="font-semibold">
-                {titlePrefix}{displayTrackName(round.track_name)}{layoutSuffix && <span class="hidden sm:inline" data-testid="round-layout-suffix">{layoutSuffix}</span>}
-              </p>
-              <p class="text-sm text-white/50">
-                {formatDate(round.start_time)}
-                {round.format && ` · ${round.format === 'endurance' ? 'Endurance' : 'Sprint'}`}
-              </p>
-              {races.map((race) => (
-                <p class="mt-1 hidden flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80 sm:flex" data-testid="race-winners">
-                  <span class="text-xs font-semibold uppercase tracking-wide text-white/40">
-                    {races.length > 1 ? `Race ${race.raceNumber}` : 'Race'}
+    {!loadError && winnersFailed && (
+      <p class="mt-6 text-sm text-brand-pink" role="alert">The race winners couldn’t be loaded right now. Try refreshing.</p>
+    )}
+
+    {!loadError && rows.length > 0 && (
+      <div class="mt-6 overflow-x-auto rounded-xl border border-white/10">
+        <table class="data-table w-full border-collapse text-sm" data-testid="results-table">
+          <caption class="sr-only">Race results</caption>
+          <thead>
+            <tr class="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/60">
+              <th scope="col" class="px-3 font-medium sm:pl-4">Race</th>
+              <th scope="col" class="px-3 font-medium sm:hidden">Winner</th>
+              {columns.map((slot) => (
+                <th scope="col" class="hidden px-2 font-medium sm:table-cell">
+                  <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <ClassBadge className={SLOT_CLASS_NAME[slot]} decorative />
+                    {columnLabel(slot)}
                   </span>
-                  {race.winners.map((w) =>
-                    w.kind === 'driver' ? (
-                      <span class="inline-flex min-w-0 items-center gap-1.5">
-                        <ClassBadge className={SLOT_CLASS_NAME[w.slot]} />
-                        <span class="break-words">{w.name}</span>
-                      </span>
-                    ) : (
-                      <span class="inline-flex min-w-0 items-center gap-1.5" title={`${SLOT_CLASS_NAME[w.slot]} Team winner`}>
-                        <TeamLogo name={w.name} logoUrl={w.logoUrl} size="h-5 w-5" />
-                        <span class="break-words">{w.name}</span>
-                      </span>
-                    ),
-                  )}
-                </p>
+                </th>
               ))}
-              </div>
-            </div>
-            <div class="flex items-center gap-3 text-sm text-white/50">
-              {activePooledFilter === 'test-sessions' && isExhibition && (
-                <span class={`${EVENT_TAG_CLASSES} bg-brand-pink/15 text-brand-pink`}>
-                  Exhibition
-                </span>
-              )}
-              {isTest && (
-                <span class={`${EVENT_TAG_CLASSES} bg-white/10 text-white/60`}>
-                  Test
-                </span>
-              )}
-            </div>
-          </a>
-          );
-        })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const race = describeRow(row);
+              return (
+                <tr class="transition hover:bg-white/[0.06]" data-testid="results-row">
+                  <th scope="row" class="px-3 text-left font-normal sm:min-w-[17rem] sm:pl-4">
+                    <div class="flex items-center gap-3">
+                      <TeamLogo name={row.round.track_name} logoUrl={race.logoUrl} size="h-9 w-9" logoBg={race.logoBg} />
+                      <div class="min-w-0">
+                        <a href={race.href} class="font-semibold hover:text-brand-primary hover:underline">
+                          {race.prefix}: {race.track}{race.layout && <span class="hidden sm:inline" data-testid="round-layout-suffix">{race.layout}</span>}
+                          {row.severalRaces && <span class="sr-only">, Race {row.raceNumber}</span>}
+                        </a>
+                        <p class="text-xs text-white/50">{race.details}</p>
+                        {(race.exhibitionTag || race.testTag) && (
+                          <p class="mt-1 flex gap-1.5">
+                            {race.exhibitionTag && <span class={`${EVENT_TAG_CLASSES} bg-brand-pink/15 text-brand-pink`}>Exhibition</span>}
+                            {race.testTag && <span class={`${EVENT_TAG_CLASSES} bg-white/10 text-white/60`}>Test</span>}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </th>
+                  <td class="px-3 sm:hidden" data-testid="overall-winner">{row.overall?.name ?? '—'}</td>
+                  {columns.map((slot) => {
+                    const winner = row.winners[slot];
+                    return (
+                      <td class="hidden px-2 text-white/80 sm:table-cell" data-winner-slot={slot}>
+                        {!winner ? (
+                          <span class="text-white/40">—</span>
+                        ) : winner.kind === 'team' ? (
+                          <span class="flex items-center gap-1.5">
+                            <TeamLogo name={winner.name} logoUrl={winner.logoUrl} size="h-5 w-5" />
+                            {winner.name}
+                          </span>
+                        ) : (
+                          winner.name
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     )}

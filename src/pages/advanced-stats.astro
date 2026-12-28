@@ -12,7 +12,8 @@ import { bannerUrlFor } from '../lib/pageBanners';
 import ClassFilterSelect from '../components/ClassFilterSelect.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { getDriverClasses } from '../lib/db/lookups';
-import { getSeasons, type Season } from '../lib/db/seasons';
+import type { Season } from '../lib/db/seasons';
+import { getFilterSeasons } from '../lib/seasonFilter';
 import { classFilterOptions, resolveClassFilter } from '../lib/results/classFilter';
 import { compareQuery, compareSeasonOptions, resolveCompareSeason } from '../lib/results/compareStats';
 import { seasonOptionAttrs } from '../lib/seasonSelect';
@@ -60,7 +61,7 @@ let lineupRosters: TeamRosterEntry[] = [];
 try {
   [classes, seasons, bannerUrl, lineupRosters] = await Promise.all([
     getDriverClasses(supabaseEnv),
-    getSeasons(supabaseEnv),
+    getFilterSeasons(supabaseEnv),
     // The banner (FR6.3) is decoration: a failed read shows no banner rather than the load error.
     getPageBanners(supabaseEnv)
       .then((banners) => bannerUrlFor(banners, 'advanced-stats'))

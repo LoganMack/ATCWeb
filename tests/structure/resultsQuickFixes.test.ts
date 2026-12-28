@@ -40,11 +40,11 @@ describe('the files under test', () => {
 describe('Edit Results icon buttons (FR1.1-FR1.4)', () => {
   it('uses icon-only .btn buttons, each with a title, an aria-label and a test id', () => {
     for (const [marker, label, testId] of [
-      ['data-edit-incidents-toggle', 'Edit results', 'edit-results-toggle'],
+      ['data-edit-incidents-toggle', 'Edit Results', 'edit-results-toggle'],
       ['data-edit-incidents-cancel', 'Cancel', 'edit-results-cancel'],
     ]) {
       const tag = buttonWith(marker);
-      expect(tag).toMatch(/class="btn btn-neutral btn-sm( hidden)?"/);
+      expect(tag).toMatch(/class="btn btn-neutral btn-sm !px-2( hidden)?"/);
       expect(tag).toContain(`aria-label="${label}"`);
       expect(tag).toContain(`title="${label}"`);
       expect(tag).toContain(`data-testid="${testId}"`);
@@ -81,9 +81,9 @@ describe('podium colours and step (FR3, FR4.1)', () => {
     expect(PODIUM).not.toMatch(/ring-white\/60|ring-brand-pink/);
   });
 
-  it('steps the podium a quarter rem per place, 1st highest', () => {
+  it('steps the podium half a rem per place, 1st highest', () => {
     // Bottom margins: the podium grid aligns its tiles to the bottom, where a top margin moves nothing.
-    expect(PODIUM).toContain("const lift = place === 1 ? 'mb-2' : place === 2 ? 'mb-1' : 'mb-0';");
+    expect(PODIUM).toContain("const lift = place === 1 ? 'mb-4' : place === 2 ? 'mb-2' : 'mb-0';");
   });
 
   it('defines silver and bronze as theme tokens with a value in each theme', () => {

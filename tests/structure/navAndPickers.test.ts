@@ -90,7 +90,7 @@ describe('top navigation (BR6.1-BR6.4)', () => {
     expect(menuOf('Roster')).toEqual(['/roster Drivers', '/teams Teams mobile', '/cars Cars mobile']);
   });
 
-  it('opens /driver-stats from Stats and lists Drivers, Teams, Seasons, Circuits, Numbers and Advanced (BR1.1, BR5.7; pace-numbers-awards FR4.2)', () => {
+  it('opens /driver-stats from Stats and lists Drivers, Teams, Seasons, Circuits, Numbers, Incidents and Advanced (BR1.1, BR5.7; pace-numbers-awards FR4.2)', () => {
     expect(linksBlock).toMatch(/href: '\/driver-stats',\s*label: 'Stats',/);
     expect(menuOf('Stats')).toEqual([
       '/driver-stats Drivers',
@@ -98,6 +98,7 @@ describe('top navigation (BR6.1-BR6.4)', () => {
       '/season-stats Seasons mobile',
       '/circuits Circuits mobile',
       '/number-stats Numbers mobile',
+      '/incidents Incidents mobile',
       '/advanced-stats Advanced mobile',
     ]);
   });
@@ -107,12 +108,11 @@ describe('top navigation (BR6.1-BR6.4)', () => {
     expect(linksBlock.match(/'\/cars'/g)).toHaveLength(1);
   });
 
-  it('lists exactly six History pages, with no stats pages in the History menu', () => {
+  it('lists exactly five History pages, with no stats pages in the History menu', () => {
     expect(menuOf('History')).toEqual([
       '/champions Champions',
       '/hall-of-fame Hall of Fame',
       '/awards Awards',
-      '/incidents Incidents',
       '/kudos Kudos mobile',
       '/interviews Interviews mobile',
     ]);
@@ -276,12 +276,12 @@ describe('the phone menu (FR4, BR4.1-BR4.3)', () => {
 });
 
 describe('section pickers (BR6.5, BR6.6)', () => {
-  it('gives the History picker the same six pages', () => {
+  it('gives the History picker the same five pages', () => {
     const hrefs = [...HISTORY_TABS.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
-    expect(hrefs).toEqual(['/champions', '/hall-of-fame', '/awards', '/incidents', '/kudos', '/interviews']);
+    expect(hrefs).toEqual(['/champions', '/hall-of-fame', '/awards', '/kudos', '/interviews']);
   });
 
-  it('puts the six-option Stats picker on the six stats pages and no History picker there (BR5.7; pace-numbers-awards FR4.2)', () => {
+  it('puts the seven-option Stats picker on the seven stats pages and no History picker there (BR5.7; pace-numbers-awards FR4.2)', () => {
     const options = [...STATS_TABS.matchAll(/\{ key: '(\w+)', href: '([^']+)', label: '([^']+)' \}/g)].map(
       (m) => `${m[2]} ${m[3]}`,
     );
@@ -291,6 +291,7 @@ describe('section pickers (BR6.5, BR6.6)', () => {
       '/season-stats Seasons',
       '/circuits Circuits',
       '/number-stats Numbers',
+      '/incidents Incidents',
       '/advanced-stats Advanced',
     ]);
     expect(STATS_TABS).toContain('data-testid="stats-section-picker"');
@@ -300,6 +301,8 @@ describe('section pickers (BR6.5, BR6.6)', () => {
       '/src/pages/season-stats.astro': 'seasons',
       '/src/pages/circuits.astro': 'circuits',
       '/src/pages/number-stats.astro': 'numbers',
+      '/src/pages/incidents.astro': 'incidents',
+      '/src/pages/incidents/fragment.astro': 'incidents',
       '/src/pages/advanced-stats.astro': 'advanced',
     };
     for (const [page, key] of Object.entries(pages)) {
