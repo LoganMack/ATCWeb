@@ -5,8 +5,10 @@
 -- so save_session_lap_chart refuses it.
 --
 -- What:
---   * private.write_session_lap_chart(...): the upload checks and the upsert, moved unchanged out of
+--   * private.write_session_lap_chart(...): the upload checks and the upsert, moved out of
 --     save_session_lap_chart so both callers share one copy. p_replace = false leaves an existing chart alone.
+--     New here: only the known fields are stored. The website strips the rest before saving, but the sync
+--     server doesn't go through it, and the public view masks cust_id only.
 --   * public.save_session_lap_chart(...): same signature, caller check and result; now calls the function above.
 --   * public.add_session_lap_chart(...): service_role only. Adds a chart to a session that has none and returns
 --     true; returns false, changing nothing, when there is one, so a manual upload is never overwritten.
@@ -33,6 +35,8 @@ declare
   v_driver jsonb;
   v_laps integer;
   v_lap_count integer := 0;
+  v_drivers jsonb;
+  v_summaries jsonb;
   v_version integer;
   v_uploaded_at timestamptz;
 begin
@@ -164,6 +168,25 @@ begin
     raise exception 'NOT_FOUND: no such round' using errcode = 'P0002';
   end if;
 
+  -- Store only the known fields, in the order sent: anything else (a display_name, say) would be public,
+  -- because session_lap_charts_shown masks cust_id and passes the rest through.
+  select jsonb_agg(jsonb_build_object(
+      'cust_id', d.value -> 'cust_id',
+      'car_number', d.value -> 'car_number',
+      'lap_times', d.value -> 'lap_times',
+      'crossings', d.value -> 'crossings',
+      'flags', d.value -> 'flags'
+    ) order by d.ord)
+    into v_drivers
+    from jsonb_array_elements(p_drivers) with ordinality d (value, ord);
+  select jsonb_agg(jsonb_build_object(
+      'cust_id', s.value -> 'cust_id',
+      'pit_stops', s.value -> 'pit_stops',
+      'laps', s.value -> 'laps'
+    ) order by s.ord)
+    into v_summaries
+    from jsonb_array_elements(p_summaries) with ordinality s (value, ord);
+
   -- Replace: upsert and bump the version in one statement. original_path is not touched, so the old
   -- original stays linked (and safe from Staff deletes) until set_session_lap_chart_original records the
   -- new one; if that upload never arrives, the old file is still there.
@@ -171,8 +194,8 @@ begin
     subsession_id, session, race_number, source_subsession_id, lap_count, driver_count, drivers, summaries,
     original_path, uploaded_by, uploaded_at, version
   ) values (
-    p_subsession_id, p_session, p_race_number, p_source_subsession_id, v_lap_count, v_count, p_drivers,
-    p_summaries, null, (select auth.uid()), now(), 1
+    p_subsession_id, p_session, p_race_number, p_source_subsession_id, v_lap_count, v_count, v_drivers,
+    v_summaries, null, (select auth.uid()), now(), 1
   )
   on conflict on constraint session_lap_charts_pkey do update set
     source_subsession_id = excluded.source_subsession_id,

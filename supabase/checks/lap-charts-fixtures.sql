@@ -5,7 +5,7 @@
 -- not JSON integers; the masked view per caller; the original-file path swap; the lap-charts bucket per
 -- caller, with Staff deleting only files no chart points at; the cascade when a round is deleted; and a
 -- Staff replace removing the old original end to end (L01-L12); and the sync server
--- adding a chart only where there is none (L13).
+-- adding a chart only where there is none, with unknown fields such as display_name dropped (L13).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/lap-charts-fixtures.sql
@@ -657,7 +657,22 @@ begin
   perform set_config('role', 'none', true);
   perform lap_fixture.expect('L13 the first chart is untouched',
     (select c.version || ':' || (c.drivers -> 0 ->> 'cust_id') || ':' || c.source_subsession_id
-     from public.session_lap_charts c where c.subsession_id = 9922001), '1:990100001:9922001');
+     from public.session_lap_charts c where c.subsession_id = 9922001 and c.race_number = 1), '1:990100001:9922001');
+  -- Only the known fields are stored: the public view masks cust_id and nothing else.
+  perform set_config('role', 'service_role', true);
+  if not public.add_session_lap_chart(9922001, 'race', 2, '[{"cust_id":990100001,"display_name":"Lc Hidden","car_number":"6","lap_times":[900000],"flags":[0],"crossings":[1000000,1900000]}]',
+      '[{"cust_id":990100001,"display_name":"Lc Hidden","pit_stops":0,"laps":1}]') then
+    raise exception 'lap chart fixture failed: L13 a chart with a display_name should be added without it';
+  end if;
+  perform set_config('role', 'none', true);
+  perform lap_fixture.expect('L13 no display_name in the public view',
+    lap_fixture.text_as('anon', $q$select (count(*) || ':' || count(*) filter (where v::text ~ 'display_name|Lc Hidden'))
+      from public.session_lap_charts_shown v where v.subsession_id = 9922001 and v.race_number = 2$q$), '1:0');
+  perform lap_fixture.expect('L13 only the known fields are stored',
+    (select (select string_agg(k, ',' order by k) from jsonb_object_keys(c.drivers -> 0) k) || ' ' ||
+            (select string_agg(k, ',' order by k) from jsonb_object_keys(c.summaries -> 0) k)
+     from public.session_lap_charts c where c.subsession_id = 9922001 and c.race_number = 2),
+    'car_number,crossings,cust_id,flags,lap_times cust_id,laps,pit_stops');
   perform lap_fixture.expect('L13 Staff can still replace it',
     lap_fixture.text_as(c_staff, lap_fixture.save_sql('race', 1, lap_fixture.two_drivers(), lap_fixture.two_summaries())), '2');
   raise notice 'ok L13 sync server add';
