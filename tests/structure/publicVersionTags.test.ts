@@ -160,6 +160,11 @@ const ALLOWED: { file: string; snippet: string; reason: string; cleanedIn?: stri
     snippet: 'data-car-spec-card={spec.carName}',
     reason: 'a hook keyed by the hard-coded spec name in src/lib/carSpecs.ts, never shown',
   },
+  ...['<option value={c.carName}', "data-current={row.carName ?? ''}"].map((snippet) => ({
+    file: 'src/components/LiveriesPanel.astro',
+    snippet,
+    reason: 'the saved value of the car dropdown; the option shows the display name',
+  })),
 ];
 
 /** Page-local helpers that clean the name they are given; each must call a display helper. */

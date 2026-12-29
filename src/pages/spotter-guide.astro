@@ -1,0 +1,235 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+import PageBanner from '../components/PageBanner.astro';
+import FilterCard from '../components/FilterCard.astro';
+import { resolveSupabaseEnv } from '../lib/db/client';
+import { getPageBanners } from '../lib/db/assets';
+import { bannerUrlFor } from '../lib/pageBanners';
+
+// Shell: the banner and a skeleton; the cars load from spotter-guide/fragment.astro. The tiles' styles and
+// script stay here, because scripts in fetched HTML never run.
+let bannerUrl: string | null = null;
+try {
+  bannerUrl = bannerUrlFor(await getPageBanners(resolveSupabaseEnv(Astro.locals)), 'spotter-guide');
+} catch (err) {
+  console.error('Failed to load page banner:', err);
+}
+
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+---
+
+<Layout title="Spotter Guide" description="Every Alpha Touring Challenge car and livery this season, by number, driver and team.">
+  <section class="relative mx-auto max-w-6xl px-6 pb-24 pt-8">
+    <PageBanner imageUrl={bannerUrl} />
+    <h1 class="reveal font-display text-2xl sm:text-5xl">Spotter Guide</h1>
+
+    <div data-spotter-results data-fragment-url="/spotter-guide/fragment">
+      <div class="mt-8 flex flex-col gap-6" aria-live="polite" aria-busy="true">
+        <span class="sr-only">Loading cars…</span>
+        <FilterCard id="spotter-filters-loading" placeholder class="rounded-xl border border-white/10 bg-brand-ink p-4">
+          <div slot="keep-start" class="search-input h-9 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
+          <div class="h-[3.625rem] w-36 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:ml-auto"></div>
+          <div class="h-[3.625rem] w-52 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
+          <div slot="keep-end" class="h-[3.625rem] flex-1 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:w-36 sm:flex-none"></div>
+        </FilterCard>
+        <div class="h-[32rem] animate-pulse rounded-xl border border-white/10 bg-white/[0.02]"></div>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import '../scripts/filterPopup';
+  import '../scripts/spotterGuide';
+</script>
+
+<script>
+  import { bindFragment } from '../scripts/fragmentLoader';
+
+  bindFragment('[data-spotter-results]', {
+    label: 'spotter guide',
+    logMessage: 'Failed to load the Spotter Guide:',
+    errorHtml: '<p class="mt-10 text-white/60">Couldn’t load this page right now — try refreshing.</p>',
+    reveal: true,
+  });
+</script>
+
+<style is:global>
+  /* The same tiles in three layouts, chosen by data-view on [data-spotter]. */
+  [data-spotter] {
+    --line: rgb(var(--fg) / 0.12);
+  }
+  .spotter-tile {
+    --class: rgb(var(--fg) / 0.3);
+    display: grid;
+    min-width: 0;
+    align-items: center;
+    text-align: left;
+    transition: background-color 0.15s;
+  }
+  .spotter-tile[data-class='Alpha'] {
+    --class: theme('colors.brand.blue');
+  }
+  .spotter-tile[data-class='Gamma'] {
+    --class: theme('colors.brand.pink');
+  }
+  .spotter-tile[data-class='Delta'] {
+    --class: theme('colors.brand.gold');
+  }
+  .spotter-tile:hover {
+    background: rgb(var(--fg) / 0.05);
+  }
+  .spotter-tile:focus-visible {
+    outline: 2px solid theme('colors.brand.primary');
+    outline-offset: 2px;
+  }
+  [data-spotter] [hidden] {
+    display: none;
+  }
+  .spotter-number {
+    grid-area: number;
+    font-size: 2.375rem;
+    line-height: 1;
+  }
+  .spotter-badge {
+    grid-area: badge;
+    justify-self: end;
+  }
+  .spotter-photo {
+    grid-area: photo;
+    display: block;
+    aspect-ratio: 440 / 184;
+  }
+  .spotter-photo img {
+    width: 100%;
+    height: auto;
+  }
+  .spotter-name {
+    grid-area: name;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .spotter-flag {
+    grid-area: flag;
+    display: flex;
+  }
+  .spotter-note {
+    grid-area: note;
+    font-size: 0.75rem;
+    color: rgb(var(--fg) / 0.6);
+  }
+  .spotter-note:empty {
+    display: none;
+  }
+
+  [data-view='cards'] [data-spotter-list] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0.5rem;
+  }
+  [data-view='cards'] .spotter-tile {
+    align-content: start;
+    grid-template: 'number badge' 'photo photo' 'name name' 'note note' / 1fr auto;
+    border: 1px solid var(--line);
+    border-bottom: 3px solid var(--class);
+    border-radius: theme('borderRadius.DEFAULT');
+    padding: 0.5rem 0.625rem;
+  }
+  [data-view='cards'] .spotter-flag {
+    display: none;
+  }
+
+  [data-view='teams'] [data-spotter-list] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+    align-items: start;
+    gap: 1rem;
+  }
+  .spotter-team {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: theme('borderRadius.xl');
+  }
+  .spotter-team.is-unassigned {
+    grid-column: 1 / -1;
+  }
+  .spotter-team h2 {
+    border-bottom: 2px solid var(--team, var(--line));
+    background: color-mix(in srgb, var(--team, transparent) 24%, transparent);
+    padding: 0.75rem 1rem 0.5rem;
+    font-size: 1.75rem;
+    line-height: 1;
+  }
+  .spotter-team > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-view='teams'] .spotter-tile {
+    grid-template: 'photo photo photo' 'number name name' 'number badge flag' 'note note note' / auto auto 1fr;
+    align-content: start;
+    column-gap: 0.625rem;
+    padding: 0.75rem;
+  }
+
+  [data-view='numbers'] .spotter-body {
+    display: grid;
+    gap: 1.25rem;
+    align-items: start;
+  }
+  [data-view='numbers'] [data-spotter-list] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+    gap: 0.375rem;
+  }
+  [data-view='numbers'] .spotter-tile {
+    display: flex;
+    height: 3rem;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-bottom: 3px solid var(--class);
+    border-radius: theme('borderRadius.DEFAULT');
+  }
+  [data-view='numbers'] .spotter-tile[hidden] {
+    display: none;
+  }
+  [data-view='numbers'] .spotter-tile > :not(.spotter-number) {
+    display: none;
+  }
+  [data-view='numbers'] .spotter-number {
+    font-size: 1.75rem;
+  }
+  [data-view='numbers'] .spotter-tile[aria-pressed='true'] {
+    border-color: theme('colors.brand.primary');
+    background: rgb(67 105 245 / 0.22);
+  }
+  [data-spotter-stage] {
+    border: 1px solid var(--line);
+    border-radius: theme('borderRadius.xl');
+    padding: 1.25rem;
+  }
+
+  @media (min-width: 640px) {
+    [data-view='teams'] .spotter-team.is-unassigned > div {
+      grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    }
+  }
+  @media (min-width: 768px) {
+    [data-view='numbers'] .spotter-body {
+      grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    }
+    [data-spotter-stage] {
+      position: sticky;
+      top: 5rem;
+    }
+  }
+  @media (max-width: 767px) {
+    [data-spotter-stage] {
+      order: -1;
+    }
+  }
+</style>

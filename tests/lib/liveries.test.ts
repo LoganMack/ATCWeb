@@ -126,6 +126,7 @@ const row = (over: Partial<LiveryRow>): LiveryRow => ({
   tgaSize: 100,
   mipName: null,
   mipSize: null,
+  carName: null,
   isActive: false,
   createdAt: '2026-10-20T00:00:00Z',
   thumbUrl: null,
@@ -207,6 +208,7 @@ describe('loadMyLiveries (FR5.5, FR5.8, NFR3)', () => {
 describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
   const uploadFields = {
     season_id: SEASON_18,
+    car_name: 'Audi RS3 LMS Gen2 TCR',
     tga_name: 'car_1.tga',
     tga_size: '1000',
     thumb_type: 'image/webp',
@@ -264,6 +266,20 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('refuses an upload without one of the four series cars, before any request', async () => {
+    const calls = stubFetch(() => respond([]));
+    for (const car_name of ['', 'Tractor']) {
+      const result = await handleLiveryProfileIntent(
+        'prepare-livery',
+        env,
+        owner,
+        form({ ...uploadFields, car_name }),
+      );
+      expect(result).toMatchObject({ ok: false, status: 400, message: 'Pick the car this livery is for.' });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it('create-livery posts only the granted columns', async () => {
     const calls = stubFetch(() => respond([{ id: LIVERY_ID }], 201));
     const result = await handleLiveryProfileIntent(
@@ -277,6 +293,7 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
     expect(calls[0].body).toEqual({
       id: LIVERY_ID,
       season_id: SEASON_18,
+      car_name: 'Audi RS3 LMS Gen2 TCR',
       tga_name: 'car_1.tga',
       tga_size: 1000,
     });
@@ -390,6 +407,29 @@ describe('the row intents (FR5.6, FR5.7, FR5.11)', () => {
       form({ livery_id: LIVERY_ID }),
     );
     expect(result.code).toBe('error_MISSING');
+  });
+
+  it('set-livery-car changes only the car, only on an own livery', async () => {
+    const calls = stubFetch(() => respond([{ id: LIVERY_ID }]));
+    const pick = (car_name: string) =>
+      handleLiveryProfileIntent('set-livery-car', env, owner, form({ livery_id: LIVERY_ID, car_name }));
+    expect(await pick('Honda Civic Type R TCR')).toMatchObject({ ok: true, message: 'Car saved.' });
+    expect(calls[0].method).toBe('PATCH');
+    expect(calls[0].url).toContain(`profile_id=eq.${USER_ID}`);
+    expect(calls[0].body).toEqual({ car_name: 'Honda Civic Type R TCR' });
+    expect((await pick('Tractor')).message).toBe('Pick the car this livery is for.');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('set-livery-car reports a livery that is not theirs as not found', async () => {
+    stubFetch(() => respond([]));
+    const result = await handleLiveryProfileIntent(
+      'set-livery-car',
+      env,
+      owner,
+      form({ livery_id: LIVERY_ID, car_name: 'Honda Civic Type R TCR' }),
+    );
+    expect(result).toMatchObject({ ok: false, status: 404, code: 'error_NOT_FOUND' });
   });
 
   it('set-livery-season maps the per-season limit', async () => {

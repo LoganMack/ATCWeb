@@ -6,6 +6,7 @@
 import { seasonOptionAttrs } from '../lib/seasonSelect';
 import type { LiveriesPanelData, LiveryRow } from '../lib/liveries';
 import { LIVERIES_PER_SEASON, LIVERY_MAX_BYTES } from '../lib/liveries';
+import { CAR_SPECS } from '../lib/carSpecs';
 
 interface Props {
   /** Null when the list couldn't be loaded. */
@@ -45,6 +46,13 @@ const fileLine = (row: LiveryRow) =>
               ))}
             </select>
           </label>
+          <label class="flex flex-col gap-1.5 text-sm">
+            <span class="text-white/70">Car</span>
+            <select data-livery-upload-car class="rounded-md border border-white/15 bg-brand-ink px-3 py-2 text-white outline-none focus:border-brand-primary" data-testid="liveries-upload-car">
+              <option value="">Pick a car</option>
+              {CAR_SPECS.map((c) => <option value={c.carName}>{c.displayName}</option>)}
+            </select>
+          </label>
           <input type="file" accept=".tga" data-livery-tga-input class="sr-only" tabindex="-1" aria-hidden="true" data-testid="liveries-tga-input" />
           <button type="button" class="btn btn-neutral" data-livery-pick-tga data-testid="liveries-pick-tga">Choose .tga</button>
           <span data-livery-tga-name class="text-sm text-white/60">No file chosen</span>
@@ -52,7 +60,11 @@ const fileLine = (row: LiveryRow) =>
         </div>
         <p class="text-xs text-white/40">
           ⓘ iRacing .tga paint files up to {LIVERY_MAX_BYTES / 1024 / 1024} MB, at most {LIVERIES_PER_SEASON} per season. Add a .mip
-          spec map to a livery once it is uploaded. Only you and the admins can see your liveries.
+          spec map to a livery once it is uploaded. Only you and the admins can see or download the files.
+        </p>
+        <p class="text-xs text-white/60" data-testid="liveries-public-note">
+          A picture of a car wearing your active livery is shown publicly on the Spotter Guide, unless you hide your
+          name in Profile &amp; Privacy.
         </p>
       </section>
 
@@ -78,6 +90,9 @@ const fileLine = (row: LiveryRow) =>
                   <div class="min-w-0 flex-1">
                     <p class="truncate text-sm font-semibold text-white/90">{fileLine(row)}</p>
                     <p class="text-xs text-white/40">{megabytes(row.tgaSize)}{row.mipSize !== null && ` · ${megabytes(row.mipSize)}`}</p>
+                    {row.carName === null && (
+                      <p class="text-xs text-brand-pink" data-testid="livery-no-car">Pick the car to show this livery on the Spotter Guide.</p>
+                    )}
                     {row.isActive && (
                       <span class="mt-1 inline-block rounded bg-brand-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-fixed-white" data-testid="livery-active-badge">
                         Active
@@ -96,6 +111,19 @@ const fileLine = (row: LiveryRow) =>
                     >
                       {data.seasons.map((s) => (
                         <option value={s.id} selected={s.id === row.seasonId} {...seasonOptionAttrs(s)}>{s.label}</option>
+                      ))}
+                    </select>
+                    <select
+                      data-livery-car-select
+                      data-livery-id={row.id}
+                      data-current={row.carName ?? ''}
+                      aria-label={`Car for ${row.tgaName}`}
+                      class="rounded-md border border-white/15 bg-brand-ink px-2 py-1.5 text-sm text-white outline-none focus:border-brand-primary"
+                      data-testid="livery-car-select"
+                    >
+                      {row.carName === null && <option value="" selected>Pick a car</option>}
+                      {CAR_SPECS.map((c) => (
+                        <option value={c.carName} selected={c.carName === row.carName}>{c.displayName}</option>
                       ))}
                     </select>
                     {!row.isActive && (

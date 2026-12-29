@@ -143,9 +143,9 @@ function setStatus(result: { ok: boolean; message: string }): void {
 
 const fail = (message: string) => setStatus({ ok: false, message });
 
-/** Puts a livery's season dropdown back to its saved season, and tells the logo dropdown to redraw (a
+/** Puts a livery's season or car dropdown back to its saved value, and tells the logo dropdown to redraw (a
  * non-bubbling change, so this script's own delegated listener doesn't see it as a new pick). */
-function revertSeason(select: HTMLSelectElement): void {
+function revertSelect(select: HTMLSelectElement): void {
   select.value = select.dataset.current ?? select.value;
   select.dispatchEvent(new Event('change'));
 }
@@ -197,8 +197,10 @@ async function finish(result: InPlaceResult): Promise<void> {
 async function uploadLivery(root: HTMLElement): Promise<void> {
   const input = root.querySelector<HTMLInputElement>('input[data-livery-tga-input]');
   const season = root.querySelector<HTMLSelectElement>('select[data-livery-upload-season]')?.value ?? '';
+  const car = root.querySelector<HTMLSelectElement>('select[data-livery-upload-car]')?.value ?? '';
   const file = input?.files?.[0];
   if (!file) return fail('Pick a .tga file first.');
+  if (!car) return fail('Pick the car this livery is for.');
   const problem = liveryFileProblem(file, '.tga');
   if (problem) return fail(problem);
   setStatus({ ok: true, message: 'Reading the livery…' });
@@ -215,6 +217,7 @@ async function uploadLivery(root: HTMLElement): Promise<void> {
   ]);
   const fields: [string, string][] = [
     ['season_id', season],
+    ['car_name', car],
     ['tga_name', file.name],
     ['tga_size', String(file.size)],
   ];
@@ -315,13 +318,17 @@ async function confirmDelete(): Promise<void> {
   await finish(result);
 }
 
-async function moveSeason(select: HTMLSelectElement): Promise<void> {
-  const result = await send('set-livery-season', [
+async function saveSelect(
+  select: HTMLSelectElement,
+  intent: 'set-livery-season' | 'set-livery-car',
+  field: string,
+): Promise<void> {
+  const result = await send(intent, [
     ['livery_id', select.dataset.liveryId ?? ''],
-    ['season_id', select.value],
+    [field, select.value],
   ]);
-  // A refused move puts the dropdown back, so it never shows a season the livery isn't in.
-  if (!result.ok) revertSeason(select);
+  // A refused change puts the dropdown back, so it never shows a value that isn't saved.
+  if (!result.ok) revertSelect(select);
   await finish(result);
 }
 
@@ -381,8 +388,11 @@ function onChange(e: Event): void {
   } else if (target instanceof HTMLInputElement && target.hasAttribute('data-livery-mip-input')) {
     void run(null, () => uploadMip(target));
   } else if (target instanceof HTMLSelectElement && target.hasAttribute('data-livery-season-select')) {
-    if (busy) revertSeason(target);
-    else void run(null, () => moveSeason(target));
+    if (busy) revertSelect(target);
+    else void run(null, () => saveSelect(target, 'set-livery-season', 'season_id'));
+  } else if (target instanceof HTMLSelectElement && target.hasAttribute('data-livery-car-select')) {
+    if (busy) revertSelect(target);
+    else void run(null, () => saveSelect(target, 'set-livery-car', 'car_name'));
   }
 }
 

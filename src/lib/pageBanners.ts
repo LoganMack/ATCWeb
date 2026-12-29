@@ -28,6 +28,7 @@ export const BANNER_PAGES: BannerPageDef[] = [
   { key: 'standings', label: 'Standings', description: '/standings', width: 1152 },
   { key: 'team-standings', label: 'Team Standings', description: '/team-standings', width: 1152 },
   { key: 'roster', label: 'Driver Roster', description: '/roster', width: 1152 },
+  { key: 'spotter-guide', label: 'Spotter Guide', description: '/spotter-guide', width: 1152 },
   { key: 'calendar', label: 'Calendar', description: '/calendar', width: 1024 },
   { key: 'champions', label: 'Champions', description: '/champions', width: 1024 },
   { key: 'teams', label: 'Teams', description: '/teams', width: 1152 },

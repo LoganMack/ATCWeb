@@ -85,9 +85,14 @@ describe('top navigation (BR6.1-BR6.4)', () => {
     ]);
   });
 
-  it('opens /roster from Roster and lists Drivers, Teams and Cars, the last two also on phones (BR1.2)', () => {
+  it('opens /roster from Roster and lists Drivers, Teams, Cars and, last, Spotter Guide; all but Drivers also on phones (BR1.2)', () => {
     expect(linksBlock).toMatch(/href: '\/roster',\s*label: 'Roster',/);
-    expect(menuOf('Roster')).toEqual(['/roster Drivers', '/teams Teams mobile', '/cars Cars mobile']);
+    expect(menuOf('Roster')).toEqual([
+      '/roster Drivers',
+      '/teams Teams mobile',
+      '/cars Cars mobile',
+      '/spotter-guide Spotter Guide mobile',
+    ]);
   });
 
   it('opens /driver-stats from Stats and lists Drivers, Teams, Seasons, Circuits, Numbers, Incidents and Advanced (BR1.1, BR5.7; pace-numbers-awards FR4.2)', () => {
