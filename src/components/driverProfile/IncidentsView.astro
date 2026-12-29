@@ -1,0 +1,40 @@
+---
+// Incidents: penalty points per season as a chart (all seasons only), then every incident the driver was
+// penalised or involved in, newest first. Follows Season; Count has no meaning here.
+import IncidentHistory from '../IncidentHistory.astro';
+import ProfileFigure from './ProfileFigure.astro';
+import ProfileView from './ProfileView.astro';
+import { penaltyPointBars } from '../../lib/driverPage/charts';
+import type { SeasonChoice } from '../../lib/driverPage/season';
+import type { IncidentRow } from '../../lib/incidents';
+
+interface Props {
+  rows: IncidentRow[];
+  driverId: string;
+  /** The seasons to chart; none while one season is picked. */
+  seasons: SeasonChoice[];
+}
+const { rows, driverId, seasons } = Astro.props;
+const bars = penaltyPointBars(rows, driverId, seasons);
+---
+
+<ProfileView view="incidents" count={rows.length}>
+  {bars.length > 1 && bars.some((b) => b.points > 0) && (
+    <ProfileFigure title="Penalty points by season">
+      <div class="flex h-28 items-end gap-1 border-b border-white/10 sm:gap-2" data-testid="penalty-chart">
+        {bars.map((b) => (
+          <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end pt-5" title={b.title}>
+            <span class="flex w-full max-w-10 flex-col justify-end" style={`height:${b.height}%`}>
+              <span class="-mt-5 block h-5 text-center text-xs text-white/70">{b.points}</span>
+              <span class="min-h-0 w-full flex-1 rounded-t bg-brand-fixed-blue"></span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <div class="mt-1 flex gap-1 text-center text-[10px] text-white/40 sm:gap-2">
+        {bars.map((b) => <span class="min-w-0 flex-1 truncate">{b.label}</span>)}
+      </div>
+    </ProfileFigure>
+  )}
+  <IncidentHistory rows={rows} highlightDriverId={driverId} />
+</ProfileView>

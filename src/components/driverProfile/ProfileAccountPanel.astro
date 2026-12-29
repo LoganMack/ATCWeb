@@ -1,38 +1,36 @@
 ---
-// The own profile's editing tabs (U3 profile-settings; contract C4; mockups M6, M6a, M6b). Rendered only for
-// the driver themselves, inside the profile form, so the five checkboxes are saved by Save Profile with the
-// photo and bio; the email buttons act at once, in place (src/scripts/profileEditing.ts). U5, U6 and
-// profile-liveries fill the Incident Management, Interviews and Liveries panels.
-import type { AccountSettingColumn, AccountSettings, InPlaceResult } from '../lib/driverAccount';
-import type { IncidentManagementView } from '../lib/incidents';
-import IncidentManagementPanel from './IncidentManagementPanel.astro';
-import InterviewsPanel from './InterviewsPanel.astro';
-import LiveriesPanel from './LiveriesPanel.astro';
-import BotCheck from './BotCheck.astro';
-import type { MyInterviewRow } from '../lib/raceInterviews';
-import type { LiveriesPanelData } from '../lib/liveries';
+// My Account: the driver's own private sections as stacked cards, Liveries first. Rendered only for the driver
+// themselves, inside the profile form, so the five checkboxes are saved by Save Profile with the photo and
+// bio; the email buttons act at once, in place (src/scripts/profileEditing.ts). Showing it is what puts the
+// profile in editing mode (src/scripts/driverProfile.ts).
+import type { AccountSettingColumn, AccountSettings, InPlaceResult } from '../../lib/driverAccount';
+import type { IncidentManagementView } from '../../lib/incidents';
+import IncidentManagementPanel from '../IncidentManagementPanel.astro';
+import InterviewsPanel from '../InterviewsPanel.astro';
+import LiveriesPanel from '../LiveriesPanel.astro';
+import BotCheck from '../BotCheck.astro';
+import type { MyInterviewRow } from '../../lib/raceInterviews';
+import type { LiveriesPanelData } from '../../lib/liveries';
 
 interface Props {
-  /** The Liveries tab (league drivers only): the panel data (null when it couldn't be loaded) and a notice. */
+  /** The Liveries section (league drivers only): the panel data (null when it couldn't be loaded) and a notice. */
   liveries: {
     data: LiveriesPanelData | null;
     notice: { ok: boolean; message: string } | null;
-    /** Whether the account is linked to a driver; the tab is shown only then (FR5.1). */
+    /** Whether the account is linked to a driver; the section is shown only then (FR5.1). */
     linked: boolean;
   };
-  /** U6's Interviews tab: the list (null when it couldn't be loaded) and a no-JavaScript result. */
+  /** The Interviews section: the list (null when it couldn't be loaded) and a no-JavaScript result. */
   interviews: {
     rows: MyInterviewRow[] | null;
     notice: { ok: boolean; message: string } | null;
   };
-  /** U5's Incident Management tab: the list (null when it couldn't be loaded) and a no-JavaScript result. */
+  /** The Incident Management section: the list (null when it couldn't be loaded) and a no-JavaScript result. */
   incidents: {
     view: IncidentManagementView | null;
     viewableIds: string[];
     notice: { ok: boolean; message: string } | null;
   };
-  /** The tab shown first; a no-JavaScript incident or interview action comes back on its own tab. */
-  activeTab?: 'tab-privacy' | 'tab-notifications' | 'tab-incidents' | 'tab-interviews' | 'tab-liveries';
   email: string | null;
   pendingEmail: string | null;
   settings: AccountSettings;
@@ -58,19 +56,7 @@ const {
   incidents,
   interviews,
   liveries,
-  activeTab: requestedTab = 'tab-privacy',
 } = Astro.props;
-const activeTab = requestedTab === 'tab-liveries' && !liveries.linked ? 'tab-privacy' : requestedTab;
-const panelClass = (id: string, layout: string) => (id === activeTab ? layout : `hidden ${layout}`);
-
-const ALL_TABS = [
-  { id: 'tab-privacy', label: 'Profile & Privacy Settings' },
-  { id: 'tab-notifications', label: 'Email Notifications' },
-  { id: 'tab-incidents', label: 'Incident Management' },
-  { id: 'tab-interviews', label: 'Interviews' },
-  { id: 'tab-liveries', label: 'Liveries' },
-] as const;
-const TABS = ALL_TABS.filter((tab) => tab.id !== 'tab-liveries' || liveries.linked);
 // Hiding the name also hides the profile, so that box is shown on and locked (FR2.5).
 const profileLocked = settingsLoaded && settings.hide_name;
 
@@ -103,45 +89,34 @@ const NOTIFICATIONS: Setting[] = [
   { name: 'notify_event_reminders', label: 'Event Reminders', help: "12 hours before an event's first session starts." },
 ];
 
+const cardClass = 'min-w-0 scroll-mt-24 rounded-xl border border-white/10 bg-brand-ink p-4 sm:p-6';
 const inputClass =
   'rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary';
 const noticeClass = (notice: InPlaceResult | null) =>
   `text-sm ${notice && !notice.ok ? 'text-brand-pink' : 'text-white/70'}`;
 ---
 
-<div data-profile-tabs-root class="mt-8 hidden">
-  <p class="sr-only" aria-live="polite" data-profile-live></p>
-  {saveError && (
-    <p role="alert" data-profile-save-error class="mb-4 rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-3 text-sm text-white/80">
-      {saveError}
-    </p>
-  )}
+<div data-driver-panel="account" class="hidden" data-testid="profile-view-account">
+  <div class="flex flex-col gap-6">
+    <p class="sr-only" aria-live="polite" data-profile-live></p>
+    {saveError && (
+      <p role="alert" data-profile-save-error class="rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-3 text-sm text-white/80">
+        {saveError}
+      </p>
+    )}
 
-  <div class="reveal rounded-xl border border-white/10 bg-brand-ink p-4">
-    <div class="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Edit your profile" data-profile-tabs>
-      {TABS.map((tab, i) => (
-        <button
-          type="button"
-          role="tab"
-          id={`${tab.id}-tab`}
-          aria-controls={tab.id}
-          aria-selected={tab.id === activeTab ? 'true' : 'false'}
-          tabindex={tab.id === activeTab ? '0' : '-1'}
-          data-active={tab.id === activeTab ? 'true' : 'false'}
-          data-profile-tab={tab.id}
-          data-testid={`profile-${tab.id}`}
-          class="btn btn-neutral"
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
-    <p data-profile-unsaved class="mb-3 hidden text-xs font-semibold text-brand-gold">Unsaved changes</p>
+    {liveries.linked && (
+      <section class={cardClass} data-account-section="liveries">
+        <h2 class="mb-4 font-display text-2xl leading-none">Liveries</h2>
+        <LiveriesPanel data={liveries.data} notice={liveries.notice} />
+      </section>
+    )}
 
-    <div role="tabpanel" id="tab-privacy" aria-labelledby="tab-privacy-tab" data-profile-panel="tab-privacy" class={panelClass('tab-privacy', 'flex flex-col gap-6')}>
+    <section class={`${cardClass} flex flex-col gap-6`} data-account-section="privacy">
+      <h2 class="font-display text-2xl leading-none">Profile &amp; Privacy</h2>
       <div class="grid gap-6 lg:grid-cols-2" data-testid="profile-account-columns">
       <section class="flex min-w-0 flex-col gap-2">
-        <h2 class="font-display text-2xl">Email</h2>
+        <h3 class="font-display text-xl">Email</h3>
         <p class="text-sm text-white/70">{email ?? 'This account has no email address.'}</p>
         {pendingEmail && (
           <p data-pending-email class="text-sm text-white/70">
@@ -166,7 +141,7 @@ const noticeClass = (notice: InPlaceResult | null) =>
             name="intent"
             value="change-email"
             formnovalidate
-            class="btn btn-neutral"
+            class="btn btn-neutral flex-none"
             data-in-place-intent="change-email"
             data-testid="profile-change-email"
           >
@@ -178,7 +153,7 @@ const noticeClass = (notice: InPlaceResult | null) =>
       </section>
 
       <section class="flex min-w-0 flex-col gap-2">
-        <h2 class="font-display text-2xl">Password</h2>
+        <h3 class="font-display text-xl">Password</h3>
         <div data-in-place="reset-password" class="flex flex-col items-start gap-2">
           {/* Inside the in-place section, so the widget's token is posted with the button (WF4). */}
           <BotCheck siteKey={botCheckSiteKey} action="reset" />
@@ -199,7 +174,7 @@ const noticeClass = (notice: InPlaceResult | null) =>
       </div>
 
       <section class="flex flex-col gap-3">
-        <h2 class="font-display text-2xl">Privacy</h2>
+        <h3 class="font-display text-xl">Privacy</h3>
         {!settingsLoaded && (
           <p role="alert" class="text-sm text-brand-pink">Couldn't load your settings. Try refreshing the page.</p>
         )}
@@ -232,9 +207,10 @@ const noticeClass = (notice: InPlaceResult | null) =>
           </div>
         ))}
       </section>
-    </div>
+    </section>
 
-    <div role="tabpanel" id="tab-notifications" aria-labelledby="tab-notifications-tab" data-profile-panel="tab-notifications" class={panelClass('tab-notifications', 'flex flex-col gap-3')}>
+    <section class={`${cardClass} flex flex-col gap-3`} data-account-section="notifications">
+      <h2 class="font-display text-2xl leading-none">Email Notifications</h2>
       {!settingsLoaded && (
         <p role="alert" class="text-sm text-brand-pink">Couldn't load your settings. Try refreshing the page.</p>
       )}
@@ -256,21 +232,25 @@ const noticeClass = (notice: InPlaceResult | null) =>
           </div>
         </div>
       ))}
-    </div>
+    </section>
 
-    <div role="tabpanel" id="tab-incidents" aria-labelledby="tab-incidents-tab" data-profile-panel="tab-incidents" class={panelClass('tab-incidents', 'flex flex-col gap-3')}>
+    <section class={cardClass} data-account-section="incidents">
+      <h2 class="mb-4 font-display text-2xl leading-none">Incident Management</h2>
       <IncidentManagementPanel view={incidents.view} viewableIds={incidents.viewableIds} notice={incidents.notice} />
-    </div>
+    </section>
 
-    <div role="tabpanel" id="tab-interviews" aria-labelledby="tab-interviews-tab" data-profile-panel="tab-interviews" class={panelClass('tab-interviews', 'flex flex-col gap-3')}>
+    <section class={cardClass} data-account-section="interviews">
+      <h2 class="mb-4 font-display text-2xl leading-none">Interviews</h2>
       <InterviewsPanel rows={interviews.rows} notice={interviews.notice} />
-    </div>
+    </section>
 
-    {liveries.linked && (
-      <div role="tabpanel" id="tab-liveries" aria-labelledby="tab-liveries-tab" data-profile-panel="tab-liveries" class={panelClass('tab-liveries', 'flex flex-col gap-3')}>
-        <LiveriesPanel data={liveries.data} notice={liveries.notice} />
+    <!-- The settings are a long scroll from the nav's Save Profile, so unsaved changes bring their own. -->
+    <div data-profile-unsaved class="sticky bottom-4 z-20 hidden">
+      <div class="flex items-center justify-between gap-3 rounded-xl border border-brand-gold/40 bg-brand-ink p-3 shadow-lg">
+        <span class="text-sm font-semibold text-brand-gold">Unsaved changes</span>
+        <button type="button" class="btn btn-primary btn-sm" data-profile-save data-testid="profile-save-bar">Save Profile</button>
       </div>
-    )}
+    </div>
   </div>
 
   <dialog

@@ -5,10 +5,11 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 
-const SRC = import.meta.glob('/src/**/*.{astro,ts}', { query: '?raw', import: 'default', eager: true }) as Record<
-  string,
-  string
->;
+const SRC = import.meta.glob('/src/**/*.{astro,ts}', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
 const P = '/src/pages/';
 const page = (path: string) => {
   const text = SRC[P + path] ?? SRC[path];
@@ -60,14 +61,17 @@ describe('scrollable detail tables (BR2.1, BR2.2)', () => {
   });
 
   it('scrolls the History > Incidents table cards sideways on phones instead of clipping them', () => {
-    const card = '<div class="rounded-xl border border-white/10" data-sticky-thead data-local-scroll="static">';
+    const card =
+      '<div class="rounded-xl border border-white/10" data-sticky-thead data-local-scroll="static">';
     expect(page('incidents/fragment.astro').split(card)).toHaveLength(3);
     expect(SRC['/src/components/IncidentsAllTable.astro']).toContain(card);
     const media = GLOBAL_CSS.indexOf('@media (max-width: 639.98px) {');
     const rule = GLOBAL_CSS.indexOf("[data-sticky-thead][data-local-scroll='static'].rounded-xl {");
     expect(rule).toBeGreaterThan(media);
     // Still inside the phone media block, which closes before the (all-width) sticky rule.
-    expect(GLOBAL_CSS.indexOf("[data-sticky-thead] [data-local-scroll='sticky'] thead th {")).toBeGreaterThan(rule);
+    expect(GLOBAL_CSS.indexOf("[data-sticky-thead] [data-local-scroll='sticky'] thead th {")).toBeGreaterThan(
+      rule,
+    );
     expect(GLOBAL_CSS.slice(rule, rule + 120)).toMatch(/overflow-x: auto;/);
   });
 
@@ -78,9 +82,8 @@ describe('scrollable detail tables (BR2.1, BR2.2)', () => {
   });
 
   it('scrolls the profile Splits tables inside their cards', () => {
-    const text = page('drivers/[id]/fragment.astro');
-    const boxes = text.match(/<div class="max-w-full overflow-x-auto border-t border-white\/10 p-3 sm:overflow-visible" data-local-scroll="static" data-sticky-thead>/g);
-    expect(boxes).toHaveLength(2);
+    const text = SRC['/src/components/driverProfile/SplitsView.astro'];
+    expect(text).toContain("['max-w-full overflow-x-auto', i > 0 && 'hidden']");
   });
 
   it('marks only the Circuits incidents box sticky, leaving IncidentHistory itself unchanged', () => {
@@ -112,15 +115,21 @@ describe('phone text and flag slot (BR2.3, BR3.1)', () => {
     '%s uses one text step smaller rows and detail tables below 640px',
     (file) => {
       const text = page(file);
-      expect(text).toContain('class="cursor-pointer border-b border-white/5 text-xs transition hover:bg-white/[0.04] sm:text-sm"');
+      expect(text).toContain(
+        'class="cursor-pointer border-b border-white/5 text-xs transition hover:bg-white/[0.04] sm:text-sm"',
+      );
       expect(text).toContain('bg-white/[0.02] text-[11px] sm:text-xs');
       expect(text).not.toContain('text-sm transition hover:bg-white/[0.04]"');
     },
   );
 
   it('shrinks the Hall of Fame and Champions names on phones', () => {
-    expect(page('hall-of-fame/fragment.astro')).toContain('<h3 class="font-display text-2xl leading-none sm:text-3xl">');
-    expect(SRC['/src/components/ChampionCard.astro']).toContain('<h3 class="font-display text-2xl leading-none sm:text-3xl">');
+    expect(page('hall-of-fame/fragment.astro')).toContain(
+      '<h3 class="font-display text-2xl leading-none sm:text-3xl">',
+    );
+    expect(SRC['/src/components/ChampionCard.astro']).toContain(
+      '<h3 class="font-display text-2xl leading-none sm:text-3xl">',
+    );
   });
 
   it.each(['driver-stats/fragment.astro', 'hall-of-fame/fragment.astro'])(
@@ -151,58 +160,70 @@ describe('per-page phone changes (BR4.1 to BR4.11)', () => {
 
   it('shows only the next event, smaller names and no flags on the home page (BR4.2, BR4.3)', () => {
     const text = page('home/fragment.astro');
-    expect(text).toMatch(/<div class="hidden sm:block" data-testid="upcoming-event-later">\s*<UpcomingEventCard /);
-    expect(text).toContain('class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-result-flag"');
-    expect(text).toContain('class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-standings-flag"');
+    expect(text).toMatch(
+      /<div class="hidden sm:block" data-testid="upcoming-event-later">\s*<UpcomingEventCard /,
+    );
+    expect(text).toContain(
+      'class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-result-flag"',
+    );
+    expect(text).toContain(
+      'class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-standings-flag"',
+    );
     // Six: the four result and standings rows, plus Season Leaders' default row and its row template.
     expect(text.match(/min-w-0 flex-1 truncate text-sm font-semibold sm:text-base/g)).toHaveLength(6);
-    expect(text).toContain('class="mb-6 mt-1 hidden text-sm text-white/50 sm:block" data-testid="broadcast-subtitle"');
+    expect(text).toContain(
+      'class="mb-6 mt-1 hidden text-sm text-white/50 sm:block" data-testid="broadcast-subtitle"',
+    );
     // The Previous Result podium tiles (only used on the home page) follow the same rule.
     const podium = SRC['/src/components/PodiumTile.astro'];
-    expect(podium).toContain('class="hidden h-4 w-5 items-center justify-center sm:flex" data-testid="podium-flag"');
+    expect(podium).toContain(
+      'class="hidden h-4 w-5 items-center justify-center sm:flex" data-testid="podium-flag"',
+    );
     expect(podium).toContain('class="flex w-full justify-center gap-1 text-xs font-semibold sm:text-sm"');
   });
 
   it('hides Site Analytics and Email on the admin home on phones (BR4.4)', () => {
     const text = page('admin/fragment.astro');
-    expect(text).toMatch(/<section class="mt-12 hidden sm:block" data-testid="admin-analytics-section">\s*<h2[^>]*>Site Analytics/);
+    expect(text).toMatch(
+      /<section class="mt-12 hidden sm:block" data-testid="admin-analytics-section">\s*<h2[^>]*>Site Analytics/,
+    );
     expect(text).toMatch(/<section class="mt-12 hidden sm:block" data-email-counts>\s*<h2[^>]*>Email</);
   });
 
-  it('stacks the profile icons beside the photo and hides them in the name row on phones (BR4.5)', () => {
+  it('switches profile views and filters from dropdowns below the desktop width (BR4.6)', () => {
+    const filters = SRC['/src/components/driverProfile/ProfileFilters.astro'];
+    // The dropdown and the list render the same views, so they can't drift apart.
+    expect(filters.match(/\{views\.map\(/g)).toHaveLength(2);
+    expect(filters).toMatch(/<label class="[^"]*\blg:hidden">[\s\S]*?data-profile-view-select/);
+    expect(filters).toMatch(/<nav aria-label="Profile views" class="hidden [^"]*\blg:flex"/);
+    // Inside the profile form: a named control would be posted by Save Profile.
+    for (const select of filters.match(/<select[^>]*>/g) ?? []) expect(select).not.toMatch(/\sname=/);
+  });
+
+  it('hides " (Race N)" and keeps the profile within the screen on phones (BR4.7, BR4.8)', () => {
+    expect(SRC['/src/components/driverProfile/RacesView.astro']).toContain(
+      '<span class="hidden sm:inline" data-testid="race-number-suffix">{` (Race ${r.raceNumber})`}</span>',
+    );
     const shell = page('drivers/[id].astro');
-    expect(shell).toContain('<div class="flex items-center gap-6 sm:contents">');
-    expect(shell).toContain('class="flex h-40 flex-col items-center justify-evenly sm:hidden" data-testid="driver-header-icon-column"');
-    const row = shell.slice(shell.indexOf('data-testid="driver-header-name-row"'), shell.indexOf('<h1'));
-    expect(row).toContain('<span class="hidden flex-none items-center gap-3 sm:flex" data-testid="driver-header-name-icons">');
-  });
-
-  it('switches profile tables from a phone dropdown handled in the shell (BR4.6)', () => {
-    const fragment = page('drivers/[id]/fragment.astro');
-    expect(fragment).toMatch(/<select\s+aria-label="Table"\s+data-driver-tab-select\s+class="[^"]*\bsm:hidden"/);
-    const keys = [...fragment.matchAll(/data-driver-tab="(\w+)"/g)].map((m) => m[1]);
-    const options = [...fragment.matchAll(/<option value="(\w+)"[^>]*>[^<]*<\/option>/g)]
-      .map((m) => m[1])
-      .filter((k) => keys.includes(k));
-    expect(options).toEqual(keys);
-    expect(fragment).toContain('<div class="mb-3 hidden flex-wrap gap-2 sm:flex" role="tablist">');
-    expect(page('drivers/[id].astro')).toMatch(/closest<HTMLSelectElement>\('\[data-driver-tab-select\]'\)/);
-  });
-
-  it('hides " (Race N)" and keeps the profile grid within the screen on phones (BR4.7, BR4.8)', () => {
-    const fragment = page('drivers/[id]/fragment.astro');
-    expect(fragment).toContain('<span class="hidden sm:inline" data-testid="race-number-suffix">{` (Race ${r.raceNumber})`}</span>');
-    expect(fragment).toContain('<div class="flex min-w-0 flex-col gap-8 lg:col-span-2">');
-    expect(fragment).toContain('<div class="flex min-w-0 flex-col gap-8">');
+    expect(shell).toContain('lg:grid-cols-[220px_minmax(0,1fr)]');
+    expect(shell).toContain('<div class="flex min-w-0 flex-col gap-4">');
   });
 
   it('lays out the standings round strips seven to a row on phones (BR4.9, BR4.10)', () => {
     const text = page('standings/fragment.astro');
-    expect(text).toContain('class="mb-4 grid grid-cols-7 items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap" data-testid="driver-round-strip"');
-    expect(text).toContain('class="mb-4 grid grid-cols-7 items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap" data-testid="team-round-strip"');
+    expect(text).toContain(
+      'class="mb-4 grid grid-cols-7 items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap" data-testid="driver-round-strip"',
+    );
+    expect(text).toContain(
+      'class="mb-4 grid grid-cols-7 items-end gap-x-1 gap-y-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap" data-testid="team-round-strip"',
+    );
     // The driver Total is hidden on phones but keeps its live hook, so the slider still updates it.
-    expect(text).toMatch(/<div class="ml-auto hidden flex-col items-end gap-1 pl-3 sm:flex">\s*<span[^>]*>Total<\/span>\s*<span[^>]*data-live="mtotal"/);
-    expect(text).toMatch(/<div class="col-span-7 ml-auto flex flex-col items-end gap-1 pl-3">\s*<span[^>]*>Total<\/span>\s*<span[^>]*data-live="mtotal"/);
+    expect(text).toMatch(
+      /<div class="ml-auto hidden flex-col items-end gap-1 pl-3 sm:flex">\s*<span[^>]*>Total<\/span>\s*<span[^>]*data-live="mtotal"/,
+    );
+    expect(text).toMatch(
+      /<div class="col-span-7 ml-auto flex flex-col items-end gap-1 pl-3">\s*<span[^>]*>Total<\/span>\s*<span[^>]*data-live="mtotal"/,
+    );
   });
 
   it('drops the Cars subtitle at every width (BR4.11)', () => {

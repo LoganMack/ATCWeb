@@ -1,0 +1,26 @@
+---
+// One icon per profile view (docs/driver-profile.md), in the site's inline style: 24px box, 2px round strokes.
+import type { ProfileViewKey } from '../../lib/driverPage/views';
+
+interface Props {
+  view: ProfileViewKey;
+  class?: string;
+}
+const { view, class: className = 'h-4 w-4' } = Astro.props;
+
+const PATHS: Record<ProfileViewKey, string[]> = {
+  seasons: ['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M3 10h18M3 15h18M9 10v10'],
+  races: ['M4 22V4M4 4h13l-2 4 2 4H4'],
+  splits: ['M4 20V10M10 20V4M16 20v-7M22 20H2'],
+  laps: ['M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0z', 'M12 9v4l2.5 2M9 2h6'],
+  incidents: ['M12 3 2 20h20L12 3zM12 10v4M12 17v.01'],
+  awards: ['M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z', 'M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4'],
+  moves: ['M4 8h14l-4-4M20 16H6l4 4'],
+  news: ['M4 4h14v16H4zM8 8h6M8 12h6M8 16h4M18 8h2v10a2 2 0 0 1-2 2'],
+  account: ['M4 12a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z', 'M8 11V7a4 4 0 0 1 8 0v4'],
+};
+---
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={`${className} flex-none`} aria-hidden="true">
+  {PATHS[view].map((d) => <path d={d} />)}
+</svg>

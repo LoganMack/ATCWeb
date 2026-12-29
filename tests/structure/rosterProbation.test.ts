@@ -41,10 +41,8 @@ describe('probation status', () => {
     }
   });
 
-  it('shows the sentence as a visible small pink line on the profile', () => {
-    expect(PROFILE).toContain(
-      '{probation && <p class="max-w-[16rem] text-xs text-brand-pink">{probation.text}</p>}',
-    );
+  it('shows the sentence as a visible pink text on the profile', () => {
+    expect(PROFILE).toContain('<span class="text-brand-pink">{probation.text}</span>');
   });
 
   it('works the text out with probationCountdown, the same rule as isOnProbationNow (BR6.3)', () => {

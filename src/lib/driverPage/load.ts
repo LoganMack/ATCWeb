@@ -9,7 +9,7 @@ import { getDriverRaceHistory, type DriverRaceHistoryRow } from '../results/race
 import { computeSeasonAwardsHistory } from '../results/awards';
 import { getIncidentsForDriver, type IncidentRow } from '../incidents';
 import { loadLeagueRecords } from '../results/trackRecords';
-import { trimNum, signedNum, type AwardEntry, type CareerMove, type ClassMove } from './helpers';
+import { INDEPENDENT, trimNum, signedNum, type AwardEntry, type CareerMove, type ClassMove } from './helpers';
 import type { BestsRecordInputs } from './groups';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -184,9 +184,10 @@ export async function loadDriverPage(supabaseEnv: SupabaseEnv, driverId: string)
         const currentLogoUrl = primary?.logoUrl ?? null;
         if (currentTeamName !== prevTeamName) {
           careerMoves.push({
+            seasonNumber: s.season.number,
             seasonName: s.season.name,
-            from: prevTeamName ?? 'Independent',
-            to: currentTeamName ?? 'Independent',
+            from: prevTeamName ?? INDEPENDENT,
+            to: currentTeamName ?? INDEPENDENT,
             fromLogoUrl: prevLogoUrl,
             toLogoUrl: currentLogoUrl,
           });
@@ -208,7 +209,12 @@ export async function loadDriverPage(supabaseEnv: SupabaseEnv, driverId: string)
           return;
         }
         if (s.className !== prevClassName) {
-          classMoves.push({ seasonName: s.season.name, from: prevClassName ?? '—', to: s.className });
+          classMoves.push({
+            seasonNumber: s.season.number,
+            seasonName: s.season.name,
+            from: prevClassName ?? '—',
+            to: s.className,
+          });
           prevClassName = s.className;
         }
       });

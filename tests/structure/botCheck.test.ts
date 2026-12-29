@@ -31,7 +31,7 @@ describe('the bot check placement (BR1.1, BR1.3)', () => {
       expect(importsBotCheckScript(page), path).toBe(true);
       if (action) expect(page, path).toContain(`<BotCheck siteKey={siteKey} action="${action}" />`);
     }
-    expect(SRC['/src/components/ProfileSettingsTabs.astro']).toContain(
+    expect(SRC['/src/components/driverProfile/ProfileAccountPanel.astro']).toContain(
       '<BotCheck siteKey={botCheckSiteKey} action="reset" />',
     );
   });

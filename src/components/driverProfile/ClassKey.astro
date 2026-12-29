@@ -1,0 +1,11 @@
+---
+// A chart legend's entry for one driver class.
+import { classFill } from '../../lib/driverPage/charts';
+
+interface Props {
+  className: string;
+}
+const { className } = Astro.props;
+---
+
+<span class="inline-flex items-center gap-1.5"><span class={`h-2 w-2 rounded-full ${classFill(className)}`}></span>{className}</span>

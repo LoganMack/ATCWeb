@@ -5,7 +5,7 @@ import { classBadgeClasses, classBadgeImage, classBadgeLetter, classTagShort } f
 
 interface Props {
   className: string | null | undefined;
-  size?: 'sm' | 'lg';
+  size?: 'sm' | 'md' | 'lg';
   decorative?: boolean;
   class?: string;
   'data-testid'?: string;
@@ -14,11 +14,13 @@ interface Props {
 const { className, size = 'sm', decorative = false, class: extra = '', 'data-testid': testId } = Astro.props;
 const name = (className ?? '').trim();
 const image = classBadgeImage(name);
-const sizeClass = size === 'lg' ? 'h-8 w-8 sm:h-12 sm:w-12' : 'h-5 w-5';
+const sizeClass = { sm: 'h-5 w-5', md: 'h-7 w-7', lg: 'h-8 w-8 sm:h-12 sm:w-12' }[size];
 const letterClass =
   size === 'lg'
     ? `flex h-8 w-8 flex-none items-center justify-center text-2xl font-bold sm:h-12 sm:w-12 sm:text-3xl ${classBadgeClasses(name)}`
-    : classTagShort(name);
+    : size === 'md'
+      ? `flex h-7 w-7 flex-none items-center justify-center text-lg font-bold ${classBadgeClasses(name)}`
+      : classTagShort(name);
 ---
 
 {image ? (

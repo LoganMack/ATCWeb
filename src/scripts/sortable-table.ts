@@ -139,14 +139,19 @@ export function initSortableTables() {
   });
 }
 
+/** Puts every table in `scope` whose sorted column is now hidden back in its rendered order. */
+export function resetHiddenSorts(scope: ParentNode): void {
+  scope
+    .querySelectorAll<HTMLTableElement>('table[data-sortable]')
+    .forEach((table) => resetWhenHidden.get(table)?.());
+}
+
 // Guarded so tests can import the comparator without a DOM.
 if (typeof document !== 'undefined') {
   document.addEventListener('astro:page-load', initSortableTables);
 
   document.addEventListener('change', (e) => {
     const control = e.target instanceof Element ? e.target.closest('[data-sort-reset]') : null;
-    control?.parentElement
-      ?.querySelectorAll<HTMLTableElement>('table[data-sortable]')
-      .forEach((table) => resetWhenHidden.get(table)?.());
+    if (control?.parentElement) resetHiddenSorts(control.parentElement);
   });
 }

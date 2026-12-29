@@ -65,7 +65,8 @@ describe('ClassBadge', () => {
     for (const page of [
       '/src/pages/briefing/[eventId].astro',
       '/src/pages/circuits/layout-detail/[layoutId].astro',
-      '/src/pages/drivers/[id]/fragment.astro',
+      '/src/components/driverProfile/SeasonsView.astro',
+      '/src/components/driverProfile/RacesView.astro',
       '/src/pages/drivers/[id].astro',
       '/src/pages/team-stats/fragment.astro',
       '/src/pages/results/fragment.astro',
@@ -78,8 +79,9 @@ describe('ClassBadge', () => {
     const shell = SRC['/src/pages/drivers/[id].astro'];
     const icon = shell.indexOf('data-testid="driver-class-icon"');
     expect(icon).toBeGreaterThan(-1);
-    // Searched from the named icon: the phone icon column beside the photo holds an earlier copy.
-    expect(shell.indexOf('<ClassBadge className={className} size="lg" decorative />', icon)).toBeGreaterThan(icon);
+    expect(shell.indexOf('<ClassBadge className={className} size="md" decorative />', icon)).toBeGreaterThan(
+      icon,
+    );
     expect(shell.indexOf('<DriverFlag', icon)).toBeGreaterThan(icon);
   });
 });

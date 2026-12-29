@@ -382,7 +382,7 @@ describe('class filters (FR3, BR3.1, BR3.7, BR3.8)', () => {
   const CLASS_SELECT = SRC['/src/components/ClassFilterSelect.astro'];
   const DRIVER_STATS = SRC['/src/pages/driver-stats.astro'];
   const HOF = SRC['/src/pages/hall-of-fame/fragment.astro'];
-  const PROFILE = SRC['/src/pages/drivers/[id]/fragment.astro'];
+  const view = (name: string) => SRC[`/src/components/driverProfile/${name}.astro`];
 
   it('gives Driver Stats the shared five-option Class select', () => {
     expect(DRIVER_STATS).toContain("classFilterOptions('/driver-stats', classFilter, classes)");
@@ -395,52 +395,49 @@ describe('class filters (FR3, BR3.1, BR3.7, BR3.8)', () => {
     expect(HOF).toContain("['Overall', 'Combined', 'Alpha', 'Gamma', 'Delta']");
   });
 
-  it('gives the profile Seasons tab a CSS-only Overall / Class toggle that opens on Overall', () => {
-    const toggle = PROFILE.slice(PROFILE.indexOf('data-seasons-toggle'));
-    expect(toggle).toMatch(/id="seasons-mode-overall"[^>]*checked/);
-    expect(toggle).toContain('id="seasons-mode-class"');
-    expect(toggle).toContain('peer-checked/class:[&_.season-count-class]:table-cell');
-    expect(toggle).toContain('peer-checked/class:[&_.season-count-overall]:hidden');
-    // Fragment scripts never run, so the toggle must not need one.
-    expect(PROFILE).not.toMatch(/<script(?![^>]*type="application\/json")/);
-  });
-
-  it('gives the Races tab a CSS-only Overall / Class toggle over paired start, finish and margin cells (BR3.1-BR3.4)', () => {
-    const toggle = PROFILE.slice(PROFILE.indexOf('data-races-toggle'));
-    expect(toggle).toMatch(/id="races-mode-overall"[^>]*checked[^>]*data-sort-reset/);
-    expect(toggle).toMatch(/id="races-mode-class"[^>]*data-sort-reset/);
-    expect(toggle).toContain('[&_.race-class]:hidden peer-checked/class:[&_.race-class]:table-cell');
-    expect(toggle).toContain('peer-checked/class:[&_.race-overall]:hidden');
-    for (const key of ['start', 'classStart', 'finish', 'classFinish', 'margin', 'classMargin']) {
-      expect(toggle, key).toContain(`data-sort-key="${key}"`);
+  it('switches the profile between Overall and Class with one Count filter over paired cells (BR3.1-BR3.4)', () => {
+    const seasons = view('SeasonsView');
+    for (const key of ['wins', 'classWins', 'poles', 'classPoles', 'podiums', 'top5s']) {
+      expect(seasons, key).toContain(`'${key}'`);
+    }
+    // The chart above the seasons table is drawn once per count too.
+    expect(seasons).toMatch(/PROFILE_COUNTS\.map\(\(count\) => \(\s*<ProfileFigure/);
+    expect(seasons).toContain('positionBars(rows, count)');
+    const races = view('RacesView');
+    for (const [key, count] of [
+      ['start', 'overall'],
+      ['classStart', 'class'],
+      ['finish', 'overall'],
+      ['classFinish', 'class'],
+      ['margin', 'overall'],
+      ['classMargin', 'class'],
+    ]) {
+      expect(races, key).toMatch(new RegExp(`count-${count} [^>]*data-sort-key="${key}"`));
+    }
+    // Fragment scripts never run, so no view may need one of its own.
+    for (const [path, text] of Object.entries(SRC)) {
+      if (path.startsWith('/src/components/driverProfile/')) expect(text, path).not.toMatch(/<script/);
     }
   });
 
-  it('gives the Bests tab an Overall / Gamma / Delta toggle over three tables, Overall first (BR2.3, BR2.4)', () => {
-    const toggle = PROFILE.slice(PROFILE.indexOf('data-bests-toggle'));
+  it('gives Best Laps an Overall / Gamma / Delta toggle over three tables, Overall first (BR2.3, BR2.4)', () => {
+    const bests = view('BestLapsView');
+    const toggle = bests.slice(bests.indexOf('data-bests-toggle'));
     expect(toggle).toContain('checked={i === 0}');
     expect(toggle).toContain('data-testid={`bests-filter-${f.key}`}');
     expect(toggle).toContain('data-bests-table={f.key}');
     for (const key of ['overall', 'gamma', 'delta']) {
-      expect(PROFILE, key).toContain(`showOn: 'peer-checked/${key}:block'`);
+      expect(bests, key).toContain(`showOn: 'peer-checked/${key}:block'`);
+      expect(bests, key).toContain(
+        `peer-focus-visible/${key}:outline peer-focus-visible/${key}:outline-2 peer-focus-visible/${key}:outline-offset-2`,
+      );
     }
+    // The radios belong to no form, so Save Profile never posts them.
+    expect(bests).toMatch(/name="bests-filter"\s+form=""/);
+    expect(bests).not.toContain('ProfileFigure');
   });
 
-  it('shows a focus ring on the Seasons and Splits toggles and clears a sort the switch hides', () => {
-    const toggle = PROFILE.slice(PROFILE.indexOf('data-seasons-toggle'));
-    // Overall is on the Seasons, Races, Splits and Bests toggles; Class on the first three.
-    for (const [peer, uses] of [
-      ['overall', 4],
-      ['class', 3],
-    ] as const) {
-      // A 2px ring in the label's own text colour (currentColor), the width and offset of the site's ring.
-      const ring = `peer-focus-visible/${peer}:outline peer-focus-visible/${peer}:outline-2 peer-focus-visible/${peer}:outline-offset-2`;
-      expect(toggle).toContain(ring);
-      // Every toggle's labels share the same focus style.
-      expect(PROFILE.split(ring)).toHaveLength(uses + 1);
-    }
-    expect(toggle).toMatch(/id="seasons-mode-overall"[^>]*data-sort-reset/);
-    expect(toggle).toMatch(/id="seasons-mode-class"[^>]*data-sort-reset/);
+  it('clears a sort whose column a switch hides', () => {
     // The reset lives in the site-wide sort script, loaded by the layout, not in the fragment.
     expect(SORTABLE).toContain("closest('[data-sort-reset]')");
     expect(SORTABLE).toContain('getClientRects().length > 0');

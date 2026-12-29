@@ -1,6 +1,6 @@
 /**
  * The own-profile editing script's pure parts (U3 profile-settings): dirty tracking for the held fields
- * (BR4.4), the browser-side photo and bio checks (NFR4.2), tab arrow keys, and the in-place helper that posts
+ * (BR4.4), the browser-side photo and bio checks (NFR4.2) and the in-place helper that posts
  * FormData and never throws (C4, NFR4.4). The DOM wiring is not loaded in Node.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,6 @@ import {
   forcedPrivacy,
   inPlaceBody,
   isDirty,
-  nextTabIndex,
   photoProblem,
   postInPlace,
   type HeldValues,
@@ -68,21 +67,6 @@ describe('browser-side checks (NFR4.2)', () => {
   it('checks the trimmed bio length the server checks', () => {
     expect(bioProblem(`${'x'.repeat(500)}   `, 500)).toBeNull();
     expect(bioProblem('x'.repeat(501), 500)).toBe('Your bio can be at most 500 characters.');
-  });
-});
-
-describe('nextTabIndex', () => {
-  it('moves with the arrow keys, wrapping, and jumps with Home and End', () => {
-    expect(nextTabIndex(0, 'ArrowRight', 4)).toBe(1);
-    expect(nextTabIndex(3, 'ArrowRight', 4)).toBe(0);
-    expect(nextTabIndex(0, 'ArrowLeft', 4)).toBe(3);
-    expect(nextTabIndex(2, 'Home', 4)).toBe(0);
-    expect(nextTabIndex(1, 'End', 4)).toBe(3);
-  });
-
-  it('ignores other keys and an empty tablist', () => {
-    expect(nextTabIndex(0, 'Enter', 4)).toBeNull();
-    expect(nextTabIndex(0, 'ArrowRight', 0)).toBeNull();
   });
 });
 

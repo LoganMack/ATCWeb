@@ -49,16 +49,6 @@ export function bioProblem(bio: string, max: number): string | null {
   return bio.trim().length > max ? `Your bio can be at most ${max} characters.` : null;
 }
 
-/** The tab arrow keys move to (wrapping), or null for a key the tablist ignores. */
-export function nextTabIndex(current: number, key: string, count: number): number | null {
-  if (count <= 0) return null;
-  if (key === 'ArrowRight') return (current + 1) % count;
-  if (key === 'ArrowLeft') return (current - 1 + count) % count;
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
-  return null;
-}
-
 export const NETWORK_ERROR_MESSAGE = "Couldn't reach the site. Try again.";
 export const UNEXPECTED_ERROR_MESSAGE = 'Something went wrong. Try again.';
 export const IN_PLACE_TIMEOUT_MS = 10_000;
@@ -111,10 +101,15 @@ export async function postInPlace(
 
 // --- DOM wiring ----------------------------------------------------------------------------------
 
+/** Sent on `document` with `{ editing }` whenever editing starts or stops. */
+export const PROFILE_EDITING_EVENT = 'atc:profile-editing';
+
 let initialValues: HeldValues | null = null;
 let submitting = false;
 
 const profileForm = () => document.querySelector<HTMLFormElement>('form[data-profile-form]');
+const discardDialog = (form: HTMLFormElement) =>
+  form.querySelector<HTMLDialogElement>('dialog[data-profile-discard-dialog]');
 const editToggle = () => document.querySelector<HTMLButtonElement>('[data-profile-edit-toggle]');
 
 function readHeld(form: HTMLFormElement): HeldValues {
@@ -149,6 +144,11 @@ function updateBioCount(form: HTMLFormElement): void {
   count.classList.toggle('text-brand-pink', input.value.length > input.maxLength);
 }
 
+function askToDiscard(dialog: HTMLDialogElement): void {
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>('[data-profile-keep-editing]')?.focus();
+}
+
 function setHeaderButtons(editing: boolean): void {
   const toggle = editToggle();
   if (toggle) {
@@ -171,9 +171,6 @@ function setEditing(form: HTMLFormElement, editing: boolean): void {
   form
     .querySelectorAll<HTMLElement>('[data-view-only]')
     .forEach((el) => el.classList.toggle('hidden', editing));
-  // The tabs replace the statistics and related news while editing (BR5.1).
-  form.querySelector('[data-profile-tabs-root]')?.classList.toggle('hidden', !editing);
-  document.querySelector('[data-driver-results]')?.classList.toggle('hidden', editing);
   setHeaderButtons(editing);
   form.dataset.editing = editing ? 'true' : 'false';
   const live = form.querySelector<HTMLElement>('[data-profile-live]');
@@ -183,6 +180,23 @@ function setEditing(form: HTMLFormElement, editing: boolean): void {
     updateBioCount(form);
   }
   updateUnsaved(form);
+  // My Account is the view editing happens in; src/scripts/driverProfile.ts shows it and leaves it.
+  document.dispatchEvent(new CustomEvent(PROFILE_EDITING_EVENT, { detail: { editing } }));
+}
+
+/** Opens editing, for the profile's own My Account entry. */
+export function startEditing(): void {
+  const form = profileForm();
+  if (form && form.dataset.editing !== 'true') setEditing(form, true);
+}
+
+/** Leaves editing for another view, asking first when something is unsaved. */
+export function leaveEditing(): void {
+  const form = profileForm();
+  if (!form) return;
+  const dialog = discardDialog(form);
+  if (hasUnsavedChanges(form) && dialog) askToDiscard(dialog);
+  else setEditing(form, false);
 }
 
 function clearPhoto(form: HTMLFormElement): void {
@@ -264,20 +278,6 @@ function onPhotoChange(form: HTMLFormElement, input: HTMLInputElement): void {
   updateUnsaved(form);
 }
 
-function selectTab(form: HTMLFormElement, tab: HTMLElement, focus: boolean): void {
-  const tabs = [...form.querySelectorAll<HTMLElement>('[data-profile-tab]')];
-  for (const t of tabs) {
-    const active = t === tab;
-    t.setAttribute('aria-selected', String(active));
-    t.setAttribute('tabindex', active ? '0' : '-1');
-    t.dataset.active = String(active); // .btn[data-active] styles the selected tab (global.css)
-  }
-  form.querySelectorAll<HTMLElement>('[data-profile-panel]').forEach((panel) => {
-    panel.classList.toggle('hidden', panel.dataset.profilePanel !== tab.dataset.profileTab);
-  });
-  if (focus) tab.focus();
-}
-
 function showInPlaceResult(form: HTMLFormElement, intent: string, result: InPlaceResult): void {
   const status = form.querySelector<HTMLElement>(`[data-in-place-status="${intent}"]`);
   if (status) {
@@ -326,14 +326,10 @@ function onClick(e: MouseEvent): void {
     else setEditing(form, true);
     return;
   }
-  const dialog = form.querySelector<HTMLDialogElement>('dialog[data-profile-discard-dialog]');
+  const dialog = discardDialog(form);
   if (target.closest('[data-profile-cancel]')) {
-    if (hasUnsavedChanges(form) && dialog) {
-      dialog.showModal();
-      dialog.querySelector<HTMLElement>('[data-profile-keep-editing]')?.focus();
-    } else {
-      discard(form);
-    }
+    if (hasUnsavedChanges(form) && dialog) askToDiscard(dialog);
+    else discard(form);
     return;
   }
   if (target.closest('[data-profile-keep-editing]')) {
@@ -345,9 +341,9 @@ function onClick(e: MouseEvent): void {
     discard(form);
     return;
   }
-  const tab = target.closest<HTMLElement>('[data-profile-tab]');
-  if (tab) {
-    selectTab(form, tab, false);
+  const headerSave = editToggle();
+  if (target.closest('[data-profile-save]') && headerSave) {
+    save(form, headerSave);
     return;
   }
   const action = target.closest<HTMLButtonElement>('[data-in-place-intent]');
@@ -361,16 +357,6 @@ function onKeydown(e: KeyboardEvent): void {
   const form = profileForm();
   const target = e.target as HTMLElement | null;
   if (!form || !target) return;
-  const tab = target.closest<HTMLElement>('[data-profile-tab]');
-  if (tab) {
-    const tabs = [...form.querySelectorAll<HTMLElement>('[data-profile-tab]')];
-    const next = nextTabIndex(tabs.indexOf(tab), e.key, tabs.length);
-    if (next !== null) {
-      e.preventDefault();
-      selectTab(form, tabs[next], true);
-    }
-    return;
-  }
   // Enter in the new-email box sends the link in place instead of submitting the whole form.
   const section = target.closest<HTMLElement>('[data-in-place]');
   if (e.key === 'Enter' && section && target instanceof HTMLInputElement) {
@@ -406,7 +392,7 @@ function initPage(): void {
   initialValues = null;
   const form = profileForm();
   if (!form) return;
-  const dialog = form.querySelector<HTMLDialogElement>('dialog[data-profile-discard-dialog]');
+  const dialog = discardDialog(form);
   if (dialog && dialog.dataset.profileDialogBound !== 'true') {
     dialog.dataset.profileDialogBound = 'true';
     // Escape is "Keep editing": the dialog closes itself; focus goes back to Cancel.

@@ -1,0 +1,43 @@
+---
+// The totals card above every public view. Follows Season (the data it is given) and Count (both sets are
+// rendered; global.css shows one). A picked season also shows its class, car, team, awards and moves.
+import CarLogos from '../CarLogos.astro';
+import ClassBadge from '../ClassBadge.astro';
+import TeamLogo from '../TeamLogo.astro';
+import MoveTags from './MoveTags.astro';
+import { profileTotals, type ProfileData, type SeasonChoice } from '../../lib/driverPage/season';
+import { PROFILE_COUNTS } from '../../lib/driverPage/views';
+
+interface Props {
+  data: ProfileData;
+  season: SeasonChoice | null;
+}
+const { data, season } = Astro.props;
+---
+
+<div class="rounded-xl border border-white/10 bg-brand-ink p-4 sm:px-6" data-testid="profile-totals">
+  {season && (
+    <div class="mb-4 flex flex-wrap items-center gap-2" data-testid="profile-season-line">
+      <span class="font-display text-2xl leading-none">{season.name}</span>
+      {data.seasonRows.map((r) => (
+        <>
+          <ClassBadge className={r.className} />
+          <CarLogos cars={r.cars} />
+          {r.teams.map((t) => <TeamLogo name={t.teamName} logoUrl={t.logoUrl} size="h-5 w-5" />)}
+        </>
+      ))}
+      <span class="contents" data-award-slot={season.number}></span>
+      <MoveTags seasonNumber={season.number} careerMoves={data.careerMoves} classMoves={data.classMoves} />
+    </div>
+  )}
+  {PROFILE_COUNTS.map((count) => (
+    <dl class={`count-${count} grid grid-cols-5 gap-x-3 gap-y-4 xl:grid-cols-10`}>
+      {profileTotals(data, count, season !== null).map((t) => (
+        <div class="min-w-0" title={t.title}>
+          <dt class="whitespace-nowrap text-[10px] uppercase text-white/40 sm:text-[11px] sm:tracking-wide">{t.label}</dt>
+          <dd class="mt-1 whitespace-nowrap font-display text-2xl leading-none sm:text-4xl">{t.value}</dd>
+        </div>
+      ))}
+    </dl>
+  ))}
+</div>

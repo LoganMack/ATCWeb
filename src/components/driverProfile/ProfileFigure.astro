@@ -1,0 +1,16 @@
+---
+// A chart's caption and legend above the plot, shared by the profile's charts.
+interface Props {
+  title: string;
+  class?: string;
+}
+const { title, class: className = '' } = Astro.props;
+---
+
+<figure class:list={['mb-6', className]}>
+  <figcaption class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+    <span class="font-semibold text-white/80">{title}</span>
+    {Astro.slots.has('legend') && <span class="flex flex-wrap gap-x-4 gap-y-1 text-white/60"><slot name="legend" /></span>}
+  </figcaption>
+  <slot />
+</figure>

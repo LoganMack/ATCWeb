@@ -1,0 +1,86 @@
+---
+// Splits: one breakdown at a time, picked by buttons (a dropdown on phones). Follows Season and Count.
+import ProfileView from './ProfileView.astro';
+import type { SplitGroup } from '../../lib/driverPage/helpers';
+
+interface Props {
+  splitGroupsOverall: SplitGroup[];
+  splitGroupsClass: SplitGroup[];
+}
+const { splitGroupsOverall, splitGroupsClass } = Astro.props;
+const names = splitGroupsOverall.map((g) => g.name);
+const hasRaces = splitGroupsOverall.some((g) => g.rows.length > 0);
+const COLUMNS = [
+  { key: 'starts', label: 'Starts' },
+  { key: 'wins', label: 'Wins' },
+  { key: 'podiums', label: 'Podiums' },
+  { key: 'top5s', label: 'Top 5s' },
+  { key: 'avgFinish', label: 'AVG F', title: 'Avg Finish' },
+  { key: 'avgQualify', label: 'AVG Q', title: 'Avg Qualify' },
+  { key: 'cpi', label: 'CPI' },
+  { key: 'lapsLed', label: 'Led' },
+  { key: 'points', label: 'Points' },
+] as const;
+---
+
+<ProfileView view="splits">
+  {!hasRaces ? (
+    <p class="text-sm text-white/40">No races on file yet.</p>
+  ) : (
+    <>
+      <div class="mb-4 hidden flex-wrap gap-2 sm:flex" role="group" aria-label="Breakdown">
+        {names.map((name, i) => (
+          <button type="button" class="btn btn-neutral btn-sm" data-split-pick={name} data-active={i === 0 ? 'true' : 'false'} aria-pressed={i === 0 ? 'true' : 'false'}>{name}</button>
+        ))}
+      </div>
+      <select
+        aria-label="Breakdown"
+        data-split-select
+        class="mb-4 h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5 sm:hidden"
+      >
+        {names.map((name, i) => <option value={name} selected={i === 0} class="bg-brand-ink text-white">{name}</option>)}
+      </select>
+      {[
+        { count: 'count-overall', groups: splitGroupsOverall },
+        { count: 'count-class', groups: splitGroupsClass },
+      ].map(({ count, groups }) => (
+        <div class={count}>
+          {groups.map((g, i) => (
+            <div class:list={['max-w-full overflow-x-auto', i > 0 && 'hidden']} data-split-table={g.name}>
+              <table class="data-table w-full border-collapse text-xs" data-sortable>
+                <thead>
+                  <tr class="border-b border-white/10 text-left text-[10px] uppercase tracking-wide text-white/30">
+                    <th class="py-2 pl-2 pr-2 font-medium" data-sort-key="label">{g.name}</th>
+                    {COLUMNS.map((col) => (
+                      <th class="py-2 pr-2 text-center font-medium" data-sort-key={col.key} title={'title' in col ? col.title : undefined}>{col.label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {g.rows.map((row) => (
+                    <tr class="border-b border-white/5">
+                      <td class="py-2 pr-2 font-semibold text-white/90" data-col="label">
+                        <span class="flex items-center gap-1.5">
+                          {row.logoUrl && <img src={row.logoUrl} alt="" class="h-4 w-4 flex-none rounded-sm object-contain" loading="lazy" />}
+                          {row.label}
+                        </span>
+                      </td>
+                      {COLUMNS.map((col) => (
+                        <td class={`py-2 pr-2 text-center ${col.key === 'points' ? 'font-semibold text-white/90' : 'text-white/70'}`} data-col={col.key}>{row[col.key]}</td>
+                      ))}
+                    </tr>
+                  ))}
+                  {g.rows.length === 0 && (
+                    <tr>
+                      <td colspan="10" class="py-2 pr-2 text-white/30">No data.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  )}
+</ProfileView>
