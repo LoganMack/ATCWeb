@@ -108,7 +108,7 @@ describe('isStaffRestrictedPath', () => {
 describe('My Profile link', () => {
   it('goes to the linked driver as "My Profile"', () => {
     const locals = localsFor(profile({ driver_id: 'd-1' }));
-    expect(myProfilePath(locals)).toBe('/drivers/d-1');
+    expect(myProfilePath(locals)).toBe('/drivers/d-1?edit=1');
     expect(myProfileLabel(locals)).toBe('My Profile');
   });
 

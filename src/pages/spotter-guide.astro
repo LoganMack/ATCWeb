@@ -6,10 +6,14 @@ import PageBanner from '../components/PageBanner.astro';
 import FilterCard from '../components/FilterCard.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { getPageBanners } from '../lib/db/assets';
+import { canonicalSeasonNumber } from '../lib/compareRows';
 import { bannerUrlFor } from '../lib/pageBanners';
 
 // Shell: the banner and a skeleton; the cars load from spotter-guide/fragment.astro. The tiles' styles and
 // script stay here, because scripts in fetched HTML never run.
+const seasonNumber = canonicalSeasonNumber(Astro.url.searchParams.get('season'));
+const fragmentUrl = `/spotter-guide/fragment${seasonNumber === null ? '' : `?season=${seasonNumber}`}`;
+
 let bannerUrl: string | null = null;
 try {
   bannerUrl = bannerUrlFor(await getPageBanners(resolveSupabaseEnv(Astro.locals)), 'spotter-guide');
@@ -20,19 +24,20 @@ try {
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 ---
 
-<Layout title="Spotter Guide" description="Every Alpha Touring Challenge car and livery this season, by number, driver and team.">
+<Layout title="Spotter Guide" description="Every Alpha Touring Challenge car and livery in each season, by number, driver and team.">
   <section class="relative mx-auto max-w-6xl px-6 pb-24 pt-8">
     <PageBanner imageUrl={bannerUrl} />
     <h1 class="reveal font-display text-2xl sm:text-5xl">Spotter Guide</h1>
 
-    <div data-spotter-results data-fragment-url="/spotter-guide/fragment">
+    <div data-spotter-results data-fragment-url={fragmentUrl}>
       <div class="mt-8 flex flex-col gap-6" aria-live="polite" aria-busy="true">
         <span class="sr-only">Loading cars…</span>
         <FilterCard id="spotter-filters-loading" placeholder class="rounded-xl border border-white/10 bg-brand-ink p-4">
           <div slot="keep-start" class="search-input h-9 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
           <div class="h-[3.625rem] w-36 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:ml-auto"></div>
+          <div class="h-[3.625rem] w-24 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
           <div class="h-[3.625rem] w-52 animate-pulse rounded-md border border-white/10 bg-white/[0.03]"></div>
-          <div slot="keep-end" class="h-[3.625rem] flex-1 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:w-36 sm:flex-none"></div>
+          <div slot="keep-end" class="h-[3.625rem] flex-1 animate-pulse rounded-md border border-white/10 bg-white/[0.03] sm:w-28 sm:flex-none"></div>
         </FilterCard>
         <div class="h-[32rem] animate-pulse rounded-xl border border-white/10 bg-white/[0.02]"></div>
       </div>
@@ -42,6 +47,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 
 <script>
   import '../scripts/filterPopup';
+  import '../scripts/logoSelect';
   import '../scripts/spotterGuide';
 </script>
 

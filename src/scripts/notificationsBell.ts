@@ -1,6 +1,7 @@
 // The nav's status badges and the notifications bell (notifications U3; BR1.2, BR1.3, BR2.1, BR2.2). Imported
 // by Nav.astro, which renders the bell on every page for driver-linked accounts. One /api/nav-status request
 // per page fills both the bell dot and the Admin Panel gear badge.
+import type { PinnedNotification } from '../lib/inbox/pinned';
 import { bellLabel, relativeTime, unreadBadgeText, type NotificationItem } from '../lib/inbox/messages';
 
 export interface NavStatusResponse {
@@ -99,9 +100,25 @@ function renderError(body: HTMLElement, retry: () => void): void {
   body.replaceChildren(wrap);
 }
 
-function renderItems(body: HTMLElement, items: NotificationItem[]): void {
-  if (items.length === 0) return renderMessage(body, 'No notifications yet');
+function tag(className: string, text: string): HTMLElement {
+  return el('span', `rounded px-1.5 text-[10px] font-bold uppercase ${className}`, text);
+}
+
+function renderItems(body: HTMLElement, items: NotificationItem[], pinned: PinnedNotification | null): void {
+  if (items.length === 0 && !pinned) return renderMessage(body, 'No notifications yet');
   const list = el('ul', 'flex flex-col gap-0.5');
+  if (pinned) {
+    const link = el('a', 'block rounded-md bg-white/5 px-3 py-2.5 transition hover:bg-white/10');
+    link.href = pinned.href;
+    link.dataset.testid = 'notification-pinned';
+    link.append(el('span', 'block text-sm text-white', pinned.message));
+    const meta = el('span', 'mt-1 flex text-xs');
+    meta.append(tag('bg-brand-primary text-fixed-white', 'Pinned'));
+    link.append(meta);
+    const row = el('li', '');
+    row.append(link);
+    list.append(row);
+  }
   const now = new Date();
   for (const item of items) {
     const link = el('a', 'block rounded-md px-3 py-2.5 transition hover:bg-white/[0.06]');
@@ -110,10 +127,7 @@ function renderItems(body: HTMLElement, items: NotificationItem[]): void {
     const meta = el('span', 'mt-1 flex items-center gap-2 text-xs text-white/50');
     meta.append(el('span', '', relativeTime(item.createdAt, now)));
     // A word, not colour alone, marks what was unread (NFR6).
-    if (item.unread)
-      meta.append(
-        el('span', 'rounded bg-brand-gold px-1.5 text-[10px] font-bold uppercase text-brand-ink', 'New'),
-      );
+    if (item.unread) meta.append(tag('bg-brand-gold text-brand-ink', 'New'));
     link.append(meta);
     const row = el('li', '');
     row.append(link);
@@ -131,8 +145,12 @@ async function openPopup(bell: HTMLButtonElement, dialog: HTMLDialogElement): Pr
   try {
     const res = await fetch('/api/notifications/open', { method: 'POST' });
     if (!res.ok) throw new Error(String(res.status));
-    const data = (await res.json()) as { items: NotificationItem[]; unread: number };
-    renderItems(body, data.items);
+    const data = (await res.json()) as {
+      items: NotificationItem[];
+      unread: number;
+      pinned: PinnedNotification | null;
+    };
+    renderItems(body, data.items, data.pinned);
     if (dot) setBellCount(bell, dot, data.unread);
   } catch {
     renderError(body, () => void openPopup(bell, dialog));

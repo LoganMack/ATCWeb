@@ -15,7 +15,8 @@ export const GET: APIRoute = async ({ locals }) => {
   const status = await loadNavStatus({
     env: resolveSupabaseEnv(locals),
     accessToken: session.accessToken,
-    hasDriver: Boolean(session.profile?.driver_id),
+    userId: session.user.id,
+    driverId: session.profile?.driver_id ?? null,
     canSeePanel: isAdminView(locals),
   });
   return json(status, 200);

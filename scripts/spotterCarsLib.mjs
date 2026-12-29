@@ -2,15 +2,16 @@
 
 export const IRACING_URL = 'http://127.0.0.1:32034/pk_car.png';
 
-/** iRacing's paint folder for each series car, by the name in src/lib/carSpecs.ts. */
+/** iRacing's paint folder for each livery car, by the name in src/lib/carSpecs.ts. */
 export const CAR_FOLDERS = {
   'Hyundai Veloster N TCR': 'hyundaivelostern',
   'Hyundai Elantra N TCR': 'hyundaielantracn7',
   'Honda Civic Type R TCR': 'hondacivictyper',
   'Audi RS3 LMS Gen2 TCR': 'audirs3lmsgen2',
+  '[Legacy] Audi RS3 LMS TCR': 'audirs3lms',
 };
 
-/** iRacing's largest picture (size=2), and the part of it the car fills, the same for all four cars. */
+/** iRacing's largest picture (size=2), and the part of it the car fills, the same for every car. */
 export const RENDER_SIZE = { width: 508, height: 272 };
 export const CROP = { left: 44, top: 36, width: 440, height: 184 };
 

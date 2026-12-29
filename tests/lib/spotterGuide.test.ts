@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import type { Driver } from '../../src/lib/db/client';
 import { participationKey } from '../../src/lib/admin/driverSeasonEdit';
-import { CAR_SPECS } from '../../src/lib/carSpecs';
+import { LIVERY_CARS } from '../../src/lib/carSpecs';
 import { buildSpotterCars, loadSpotterGuide } from '../../src/lib/spotterGuide';
-import { groupByTeam, spotterView, tileMatches } from '../../src/scripts/spotterGuide';
+import { groupByTeam, spotterView, tileMatches, withParam } from '../../src/scripts/spotterGuide';
 
 const driver = (id: string, car_number: number | null, extra: Partial<Driver> = {}) =>
   ({
@@ -25,6 +25,7 @@ const base = {
   numbers: new Map<string, number>(),
   renders: [],
   lastCars: [],
+  seasonDrivers: null,
   teams: [],
 };
 
@@ -68,8 +69,8 @@ describe('buildSpotterCars', () => {
     expect(c).toMatchObject({ carName: null, imageUrl: null });
   });
 
-  it('has a plain picture for every series car', () => {
-    for (const { carName } of CAR_SPECS) {
+  it('has a plain picture for every car a livery can be for', () => {
+    for (const { carName } of LIVERY_CARS) {
       const [car] = buildSpotterCars({
         ...base,
         drivers: [driver('a', 1)],
@@ -77,6 +78,21 @@ describe('buildSpotterCars', () => {
       });
       expect(existsSync(`public${car.imageUrl}`), carName).toBe(true);
     }
+  });
+
+  it('lists who raced or has a livery in a past season, Inactive or not, in that season’s class', () => {
+    const inactive = { driver_statuses: { name: 'Inactive' } };
+    const cars = buildSpotterCars({
+      ...base,
+      drivers: [driver('a', 1, inactive), driver('b', 2, inactive), driver('c', 3)],
+      renders: [{ driver_id: 'b', car_name: AUDI, car_number: 2, image_path: 'l/f.webp' }],
+      lastCars: [{ driver_id: 'a', car_name: '[Legacy] Audi RS3 LMS TCR' }],
+      seasonDrivers: [{ driver_id: 'a', car_name: '[Legacy] Audi RS3 LMS TCR', class_name: 'Delta' }],
+    });
+    expect(cars.map((c) => [c.driverId, c.className, c.imageUrl])).toEqual([
+      ['a', 'Delta', '/images/spotter/audirs3lms.webp'],
+      ['b', 'Alpha', 'https://db.test/storage/v1/object/public/spotter-cars/l/f.webp'],
+    ]);
   });
 
   it('gives a hidden driver no profile link and no note about a livery', () => {
@@ -101,6 +117,30 @@ describe('buildSpotterCars', () => {
 
 describe('loadSpotterGuide', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('reads everything for the picked season, and the current one for none or an unknown one', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      urls.push(String(input));
+      const seasons = [
+        { id: 's19', number: 19, name: 'ATC19', is_current: true },
+        { id: 's18', number: 18, name: 'ATC18', is_current: false },
+      ];
+      const isRounds = String(input).includes('/curated_rounds');
+      const rows = isRounds ? [{ season_id: 's18' }] : String(input).includes('/seasons') ? seasons : [];
+      return new Response(JSON.stringify(rows));
+    });
+    const load = async (number: number | null, host: string) =>
+      (await loadSpotterGuide({ url: `https://${host}.test`, anonKey: 'k' }, number))?.season.name;
+    expect(await load(18, 'past')).toBe('ATC18');
+    const past = urls.filter((u) => u.includes('past.test'));
+    for (const table of ['spotter_season_drivers', 'spotter_renders_shown']) {
+      expect(past.find((u) => u.includes(table))).toContain('season_id=eq.s18');
+    }
+    expect(await load(null, 'none')).toBe('ATC19');
+    expect(await load(99, 'unknown')).toBe('ATC19');
+    expect(urls.some((u) => u.includes('none.test') && u.includes('driver_last_cars'))).toBe(true);
+  });
 
   it('fails as a whole when the pictures cannot be read, instead of saying there are none', async () => {
     vi.stubGlobal('fetch', async (input: string | URL) => {
@@ -132,6 +172,12 @@ describe('the page script', () => {
 
   it('opens on Cards for no view or an unknown one', () => {
     expect([null, 'x', 'teams', 'numbers'].map(spotterView)).toEqual(['cards', 'cards', 'teams', 'numbers']);
+  });
+
+  it('keeps only choices off their default in the address', () => {
+    const href = 'https://atc.test/spotter-guide?view=teams';
+    expect(withParam(href, 'season', '18', '19')).toBe(`${href}&season=18`);
+    expect(withParam(`${href}&season=18`, 'season', '19', '19')).toBe(href);
   });
 
   it('groups by team in name order, with drivers without a team last', () => {

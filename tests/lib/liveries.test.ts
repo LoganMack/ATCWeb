@@ -94,7 +94,7 @@ describe('paths and input checks (FR5.10)', () => {
 describe('database errors (FR5.3, FR5.4, FR5.7)', () => {
   it('reads the raised codes, RLS refusals, unique clashes and checks', () => {
     expect(
-      mapLiveryDbError({ code: 'P0001', message: 'LIMIT_REACHED: a season holds at most 3 liveries' }),
+      mapLiveryDbError({ code: 'P0001', message: 'LIMIT_REACHED: a season holds one livery per car' }),
     ).toBe('LIMIT_REACHED');
     expect(mapLiveryDbError(JSON.stringify({ message: 'FILES_MISSING: upload the spec map first' }))).toBe(
       'FILES_MISSING',
@@ -108,7 +108,9 @@ describe('database errors (FR5.3, FR5.4, FR5.7)', () => {
   });
 
   it('turns a redirect status code back into its message', () => {
-    expect(liveryStatusMessage('error_LIMIT_REACHED')?.message).toMatch(/at most 3 liveries/);
+    expect(liveryStatusMessage('error_LIMIT_REACHED')?.message).toMatch(
+      /already have a livery for this car in this season/,
+    );
     expect(liveryStatusMessage('done')).toEqual({ ok: true, message: 'Saved.' });
     expect(liveryStatusMessage('error_SOMETHING')).toBeNull();
     expect(liveryStatusMessage(null)).toBeNull();
@@ -235,16 +237,21 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
       signs.every((c) => c.method === 'POST' && c.headers.get('Authorization') === `Bearer ${TOKEN}`),
     ).toBe(true);
     expect(signs.every((c) => c.headers.get('x-upsert') === null)).toBe(true);
+    // Storage answers 400 to a JSON request with no body, which broke every upload.
+    expect(signs.map((c) => c.body)).toEqual([{}, {}, {}]);
     expect((result.data?.uploads as Record<string, string>).base).toBe(
       `${env.url}/storage/v1/object/upload/sign/liveries/${USER_ID}/${id}/base.tga.gz?token=t`,
     );
   });
 
-  it('prepare-livery refuses a fourth livery in a season before anything is uploaded', async () => {
-    const calls = stubFetch(() => respond([{ id: '1' }, { id: '2' }, { id: '3' }]));
+  it('prepare-livery refuses a second livery for the same car and season before anything is uploaded', async () => {
+    const calls = stubFetch(() => respond([{ id: '1' }]));
     const result = await handleLiveryProfileIntent('prepare-livery', env, owner, form(uploadFields));
     expect(result).toMatchObject({ ok: false, status: 409, code: 'error_LIMIT_REACHED' });
-    expect(calls.some((c) => c.url.includes('/storage/'))).toBe(false);
+    expect(calls).toHaveLength(1);
+    expect(decodeURIComponent(calls[0].url)).toContain(
+      `season_id=eq.${SEASON_18}&car_name=eq.Audi RS3 LMS Gen2 TCR`,
+    );
   });
 
   it('prepare-livery refuses a wrong extension or an oversized file without a request', async () => {
@@ -303,7 +310,7 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const calls = stubFetch((call) =>
       call.url.includes('/rest/v1/')
-        ? respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds at most 3 liveries' }, 400)
+        ? respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds one livery per car' }, 400)
         : respond([]),
     );
     const result = await handleLiveryProfileIntent(
@@ -432,10 +439,10 @@ describe('the row intents (FR5.6, FR5.7, FR5.11)', () => {
     expect(result).toMatchObject({ ok: false, status: 404, code: 'error_NOT_FOUND' });
   });
 
-  it('set-livery-season maps the per-season limit', async () => {
+  it('set-livery-season maps the one-per-car limit', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     stubFetch(() =>
-      respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds at most 3 liveries' }, 400),
+      respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds one livery per car' }, 400),
     );
     const result = await handleLiveryProfileIntent(
       'set-livery-season',

@@ -1,7 +1,7 @@
 /**
  * Roster > Spotter Guide: search, the Class and Car filters, and the three views of the same tiles. Cards and
- * Teams open a car in a popup; Numbers shows it beside the numbers. The view is kept in the address (?view=),
- * so it can be shared. Imported by spotter-guide.astro only.
+ * Teams open a car in a popup; Numbers shows it beside the numbers. The view and season are kept in the address
+ * (?view=, ?season=), so they can be shared; another season is fetched in place, keeping the other filters. Imported by spotter-guide.astro only.
  */
 export const SPOTTER_VIEWS = ['cards', 'teams', 'numbers'] as const;
 export type SpotterView = (typeof SPOTTER_VIEWS)[number];
@@ -92,14 +92,41 @@ function teamSection(tiles: HTMLElement[]): HTMLElement {
   return section;
 }
 
+/** `href` with one parameter set, or without it when it is the default. */
+export function withParam(href: string, name: string, value: string, fallback: string): string {
+  const url = new URL(href);
+  if (value === fallback) url.searchParams.delete(name);
+  else url.searchParams.set(name, value);
+  return url.href;
+}
+
+/** The season being left, whose filters carry over to the one that replaces it. */
+let leaving: HTMLElement | null = null;
+
+function carryFilters(from: HTMLElement | null, to: HTMLElement): void {
+  for (const name of ['search', 'class', 'car']) {
+    const selector = `[data-spotter-${name}]`;
+    const [was, now] = [from, to].map((el) =>
+      el?.querySelector<HTMLInputElement | HTMLSelectElement>(selector),
+    );
+    if (!was || !now) continue;
+    now.value = was.value;
+    // A car nobody drove in this season.
+    if (now instanceof HTMLSelectElement && now.selectedIndex < 0) now.value = 'All';
+  }
+}
+
 function initSpotterGuide(): void {
   const root = document.querySelector<HTMLElement>('[data-spotter]');
   const list = root?.querySelector<HTMLElement>('[data-spotter-list]');
   if (!root || !list || root.dataset.bound === 'true') return;
   root.dataset.bound = 'true';
+  carryFilters(leaving, root);
+  leaving = null;
 
   const tiles = [...list.querySelectorAll<HTMLElement>('[data-spotter-tile]')];
   const search = root.querySelector<HTMLInputElement>('[data-spotter-search]');
+  const seasonSelect = root.querySelector<HTMLSelectElement>('[data-spotter-season]');
   const classSelect = root.querySelector<HTMLSelectElement>('[data-spotter-class]');
   const carSelect = root.querySelector<HTMLSelectElement>('[data-spotter-car]');
   const viewSelect = root.querySelector<HTMLSelectElement>('[data-spotter-view]');
@@ -144,11 +171,26 @@ function initSpotterGuide(): void {
   carSelect?.addEventListener('change', applyFilters);
   viewSelect?.addEventListener('change', () => {
     view = spotterView(viewSelect.value);
-    const url = new URL(window.location.href);
-    if (view === 'cards') url.searchParams.delete('view');
-    else url.searchParams.set('view', view);
-    window.history.replaceState(window.history.state, '', url);
+    window.history.replaceState(window.history.state, '', withParam(location.href, 'view', view, 'cards'));
     showView();
+  });
+  seasonSelect?.addEventListener('change', () => {
+    const container = root.closest<HTMLElement>('[data-spotter-results]');
+    if (!container) return;
+    const href = withParam(
+      location.href,
+      'season',
+      seasonSelect.value,
+      seasonSelect.dataset.filterDefault ?? '',
+    );
+    window.history.replaceState(window.history.state, '', href);
+    leaving = root;
+    root.inert = true;
+    root.style.opacity = '0.5';
+    const season = new URL(href).searchParams.get('season');
+    container.dataset.fragmentUrl = `/spotter-guide/fragment${season === null ? '' : `?season=${season}`}`;
+    // The page's fragment loader answers this event.
+    document.dispatchEvent(new Event('astro:page-load'));
   });
   list.addEventListener('click', (e) => {
     const tile = (e.target as Element).closest<HTMLElement>('[data-spotter-tile]');

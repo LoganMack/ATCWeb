@@ -106,8 +106,10 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
       'interviews.astro',
       'kudos.astro',
       'drivers/[id].astro',
+      'spotter-guide.astro',
     ],
   },
+  finishChart: { hooks: ['data-finish-chart'], shells: ['drivers/[id].astro'] },
   // mobile-layout-batch: the phone filters popup of every FilterCard.
   filterPopup: {
     hooks: ['data-filter-panel'],

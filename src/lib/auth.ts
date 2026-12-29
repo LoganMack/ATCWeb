@@ -731,13 +731,13 @@ export function isBroadcasterAccount(locals: App.Locals): boolean {
 
 /**
  * Where the header's My Profile link (`/my-profile`) leads (BR1.9): sign in first when signed out, then the
- * linked driver's page, the Broadcaster page, or the linking page for an account with neither.
+ * linked driver's My Account section, the Broadcaster page, or the linking page for an account with neither.
  */
 export function myProfilePath(locals: App.Locals): string {
   const session = locals.session;
   if (!session) return '/login?next=/my-profile';
   const driverId = session.profile?.driver_id;
-  if (driverId) return `/drivers/${encodeURIComponent(driverId)}`;
+  if (driverId) return `/drivers/${encodeURIComponent(driverId)}?edit=1`;
   return isBroadcasterAccount(locals) ? BROADCASTER_PATH : LINK_DRIVER_PATH;
 }
 

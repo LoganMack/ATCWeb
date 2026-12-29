@@ -158,6 +158,8 @@ describe('the charts', () => {
     ]);
     const long = [...Array.from({ length: 98 }, () => race(4)), race(5), race(6)];
     expect(finishChart(long, 'overall').marks.map((m) => m.label)).toEqual(['4', '5']);
+    // Zooming in brings back the season left out for want of room.
+    expect(finishChart(long, 'overall').starts.length).toBeGreaterThan(2);
     expect(finishChart([], 'overall')).toMatchObject({ points: [], marks: [] });
   });
 

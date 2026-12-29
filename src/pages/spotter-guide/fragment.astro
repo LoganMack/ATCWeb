@@ -6,9 +6,11 @@ import DriverFlag from '../../components/DriverFlag.astro';
 import FilterCard from '../../components/FilterCard.astro';
 import LoadError from '../../components/LoadError.astro';
 import SpotterDetails from '../../components/SpotterDetails.astro';
-import { CAR_SPECS } from '../../lib/carSpecs';
+import { canonicalSeasonNumber } from '../../lib/compareRows';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { resizedImageSrcset, resizedImageUrl } from '../../lib/imageResize';
+import { isChampionshipSeason } from '../../lib/results/shared';
+import { seasonOptionAttrs } from '../../lib/seasonSelect';
 import { markUncacheable } from '../../lib/security';
 import { loadSpotterGuide, type SpotterGuide } from '../../lib/spotterGuide';
 import { displayCarNameOrNull } from '../../lib/versionTags';
@@ -16,12 +18,22 @@ import { displayCarNameOrNull } from '../../lib/versionTags';
 let guide: SpotterGuide | null = null;
 let loadError = false;
 try {
-  guide = await loadSpotterGuide(resolveSupabaseEnv(Astro.locals));
+  guide = await loadSpotterGuide(
+    resolveSupabaseEnv(Astro.locals),
+    canonicalSeasonNumber(Astro.url.searchParams.get('season')),
+  );
 } catch (err) {
   console.error('Failed to load the Spotter Guide:', err);
   loadError = true;
 }
 const cars = guide?.cars ?? [];
+const carNames = [...new Set(cars.flatMap((c) => displayCarNameOrNull(c.carName) ?? []))].sort();
+const seasons = guide?.seasons ?? [];
+const currentSeason = seasons.find((s) => s.is_current) ?? seasons[0];
+const seasonGroups = [
+  { label: 'Championships', seasons: seasons.filter((s) => isChampionshipSeason(s.name)) },
+  { label: 'Exhibitions', seasons: seasons.filter((s) => !isChampionshipSeason(s.name)) },
+].filter((g) => g.seasons.length > 0);
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 if (loadError) markUncacheable(Astro);
@@ -33,9 +45,9 @@ const optionClass = 'bg-brand-ink text-white';
 ---
 
 {loadError && <LoadError class="mt-8" />}
-{!loadError && cars.length === 0 && <p class="mt-8 text-white/60">No results.</p>}
+{!loadError && !guide && <p class="mt-8 text-white/60">No results.</p>}
 
-{cars.length > 0 && (
+{guide && (
   <div data-spotter data-view="cards" class="mt-8">
     <FilterCard id="spotter-filters" class="relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4">
       <input
@@ -47,6 +59,18 @@ const optionClass = 'bg-brand-ink text-white';
         class="search-input h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
       />
       <label class="flex flex-col gap-1.5 sm:ml-auto sm:w-36">
+        <span class={labelClass}>Season</span>
+        <select data-spotter-season data-logo-select data-filter-default={currentSeason?.number} class={selectClass}>
+          {seasonGroups.map((group) => (
+            <optgroup label={group.label} class={optionClass}>
+              {group.seasons.map((s) => (
+                <option value={s.number} selected={s.id === guide?.season.id} {...seasonOptionAttrs(s)} class={optionClass}>{s.name}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1.5 sm:w-24">
         <span class={labelClass}>Class</span>
         <select data-spotter-class data-filter-default="All" class={selectClass}>
           {['All', 'Alpha', 'Gamma', 'Delta'].map((c) => <option value={c} class={optionClass}>{c}</option>)}
@@ -56,10 +80,10 @@ const optionClass = 'bg-brand-ink text-white';
         <span class={labelClass}>Car</span>
         <select data-spotter-car data-filter-default="All" class={selectClass}>
           <option value="All" class={optionClass}>All</option>
-          {CAR_SPECS.map((c) => <option value={c.displayName} class={optionClass}>{c.displayName}</option>)}
+          {carNames.map((name) => <option value={name} class={optionClass}>{name}</option>)}
         </select>
       </label>
-      <label slot="keep-end" class="flex flex-1 flex-col gap-1.5 sm:w-36 sm:flex-none">
+      <label slot="keep-end" class="flex flex-1 flex-col gap-1.5 sm:w-28 sm:flex-none">
         <span class={labelClass}>View</span>
         <select data-spotter-view class={selectClass}>
           <option value="cards" class={optionClass}>Cards</option>
