@@ -72,8 +72,10 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
   },
   // U2 driver-linking: the linking page's search and confirm dialog.
   linkDriver: { hooks: ['data-link-driver'], shells: ['link-driver.astro'] },
-  // U3 profile-settings: the own profile's editing tabs (NFR3.2).
-  profileEditing: { hooks: ['data-profile-tabs'], shells: ['drivers/[id].astro'] },
+  // U3 profile-settings: the own profile's editing (NFR3.2).
+  profileEditing: { hooks: ['data-profile-discard-dialog'], shells: ['drivers/[id].astro'] },
+  // The profile's views and its Season and Count filters.
+  driverProfile: { hooks: ['data-driver-profile'], shells: ['drivers/[id].astro'] },
   // U5 incident-management: the Incident Management tab's popups, and the Incident Submissions list's Add Comment.
   incidentManagement: {
     hooks: ['data-incident-management'],
@@ -382,10 +384,10 @@ describe('front-end loading (U5)', () => {
     expect(users).not.toContain('privacy settings follow the account');
   });
 
-  it('renders the editing tabs only for the owner, with no Save/Cancel under the bio (U3: BR4.2, BR5.1, NFR2.2)', () => {
+  it('renders My Account only for the owner, with no Save/Cancel under the bio (U3: BR4.2, BR5.1, NFR2.2)', () => {
     const page = ASTRO['/src/pages/drivers/[id].astro'];
-    expect(page.match(/<ProfileSettingsTabs\b/g)).toHaveLength(1);
-    expect(page).toMatch(/\{isOwner && ownerData && \(\s*<ProfileSettingsTabs\b/);
+    expect(page.match(/<ProfileAccountPanel\b/g)).toHaveLength(1);
+    expect(page).toMatch(/\{isOwner && ownerData && \(\s*<ProfileAccountPanel\b/);
     expect(page).toMatch(/const ownerDataPromise[^;]*=\s*isOwner && session \? loadOwnerProfile\(/);
     // The old buttons under the bio are gone; the header's Save Profile and Cancel replace them.
     expect(page).not.toMatch(/<button[^>]*type="submit"/);
@@ -424,19 +426,18 @@ describe('front-end loading (U5)', () => {
     expect(cancel![1]).toMatch(/role="tooltip">Cancel</);
   });
 
-  it('lays out the five tabs, the five checkboxes and the in-place buttons as designed (U3: M6a, M6b, C4)', () => {
-    const tabs = ASTRO['/src/components/ProfileSettingsTabs.astro'];
-    const labels = [...tabs.matchAll(/\{ id: '(tab-[a-z]+)', label: '([^']+)' \}/g)].map(
-      (m) => `${m[1]} ${m[2]}`,
+  it('stacks the five My Account sections, Liveries first, with the five checkboxes and the in-place buttons (U3: C4)', () => {
+    const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
+    const sections = [...tabs.matchAll(/data-account-section="(\w+)"[^>]*>\s*<h2[^>]*>([^<]+)<\/h2>/g)].map(
+      (m) => `${m[1]}: ${m[2]}`,
     );
-    expect(labels).toEqual([
-      'tab-privacy Profile & Privacy Settings',
-      'tab-notifications Email Notifications',
-      'tab-incidents Incident Management',
-      'tab-interviews Interviews',
-      'tab-liveries Liveries',
+    expect(sections).toEqual([
+      'liveries: Liveries',
+      'privacy: Profile &amp; Privacy',
+      'notifications: Email Notifications',
+      'incidents: Incident Management',
+      'interviews: Interviews',
     ]);
-    expect(tabs).toMatch(/role="tablist"[^>]*data-profile-tabs>/);
     for (const [name, label] of [
       ['hide_profile', 'Hide Profile from Anonymous Users'],
       ['hide_name', 'Hide Name from Anonymous Users'],
@@ -473,11 +474,13 @@ describe('the Incident Management tab (U5: BR11.4-BR11.14, NFR1.8, NFR2.1)', () 
   const SCRIPT = SRC['/src/scripts/incidentManagement.ts'];
   const PAGE = ASTRO[`${P}drivers/[id].astro`];
 
-  it('fills the tab-incidents panel and renders only in the owner’s uncacheable render', () => {
-    const tabs = ASTRO['/src/components/ProfileSettingsTabs.astro'];
-    expect(tabs).toMatch(/data-profile-panel="tab-incidents"[^>]*>\s*<IncidentManagementPanel\b/);
+  it('fills the incidents section and renders only in the owner’s uncacheable render', () => {
+    const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
+    expect(tabs).toMatch(
+      /data-account-section="incidents"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>\s*<IncidentManagementPanel\b/,
+    );
     expect(importersOf('/src/components/IncidentManagementPanel.astro')).toEqual([
-      '/src/components/ProfileSettingsTabs.astro',
+      '/src/components/driverProfile/ProfileAccountPanel.astro',
     ]);
     expect(importersOf('/src/components/IncidentManagementDialogs.astro')).toEqual([
       `${P}drivers/[id].astro`,
@@ -552,12 +555,14 @@ describe('the Interviews tab (U6: BR12.1, BR12.6, BR12.7, NFR2.1)', () => {
   const SCRIPT = SRC['/src/scripts/interviews.ts'];
   const PAGE = ASTRO[`${P}drivers/[id].astro`];
 
-  it('fills the tab-interviews panel and renders only in the owner’s uncacheable render', () => {
-    const tabs = ASTRO['/src/components/ProfileSettingsTabs.astro'];
-    expect(tabs).toMatch(/data-profile-panel="tab-interviews"[^>]*>\s*<InterviewsPanel\b/);
+  it('fills the interviews section and renders only in the owner’s uncacheable render', () => {
+    const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
+    expect(tabs).toMatch(
+      /data-account-section="interviews"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>\s*<InterviewsPanel\b/,
+    );
     expect(tabs).not.toContain("You haven't uploaded any interviews yet.");
     expect(importersOf('/src/components/InterviewsPanel.astro')).toEqual([
-      '/src/components/ProfileSettingsTabs.astro',
+      '/src/components/driverProfile/ProfileAccountPanel.astro',
     ]);
     expect(PAGE).toMatch(/const interviewsPromise[^;]*=\s*isOwner && session \? loadMyInterviews\(/);
     expect(PAGE).toMatch(/interviews=\{\{ rows: interviewRows, notice: interviewNotice \}\}/);
@@ -594,14 +599,14 @@ describe('the Interviews tab (U6: BR12.1, BR12.6, BR12.7, NFR2.1)', () => {
 });
 
 describe('the profile settings polish (profile-liveries FR2-FR4)', () => {
-  const tabs = ASTRO['/src/components/ProfileSettingsTabs.astro'];
+  const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
   const PAGE = ASTRO[`${P}drivers/[id].astro`];
 
   it('puts email and password side by side on wide screens, with a 40ch "Change Email" box (FR2.1-FR2.3)', () => {
     expect(tabs).toMatch(
-      /<div class="grid gap-6 lg:grid-cols-2"[^>]*>\s*<section[^>]*>\s*<h2[^>]*>Email<\/h2>/,
+      /<div class="grid gap-6 lg:grid-cols-2"[^>]*>\s*<section[^>]*>\s*<h3[^>]*>Email<\/h3>/,
     );
-    expect(tabs).toMatch(/<h2 class="font-display text-2xl">Password<\/h2>[\s\S]*?<\/section>\s*<\/div>/);
+    expect(tabs).toMatch(/<h3 class="font-display text-xl">Password<\/h3>[\s\S]*?<\/section>\s*<\/div>/);
     expect(tabs).toMatch(
       /<label class="flex w-full max-w-\[40ch\] flex-col[^>]*>\s*<span[^>]*>Change Email<\/span>/,
     );
@@ -642,15 +647,14 @@ describe('the Liveries tab (profile-liveries FR5, NFR3-NFR6)', () => {
   const PANEL = ASTRO['/src/components/LiveriesPanel.astro'];
   const SCRIPT = SRC['/src/scripts/liveries.ts'];
   const PAGE = ASTRO[`${P}drivers/[id].astro`];
-  const tabs = ASTRO['/src/components/ProfileSettingsTabs.astro'];
+  const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
 
-  it('fills the tab-liveries panel only for linked accounts, in the owner’s uncacheable render (FR5.1)', () => {
+  it('fills the liveries section only for linked accounts, in the owner’s uncacheable render (FR5.1)', () => {
     expect(tabs).toMatch(
-      /\{liveries\.linked && \(\s*<div role="tabpanel" id="tab-liveries"[^>]*>\s*<LiveriesPanel\b/,
+      /\{liveries\.linked && \(\s*<section[^>]*data-account-section="liveries"[^>]*>\s*<h2[^>]*>Liveries<\/h2>\s*<LiveriesPanel\b/,
     );
-    expect(tabs).toContain("ALL_TABS.filter((tab) => tab.id !== 'tab-liveries' || liveries.linked)");
     expect(importersOf('/src/components/LiveriesPanel.astro')).toEqual([
-      '/src/components/ProfileSettingsTabs.astro',
+      '/src/components/driverProfile/ProfileAccountPanel.astro',
     ]);
     expect(PAGE).toMatch(/const liveriesPromise[^;]*=\s*isOwner && session \? loadMyLiveries\(/);
     expect(PAGE).toMatch(/import '\.\.\/\.\.\/scripts\/liveries';/);
@@ -758,7 +762,7 @@ describe('driver privacy rendering (U4: BR9.8, BR9.11, BR9.14, NFR2.2)', () => {
   });
 
   it('says under the Hide Driver Name toggle that a same-named driver is hidden too (BR9.8)', () => {
-    const tabs = ASTRO['/src/components/ProfileSettingsTabs.astro'];
+    const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
     expect(tabs).toMatch(
       /name: 'hide_name',[\s\S]*?note: 'In news and incident text, another driver with exactly the same full name is hidden too\.'/,
     );

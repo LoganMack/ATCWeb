@@ -1,0 +1,26 @@
+---
+// News: posts that tag this driver or link a round they raced, newest first. Follows Season.
+import NewsCard from '../NewsCard.astro';
+import ProfileView from './ProfileView.astro';
+import type { NewsPost } from '../../lib/db/client';
+import type { NewsTag } from '../../lib/db/news';
+import type { SeasonLogoPair } from '../../lib/db/seasons';
+
+interface Props {
+  posts: NewsPost[];
+  logoBySeasonLabel: Map<string, SeasonLogoPair>;
+  tagsByPostId: Map<string, NewsTag[]>;
+  oneSeason: boolean;
+}
+const { posts, logoBySeasonLabel, tagsByPostId, oneSeason } = Astro.props;
+---
+
+<ProfileView view="news" count={posts.length} bare={posts.length > 0}>
+  {posts.length === 0 ? (
+    <p class="text-sm text-white/40">{oneSeason ? 'No news from this season.' : 'No related news yet.'}</p>
+  ) : (
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {posts.map((post, i) => <NewsCard post={post} index={i} logoBySeasonLabel={logoBySeasonLabel} tagsByPostId={tagsByPostId} />)}
+    </div>
+  )}
+</ProfileView>

@@ -575,6 +575,13 @@ h4 {
   @apply font-display tracking-wide;
 }
 
+/* The driver profile's Count filter (docs/driver-profile.md): anything that differs between the two counts is
+   rendered twice, and data-count on the profile hides the other one. */
+[data-count='overall'] .count-class,
+[data-count='class'] .count-overall {
+  display: none;
+}
+
 /*
  * Scroll reveal (src/scripts/reveal.ts), kept subtle: a bigger, slower version looked odd when a fast scroll
  * caught list items mid-animation.

@@ -1,0 +1,25 @@
+---
+// The team and class moves of one season as tags.
+import TeamLogo from '../TeamLogo.astro';
+import SeasonTag from './SeasonTag.astro';
+import { INDEPENDENT, type CareerMove, type ClassMove } from '../../lib/driverPage/helpers';
+
+interface Props {
+  seasonNumber: number;
+  careerMoves: CareerMove[];
+  classMoves: ClassMove[];
+}
+const { seasonNumber, careerMoves, classMoves } = Astro.props;
+const ofSeason = <T extends { seasonNumber: number }>(moves: T[]) => moves.filter((m) => m.seasonNumber === seasonNumber);
+---
+
+{ofSeason(careerMoves).map((m) => (
+  <SeasonTag>
+    {m.to === INDEPENDENT ? (
+      <>{m.fromLogoUrl && <TeamLogo name={m.from} logoUrl={m.fromLogoUrl} size="h-4 w-4" />}Left {m.from}</>
+    ) : (
+      <>{m.toLogoUrl && <TeamLogo name={m.to} logoUrl={m.toLogoUrl} size="h-4 w-4" />}Joined {m.to}</>
+    )}
+  </SeasonTag>
+))}
+{ofSeason(classMoves).map((m) => <SeasonTag>{m.from} to {m.to}</SeasonTag>)}

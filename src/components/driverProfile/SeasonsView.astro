@@ -1,0 +1,145 @@
+---
+// Seasons: final position in every season as a chart, then the season table. Both follow Count.
+import CarLogos from '../CarLogos.astro';
+import ClassBadge from '../ClassBadge.astro';
+import TeamLogo from '../TeamLogo.astro';
+import ClassKey from './ClassKey.astro';
+import MoveTags from './MoveTags.astro';
+import ProfileFigure from './ProfileFigure.astro';
+import ProfileView from './ProfileView.astro';
+import Trophy from './Trophy.astro';
+import { classFill, positionBars } from '../../lib/driverPage/charts';
+import type { CareerMove, ClassMove } from '../../lib/driverPage/helpers';
+import { PROFILE_COUNTS } from '../../lib/driverPage/views';
+import { displayCarName } from '../../lib/versionTags';
+import type { DriverCareerSeasonRow } from '../../lib/results/careerStats';
+
+interface Props {
+  rows: DriverCareerSeasonRow[];
+  careerMoves: CareerMove[];
+  classMoves: ClassMove[];
+}
+const { rows, careerMoves, classMoves } = Astro.props;
+
+const classNames = [...new Set([...rows].reverse().map((r) => r.className))];
+// Each counted column is rendered once per count with its own sort key, so sorting reads the set on show.
+const COUNT_COLUMNS = [
+  { key: 'wins', classKey: 'classWins', label: 'Wins', field: 'wins' },
+  { key: 'poles', classKey: 'classPoles', label: 'Poles', field: 'poles' },
+  { key: 'podiums', classKey: 'classPodiums', label: 'Podiums', field: 'podiums' },
+  { key: 'top5s', classKey: 'classTop5s', label: 'Top 5s', field: 'top5s' },
+] as const;
+const th = 'py-2 pr-2 font-medium align-middle';
+const num = 'py-2 pr-2 text-center text-white/70';
+// A driver with two class rows in a season gets that season's awards and moves on the first of them only.
+const firstRowOf = (r: DriverCareerSeasonRow) => rows.find((o) => o.season.number === r.season.number) === r;
+---
+
+<ProfileView view="seasons" count={rows.length}>
+  {rows.length === 0 ? (
+    <p class="text-sm text-white/40">No season history yet.</p>
+  ) : (
+    <>
+      {PROFILE_COUNTS.map((count) => (
+        <ProfileFigure title={count === 'class' ? 'Class position by season' : 'Overall position by season'} class={`count-${count}`}>
+          <Fragment slot="legend">{classNames.map((name) => <ClassKey className={name} />)}</Fragment>
+          <div class="flex h-44 items-end gap-1 sm:gap-2" data-testid={`season-chart-${count}`}>
+            {positionBars(rows, count).map((bar) => (
+              <div class="flex h-full min-w-0 flex-1 flex-col items-center gap-1" title={bar.title}>
+                <span class="flex min-h-0 w-full flex-1 flex-col items-center justify-end pt-5">
+                  <span class="flex w-full max-w-16 flex-col justify-end" style={`height:${bar.height}%`}>
+                    <span class="-mt-5 block h-5 text-center text-[10px] font-semibold text-white/80 sm:text-xs"><span class="hidden sm:inline">P</span>{bar.position}</span>
+                    <span class={`min-h-0 w-full flex-1 rounded-t ${classFill(bar.className)}`}></span>
+                  </span>
+                </span>
+                <span class="w-full truncate text-center text-[10px] text-white/40">{bar.label}</span>
+              </div>
+            ))}
+          </div>
+        </ProfileFigure>
+      ))}
+      <div class="max-h-[32rem] w-full overflow-auto">
+        <table class="data-table w-full border-collapse text-xs" data-sortable>
+          <thead>
+            <tr class="sticky top-0 z-10 border-b border-white/10 bg-brand-ink text-left align-middle text-[10px] uppercase tracking-wide text-white/30">
+              <th class={`${th} pl-2`} data-sort-key="season">Season</th>
+              <th class={th} data-sort-key="class">Class</th>
+              <th class={th} data-sort-key="cars">Car(s)</th>
+              <th class={th} data-sort-key="teams">Team(s)</th>
+              <th class={`${th} text-center`} data-sort-key="classPos">Class Pos</th>
+              <th class={`${th} text-center`} data-sort-key="overallPos">Overall Pos</th>
+              <th class={`${th} text-center`} data-sort-key="starts">Starts</th>
+              {COUNT_COLUMNS.map((col) => (
+                <>
+                  <th class={`count-overall ${th} text-center`} data-sort-key={col.key}>{col.label}</th>
+                  <th class={`count-class ${th} text-center`} data-sort-key={col.classKey}>{col.label}</th>
+                </>
+              ))}
+              <th class={`${th} text-center`} data-sort-key="laps">Laps</th>
+              <th class={`${th} text-center`} data-sort-key="lapsLed">Led</th>
+              <th class={`${th} text-center`} data-sort-key="cpi">CPI</th>
+              <th class={`${th} hidden sm:table-cell`}>Awards &amp; Moves</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const cpi = r.totalCorners !== null && r.incidents > 0 ? r.totalCorners / r.incidents : null;
+              return (
+                <tr class="border-b border-white/5">
+                  <td class="whitespace-nowrap py-2 pr-2 font-semibold text-white/90" data-col="season" data-sort-value={r.season.number}>
+                    <!-- The trophy sits in a reserved gutter, so season names line up with or without one. No
+                         trophy while the season is still running (Logan). -->
+                    <span class="relative inline-block pl-4">
+                      {r.classPosition === 1 && !r.season.is_current && (
+                        <Trophy className={r.className} title={`${r.className} Champion`} class="absolute left-0 top-1/2 -translate-y-1/2" />
+                      )}
+                      {r.season.name}
+                    </span>
+                  </td>
+                  <td class="py-2 pr-2" data-col="class" data-sort-value={r.classId}><ClassBadge className={r.className} /></td>
+                  <td class="py-2 pr-2" data-col="cars" data-sort-value={r.cars.map((c) => displayCarName(c.carName)).join(', ')}>
+                    <CarLogos cars={r.cars} empty="dash" />
+                  </td>
+                  <td class="py-2 pr-2" data-col="teams" data-sort-value={r.teams.map((t) => t.teamName).join(', ')}>
+                    <div class="flex flex-wrap items-center gap-1">
+                      {r.teams.map((t) => (
+                        <TeamLogo
+                          name={t.teamName}
+                          logoUrl={t.logoUrl}
+                          size="h-5 w-5"
+                          title={`${t.teamName} — ${t.racesUnderTeam} race${t.racesUnderTeam === 1 ? '' : 's'} under this team`}
+                        />
+                      ))}
+                      {r.teams.length === 0 && <span class="text-white/30">—</span>}
+                    </div>
+                  </td>
+                  <td class="py-2 pr-2 text-center font-semibold text-white/90" data-col="classPos">{r.classPosition}</td>
+                  <td class={num} data-col="overallPos">{r.overallPosition ?? '—'}</td>
+                  <td class={num} data-col="starts">{r.starts}</td>
+                  {COUNT_COLUMNS.map((col) => (
+                    <>
+                      <td class={`count-overall ${num}`} data-col={col.key}>{r.overallCounts[col.field]}</td>
+                      <td class={`count-class ${num}`} data-col={col.classKey}>{r.classCounts[col.field]}</td>
+                    </>
+                  ))}
+                  <td class={num} data-col="laps">{r.laps}</td>
+                  <td class={num} data-col="lapsLed">{r.lapsLed}</td>
+                  <td class={num} data-col="cpi">{cpi !== null ? cpi.toFixed(1) : '—'}</td>
+                  <td class="hidden py-2 pr-2 sm:table-cell">
+                    {firstRowOf(r) && (
+                      <span class="flex min-w-40 flex-wrap gap-1">
+                        {/* Filled from the awards fragment by src/scripts/driverProfile.ts. */}
+                        <span class="contents" data-award-slot={r.season.number}></span>
+                        <MoveTags seasonNumber={r.season.number} careerMoves={careerMoves} classMoves={classMoves} />
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )}
+</ProfileView>

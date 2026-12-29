@@ -1,0 +1,127 @@
+---
+// Best Laps: the driver's fastest lap at each layout against the record. Count picks which record to start
+// from (overall, or the driver's own class); the filter still offers all three. The radios carry form="" so
+// Save Profile never posts them.
+import ProfileView from './ProfileView.astro';
+import { formatDateShort } from '../../lib/db/circuits';
+import type { BestsFilter, LayoutBestRow } from '../../lib/driverPage/helpers';
+
+interface Props {
+  rows: LayoutBestRow[];
+  /** The record Count's Class setting compares with. */
+  classFilter: BestsFilter;
+}
+const { rows, classFilter } = Astro.props;
+
+// Whole class names, so Tailwind compiles each peer variant.
+const FILTERS: { key: BestsFilter; label: string; peer: string; labelOn: string; showOn: string; title: string }[] = [
+  {
+    key: 'overall',
+    label: 'Overall',
+    peer: 'peer/overall',
+    labelOn:
+      'peer-checked/overall:bg-white/10 peer-checked/overall:text-white peer-focus-visible/overall:outline peer-focus-visible/overall:outline-2 peer-focus-visible/overall:outline-offset-2',
+    showOn: 'peer-checked/overall:block',
+    title: 'The faster of the typed track record and the league’s fastest lap in any class.',
+  },
+  {
+    key: 'gamma',
+    label: 'Gamma',
+    peer: 'peer/gamma',
+    labelOn:
+      'peer-checked/gamma:bg-white/10 peer-checked/gamma:text-white peer-focus-visible/gamma:outline peer-focus-visible/gamma:outline-2 peer-focus-visible/gamma:outline-offset-2',
+    showOn: 'peer-checked/gamma:block',
+    title: 'The league’s fastest Gamma lap at each layout.',
+  },
+  {
+    key: 'delta',
+    label: 'Delta',
+    peer: 'peer/delta',
+    labelOn:
+      'peer-checked/delta:bg-white/10 peer-checked/delta:text-white peer-focus-visible/delta:outline peer-focus-visible/delta:outline-2 peer-focus-visible/delta:outline-offset-2',
+    showOn: 'peer-checked/delta:block',
+    title: 'The league’s fastest Delta lap at each layout.',
+  },
+];
+---
+
+<ProfileView view="laps" count={rows.length}>
+  {rows.length === 0 ? (
+    <p class="text-sm text-white/40">No races on file yet.</p>
+  ) : (
+    <div class="flex flex-wrap items-center gap-1 text-xs" data-bests-toggle data-bests-class={classFilter}>
+      {FILTERS.map((f, i) => (
+        <input
+          type="radio"
+          name="bests-filter"
+          form=""
+          id={`bests-filter-${f.key}`}
+          value={f.key}
+          class={`${f.peer} sr-only`}
+          checked={i === 0}
+          data-sort-reset
+          data-testid={`bests-filter-${f.key}`}
+        />
+      ))}
+      {FILTERS.map((f) => (
+        <label for={`bests-filter-${f.key}`} class={`cursor-pointer rounded-lg px-2.5 py-1 font-semibold uppercase tracking-wide text-white/50 ${f.labelOn}`} title={f.title}>
+          {f.label}
+        </label>
+      ))}
+      {FILTERS.map((f) => (
+        <div class={`mt-3 max-h-[32rem] w-full overflow-auto hidden ${f.showOn}`} data-bests-table={f.key}>
+          <table class="data-table w-full border-collapse text-xs" data-sortable>
+            <thead>
+              <tr class="sticky top-0 z-10 border-b border-white/10 bg-brand-ink text-left text-[10px] uppercase tracking-wide text-white/30">
+                <th class="py-2 pl-2 pr-2 font-medium" data-sort-key="track">Track</th>
+                <th class="py-2 pr-2 font-medium" data-sort-key="layout">Layout</th>
+                <th class="py-2 pr-2 text-center font-medium" data-sort-key="pb">Personal Best</th>
+                <th class="py-2 pr-2 text-center font-medium" data-sort-key="delta">Delta</th>
+                <th class="py-2 pr-2 text-center font-medium" data-sort-key="record">Track Record</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const cell = r.byFilter[f.key];
+                const recordTitle = cell.holder
+                  ? `${cell.holder}${cell.date ? ` (${formatDateShort(cell.date)})` : ''}`
+                  : undefined;
+                return (
+                  <tr class="border-b border-white/5">
+                    <td class="py-2 pr-2 font-semibold text-white/90" data-col="track" data-sort-value={r.trackName}>{r.trackName}</td>
+                    <td class="py-2 pr-2 text-white/70" data-col="layout" data-sort-value={r.layoutText}>{r.layoutText}</td>
+                    <td
+                      class={`py-2 pr-2 text-center text-base font-bold ${cell.holdsRecord ? 'text-brand-blue' : 'text-white/90'}`}
+                      data-col="pb"
+                      data-sort-value={r.personalBestTenThousandths ?? ''}
+                    >
+                      {r.personalBestFormatted}
+                    </td>
+                    {/* '---' (equals or beats the record) and '—' (a time missing) sort last (BR2.4). */}
+                    <td
+                      class="py-2 pr-2 text-center text-base text-white/70"
+                      data-col="delta"
+                      data-sort-value={cell.deltaSortValue ?? ''}
+                      data-sort-missing={cell.deltaSortValue === null ? '' : undefined}
+                    >
+                      {cell.deltaText}
+                    </td>
+                    <td
+                      class="py-2 pr-2 text-center text-base text-white/70"
+                      data-col="record"
+                      data-sort-value={cell.recordSeconds ?? ''}
+                      data-sort-missing={cell.recordSeconds === null ? '' : undefined}
+                      title={recordTitle}
+                    >
+                      {cell.recordFormatted}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  )}
+</ProfileView>

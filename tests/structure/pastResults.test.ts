@@ -41,7 +41,7 @@ const markup = (text: string) => text.split('---').slice(2).join('---');
 
 const BRIEFING = '/src/pages/briefing/[eventId].astro';
 const LAYOUT = '/src/pages/circuits/layout-detail/[layoutId].astro';
-const PROFILE = '/src/pages/drivers/[id]/fragment.astro';
+const PROFILE = '/src/components/driverProfile/IncidentsView.astro';
 const CIRCUITS = '/src/pages/circuits.astro';
 const HISTORY = '/src/components/IncidentHistory.astro';
 const DIALOG = '/src/components/IncidentDetailsDialog.astro';
@@ -116,9 +116,7 @@ describe('IncidentHistory (BR8.9, BR8.10, BR8.12, BR8.18, NFR3.5, NFR4.1, NFR5.3
       expect(usage).not.toContain('highlightDriverId');
     }
     const profile = code(markup(source(PROFILE)));
-    const panel = profile.slice(profile.indexOf('<div data-driver-panel="incidents" class="hidden">'));
-    const inner = panel.slice(panel.indexOf('>') + 1, panel.indexOf('</div>')).trim();
-    expect(inner).toBe('<IncidentHistory rows={driverIncidents} highlightDriverId={driverId} />');
+    expect(profile).toContain('<IncidentHistory rows={rows} highlightDriverId={driverId} />');
   });
 
   it('renders the profile’s old inline markup exactly when details is off (BR8.9 comparison)', () => {
@@ -160,7 +158,9 @@ describe('IncidentHistory (BR8.9, BR8.10, BR8.12, BR8.18, NFR3.5, NFR4.1, NFR5.3
 describe('the popup on the layout row (BR8.19, BR8.20, NFR1.3, NFR1.6, NFR3.4, NFR5.1)', () => {
   it('scopes the table and its own dialog, rendered only with rows, with a per-row title id', () => {
     const body = code(markup(source(LAYOUT)));
-    const scope = body.slice(body.indexOf('<div class="mt-1.5" data-incident-details-scope data-local-scroll="sticky">'));
+    const scope = body.slice(
+      body.indexOf('<div class="mt-1.5" data-incident-details-scope data-local-scroll="sticky">'),
+    );
     expect(scope.indexOf('<IncidentHistory')).toBeGreaterThan(-1);
     expect(scope).toMatch(
       /\{incidentRows\.length > 0 && \(\s*<IncidentDetailsDialog rows=\{incidentRows\} titleId=\{`incident-details-title-\$\{layoutRow\.id\}`\} \/>/,

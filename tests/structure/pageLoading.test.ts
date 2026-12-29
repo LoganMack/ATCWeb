@@ -186,7 +186,7 @@ const MAIN_FRAGMENTS: Record<string, string[]> = {
   'calendar/fragment.astro': ['season'],
   'champions/fragment.astro': ['class', 'team'],
   'driver-stats/fragment.astro': ['class'],
-  'drivers/[id]/fragment.astro': ['hof'],
+  'drivers/[id]/fragment.astro': ['season'],
   'hall-of-fame/fragment.astro': [],
   'home/fragment.astro': [],
   'incidents/fragment.astro': [],
@@ -290,7 +290,7 @@ describe("the driver profile's Kudos fragment (driver-profile-polish FR6.5)", ()
     const shell = page('drivers/[id].astro');
     expect(shell).toContain('data-driver-kudos={`/drivers/${driverId}/kudos`}');
     expect(shell).toMatch(/querySelector<HTMLElement>\('\[data-driver-kudos\]'\)/);
-    expect(shell).toMatch(/void loadFragment\(corner,/);
+    expect(shell).toMatch(/void loadFragment\(holder,/);
     expect(shell).not.toMatch(/getKudosInvolvingDriver|loadDriverKudos/);
   });
 });
@@ -304,16 +304,14 @@ describe("the driver profile's Awards fragment", () => {
     );
     expect(code(awards)).toMatch(/markUncacheable\(Astro\)/);
     expect(cacheQueryParams('/drivers/abc/awards')).toEqual([]);
-    expect(cacheKeyUrl(new URL('https://atc.example/drivers/abc/awards?x=1&hof=1'))).toBe(
+    expect(cacheKeyUrl(new URL('https://atc.example/drivers/abc/awards?x=1&season=5'))).toBe(
       'https://atc.example/drivers/abc/awards',
     );
   });
 
-  it('is loaded by the shell into the placeholder the main fragment renders', () => {
+  it('is loaded by the shell into a placeholder the shell renders, so a season change never reloads it', () => {
     const shell = page('drivers/[id].astro');
-    expect(shell).toMatch(/bindFragment\('\[data-driver-awards\]'/);
-    expect(page('drivers/[id]/fragment.astro')).toMatch(
-      /data-driver-awards data-fragment-url=\{`\/drivers\/\$\{driverId\}\/awards`\}/,
-    );
+    expect(shell).toContain('data-driver-awards={`/drivers/${driverId}/awards`}');
+    expect(page('drivers/[id]/fragment.astro')).not.toContain('data-driver-awards');
   });
 });

@@ -10,7 +10,7 @@ import embedReads from '../../src/lib/embedReads.json';
 import privacyReads from '../../src/lib/privacyReads.json';
 import EVENTS from '../../src/lib/db/events.ts?raw';
 import LOAD from '../../src/lib/driverPage/load.ts?raw';
-import FRAGMENT from '../../src/pages/drivers/[id]/fragment.astro?raw';
+import FRAGMENT from '../../src/components/driverProfile/SplitsView.astro?raw';
 import CHAMPIONS_SEASON_RESULTS from '../../src/pages/champions/season-results/[seasonId]/[driverId].astro?raw';
 
 const MIGRATIONS = import.meta.glob('/supabase/migrations/*.sql', {
@@ -55,10 +55,12 @@ describe('driver splits: callers and the template (BR1.12, BR1.13)', () => {
     expect(CHAMPIONS_SEASON_RESULTS).not.toContain('wetFlags');
   });
 
-  it('draws the splits only through the two group loops, naming no group and with no set:html', () => {
+  it('draws every group of both counts through one loop, naming no group and with no set:html and no chart', () => {
     const html = markup(FRAGMENT);
-    expect(html).toContain('splitGroupsOverall.map(');
-    expect(html).toContain('splitGroupsClass.map(');
+    expect(html).toContain("{ count: 'count-overall', groups: splitGroupsOverall }");
+    expect(html).toContain("{ count: 'count-class', groups: splitGroupsClass }");
+    expect(html).toContain('groups.map(');
+    expect(html).not.toContain('ProfileFigure');
     expect(html).not.toContain('Weather');
     expect(html).not.toContain('Track Type');
     expect(FRAGMENT).not.toContain('set:html');

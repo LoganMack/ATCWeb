@@ -1,0 +1,30 @@
+---
+// The frame every profile view renders in (docs/driver-profile.md): one card with its title, a count and
+// room for its own controls. Hidden until src/scripts/driverProfile.ts shows the chosen view.
+import { profileViewTitle, type ProfileViewKey } from '../../lib/driverPage/views';
+
+interface Props {
+  view: ProfileViewKey;
+  /** Shown grey beside the title. */
+  count?: number;
+  /** No card around the content, for a view made of cards. */
+  bare?: boolean;
+}
+const { view, count, bare = false } = Astro.props;
+---
+
+<section
+  data-driver-panel={view}
+  aria-labelledby={`profile-view-${view}`}
+  data-testid={`profile-view-${view}`}
+  class:list={['hidden min-w-0', !bare && 'rounded-xl border border-white/10 bg-brand-ink p-4 sm:p-6']}
+>
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <h2 id={`profile-view-${view}`} class="font-display text-2xl leading-none">
+      {profileViewTitle(view)}
+      {count !== undefined && <span class="text-white/40" data-panel-count>{count}</span>}
+    </h2>
+    <slot name="tools" />
+  </div>
+  <slot />
+</section>

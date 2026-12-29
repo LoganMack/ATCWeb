@@ -274,6 +274,18 @@ describe('cacheKeyUrl', () => {
     expect(resolveCompareSeason('17', seasons)?.id).toBe('s17');
   });
 
+  it('keys a driver profile and its fragment on a season number only (driver profile Season filter)', () => {
+    for (const path of ['/drivers/x', '/drivers/x/fragment']) {
+      const key = (query: string) => cacheKeyUrl(new URL(`https://x.test${path}?${query}`));
+      expect(key('season=17&view=splits&count=class')).toBe(`https://x.test${path}?season=17`);
+      expect(key('season=0017')).toBe(`https://x.test${path}`);
+    }
+    // The awards card always holds every season.
+    expect(cacheKeyUrl(new URL('https://x.test/drivers/x/awards?season=17'))).toBe(
+      'https://x.test/drivers/x/awards',
+    );
+  });
+
   it('keeps class=Combined on Driver Stats and drops an unknown class (BR3.1)', () => {
     expect(cacheKeyUrl(new URL('https://x.test/driver-stats/fragment?class=Combined'))).toBe(
       'https://x.test/driver-stats/fragment?class=Combined',
@@ -305,9 +317,9 @@ describe('cacheKeyUrl', () => {
     expect(cacheKeyUrl(new URL('https://x.test/advanced-stats?view=pace&season=17&class=Gamma&x=1'))).toBe(
       'https://x.test/advanced-stats?class=Gamma&season=17&view=pace',
     );
-    expect(cacheKeyUrl(new URL('https://x.test/advanced-stats/pace/fragment?class=Gamma&season=17&x=1'))).toBe(
-      'https://x.test/advanced-stats/pace/fragment?class=Gamma&season=17',
-    );
+    expect(
+      cacheKeyUrl(new URL('https://x.test/advanced-stats/pace/fragment?class=Gamma&season=17&x=1')),
+    ).toBe('https://x.test/advanced-stats/pace/fragment?class=Gamma&season=17');
     // Combined reads as Overall and junk falls back, so they share the bare key.
     for (const query of ['class=Combined', 'class=gamma', 'season=017', 'season=all']) {
       expect(cacheKeyUrl(new URL(`https://x.test/advanced-stats/pace/fragment?${query}`)), query).toBe(

@@ -31,7 +31,7 @@ beforeAll(async () => {
 
 const NAV = '/src/components/Nav.astro';
 const SHELL = '/src/pages/drivers/[id].astro';
-const FRAGMENT = '/src/pages/drivers/[id]/fragment.astro';
+const VIEWS = '/src/components/driverProfile/';
 
 describe('FR1: nav dropdown options are upright', () => {
   it('resets italics on the desktop dropdown panel, which also holds the rounds list', () => {
@@ -44,15 +44,17 @@ describe('FR1: nav dropdown options are upright', () => {
 
 describe('FR2: profile header icons', () => {
   const shell = code(source(SHELL));
-  const header = shell.slice(shell.indexOf('data-testid="driver-header-name-row"'), shell.indexOf('<h1'));
+  const header = shell.slice(shell.indexOf('data-testid="driver-header-line"'), shell.indexOf('</header>'));
 
-  it('puts the class symbol, flag(s) and team logo before the name, each named and focusable', () => {
+  it('starts the header line with the class symbol, flag(s) and team logo, before kudos and Hall of Fame', () => {
     expect(header).toMatch(/data-testid="driver-class-icon"/);
     expect(header).toMatch(/role="img"\s+aria-label=\{className\}\s+title=\{className\}\s+tabindex="0"/);
     expect(header).toMatch(/<DriverFlag[\s\S]*?\blabelled\b/);
     expect(header).toMatch(/<TeamLogo[^>]*\blabelled\b/);
     expect(header.indexOf('driver-class-icon')).toBeLessThan(header.indexOf('<DriverFlag'));
     expect(header.indexOf('<DriverFlag')).toBeLessThan(header.indexOf('<TeamLogo'));
+    expect(header.indexOf('<TeamLogo')).toBeLessThan(header.indexOf('data-driver-kudos'));
+    expect(header.indexOf('data-driver-kudos')).toBeLessThan(header.indexOf('driver-hall-of-fame'));
   });
 
   it('drops the country names, team name and "Independent" text', () => {
@@ -74,12 +76,8 @@ describe('FR2: profile header icons', () => {
 });
 
 describe('FR3 and FR4: profile Races and Incidents tables', () => {
-  const fragment = code(source(FRAGMENT));
-  const races = fragment.slice(
-    fragment.indexOf('data-driver-panel="races"'),
-    fragment.indexOf('data-driver-panel="splits"'),
-  );
-  const profileIncidents = fragment.slice(fragment.indexOf('data-driver-panel="incidents"'));
+  const races = code(source(`${VIEWS}RacesView.astro`));
+  const profileIncidents = code(source(`${VIEWS}IncidentsView.astro`));
   // The table moved into IncidentHistory (past-results BR8.9), which the profile renders.
   const incidents = code(source('/src/components/IncidentHistory.astro'));
 
@@ -89,9 +87,7 @@ describe('FR3 and FR4: profile Races and Incidents tables', () => {
   });
 
   it('puts a sortable Date column before Round, and labels the round "ATCX, Round X" (FR4)', () => {
-    expect(profileIncidents).toContain(
-      '<IncidentHistory rows={driverIncidents} highlightDriverId={driverId} />',
-    );
+    expect(profileIncidents).toContain('<IncidentHistory rows={rows} highlightDriverId={driverId} />');
     expect(incidents.indexOf('data-sort-key="date"')).toBeGreaterThan(-1);
     expect(incidents.indexOf('data-sort-key="date"')).toBeLessThan(
       incidents.indexOf('data-sort-key="round"'),

@@ -3,7 +3,11 @@ import { LAYOUT_CATEGORY_LABELS, LAYOUT_CATEGORY_ORDER } from '../circuitCategor
 import type { IncidentRow } from '../incidents';
 import type { DriverRaceHistoryRow } from '../results/raceHistory';
 
+/** What a career move shows for a season without a team. */
+export const INDEPENDENT = 'Independent';
+
 export interface CareerMove {
+  seasonNumber: number;
   seasonName: string;
   from: string;
   to: string;
@@ -12,6 +16,7 @@ export interface CareerMove {
 }
 
 export interface ClassMove {
+  seasonNumber: number;
   seasonName: string;
   from: string;
   to: string;
@@ -184,6 +189,14 @@ export interface LayoutBestRow {
 export type BestsFilter = 'overall' | 'gamma' | 'delta';
 
 export const BESTS_FILTERS: readonly BestsFilter[] = ['overall', 'gamma', 'delta'];
+
+/** The record a driver's own class compares with: Alpha has no record of its own, so it uses the overall one. */
+export function bestsClassFilter(
+  newestFirst: readonly Pick<DriverRaceHistoryRow, 'className'>[],
+): BestsFilter {
+  const name = newestFirst[0]?.className.toLowerCase();
+  return name === 'gamma' || name === 'delta' ? name : 'overall';
+}
 
 /** One Bests row under one filter. */
 export interface BestsFilterCell {

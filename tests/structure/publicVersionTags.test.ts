@@ -93,19 +93,19 @@ const ALLOWED: { file: string; snippet: string; reason: string; cleanedIn?: stri
     cleanedIn: 'src/lib/results/raceHistory.ts',
   },
   {
-    file: 'src/pages/drivers/[id]/fragment.astro',
+    file: 'src/components/driverProfile/RacesView.astro',
     snippet: ': r.trackName}',
     reason: 'race history rows carry shown names',
     cleanedIn: 'src/lib/results/raceHistory.ts',
   },
   {
-    file: 'src/pages/drivers/[id]/fragment.astro',
+    file: 'src/components/driverProfile/RacesView.astro',
     snippet: 'data-sort-value={r.car?.name',
     reason: 'race history rows carry shown car names',
     cleanedIn: 'src/lib/results/raceHistory.ts',
   },
   {
-    file: 'src/pages/drivers/[id]/fragment.astro',
+    file: 'src/components/driverProfile/BestLapsView.astro',
     snippet: 'data-sort-value={r.trackName}>{r.trackName}',
     reason: 'the Bests rows take the shown track name from race history',
     cleanedIn: 'src/lib/results/raceHistory.ts',

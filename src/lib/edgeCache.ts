@@ -26,8 +26,9 @@ const ROUTE_QUERY_PARAMS: [RegExp, string[]][] = [
   [/^\/awards(\/fragment)?$/, ['category', 'season']],
   [/^\/driver-stats(\/fragment)?$/, ['class']],
   [/^\/number-stats(\/fragment)?$/, ['class']],
-  [/^\/drivers\/[^/]+$/, ['profile_error', 'saved']],
-  [/^\/drivers\/[^/]+\/fragment$/, ['hof']],
+  // View and count are read only in the browser; the season picks the fragment the shell preloads.
+  [/^\/drivers\/[^/]+$/, ['profile_error', 'saved', 'season']],
+  [/^\/drivers\/[^/]+\/fragment$/, ['season']],
   [/^\/drivers\/[^/]+\/awards$/, []],
   [/^\/drivers\/[^/]+\/kudos$/, []],
   [/^\/interviews(\/fragment)?$/, ['season']],
@@ -89,6 +90,8 @@ const ROUTE_PARAM_VALUES: [RegExp, Record<string, (value: string) => boolean>][]
   // Awards (BR5.6, BR7.3): one of the fourteen category keys and a season number; an unknown category
   // renders the first one and an unknown season renders All, so both share the bare key.
   [/^\/awards(\/fragment)?$/, { category: isAwardPageCategory, season: isSeasonNumberValue }],
+  // Any other value renders all seasons, so it shares the bare key.
+  [/^\/drivers\/[^/]+(\/fragment)?$/, { season: isSeasonNumberValue }],
   // Media > Graphics: only the four category keys; an unknown one renders Paint Decals like no category.
   [/^\/media(\/fragment)?$/, { category: isGraphicCategory }],
   [

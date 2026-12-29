@@ -40,12 +40,12 @@
     "reason": "Admin > Seasons: hovering or focusing a season logo dims it under the grey remove cross (seasons-tbd-tweaks FR3.4)."
   },
   {
-    "file": "src/pages/drivers/[id]/fragment.astro",
+    "file": "src/components/driverProfile/BestLapsView.astro",
     "classes": ["peer-checked/gamma:bg-white/10", "peer-checked/gamma:text-white", "peer-focus-visible/gamma:outline", "peer-focus-visible/gamma:outline-2", "peer-focus-visible/gamma:outline-offset-2"],
     "reason": "Profile Bests: the new Gamma filter label gets the same selected look as the existing Overall / Class toggle labels (records-nav-polls BR2.3); the peer name is new, so before.css has no rule for it."
   },
   {
-    "file": "src/pages/drivers/[id]/fragment.astro",
+    "file": "src/components/driverProfile/BestLapsView.astro",
     "classes": ["peer-checked/delta:bg-white/10", "peer-checked/delta:text-white", "peer-focus-visible/delta:outline", "peer-focus-visible/delta:outline-2", "peer-focus-visible/delta:outline-offset-2"],
     "reason": "Profile Bests: the new Delta filter label gets the same selected look as the existing Overall / Class toggle labels (records-nav-polls BR2.3); the peer name is new, so before.css has no rule for it."
   },
@@ -148,5 +148,171 @@
     "file": "src/components/ChartFullscreen.astro",
     "classes": ["backdrop:bg-black/70", "bg-brand-ink", "border", "border-white/10", "h-[95vh]", "max-h-none", "max-w-none", "p-0", "rounded-xl", "text-white", "w-[96vw]"],
     "reason": "The graphs' fullscreen box dims the page behind it, the same in both themes (results-home-nav FR1)."
+  },
+  {
+    "file": "src/components/driverProfile/IncidentsView.astro",
+    "classes": [
+      "bg-brand-fixed-blue",
+      "flex-1",
+      "min-h-0",
+      "rounded-t",
+      "w-full"
+    ],
+    "reason": "New chart: penalty points per season as brand blue bars (driver profile redesign)."
+  },
+  {
+    "file": "src/components/driverProfile/ProfileFilters.astro",
+    "classes": [
+      "aria-[current=true]:bg-brand-primary/15",
+      "flex",
+      "font-semibold",
+      "gap-3",
+      "hover:bg-white/5",
+      "items-center",
+      "px-3",
+      "py-2",
+      "rounded-lg",
+      "text-brand-gold",
+      "text-left",
+      "text-sm"
+    ],
+    "reason": "New view list: My Account is gold, tinted brand blue while open (driver profile redesign)."
+  },
+  {
+    "file": "src/components/driverProfile/ProfileFilters.astro",
+    "classes": [
+      "aria-[current=true]:bg-brand-primary/15",
+      "aria-[current=true]:text-brand-primary",
+      "flex",
+      "font-semibold",
+      "gap-3",
+      "hover:bg-white/5",
+      "hover:text-white",
+      "items-center",
+      "px-3",
+      "py-2",
+      "rounded-lg",
+      "text-left",
+      "text-sm",
+      "text-white/70"
+    ],
+    "reason": "New view list: the open view is brand blue on a blue tint (driver profile redesign)."
+  },
+  {
+    "file": "src/components/driverProfile/ProfileFilters.astro",
+    "classes": [
+      "aria-[current=true]:bg-brand-primary/15",
+      "flex",
+      "font-semibold",
+      "gap-3",
+      "hover:bg-white/5",
+      "items-center",
+      "px-3",
+      "py-2",
+      "rounded-lg",
+      "text-left",
+      "text-sm"
+    ],
+    "reason": "The same view list entry before its colour classes are added (driver profile redesign)."
+  },
+  {
+    "file": "src/components/driverProfile/RacesView.astro",
+    "classes": [
+      "border-2",
+      "border-white",
+      "h-2.5",
+      "rounded-full",
+      "w-2.5"
+    ],
+    "reason": "New chart: the key's win ring, in the text colour (driver profile redesign)."
+  },
+  {
+    "file": "src/components/driverProfile/RacesView.astro",
+    "classes": [
+      "-translate-x-1/2",
+      "-translate-y-1/2",
+      "absolute",
+      "h-2.5",
+      "ring-1",
+      "ring-white",
+      "rounded-full",
+      "sm:h-3",
+      "sm:ring-2",
+      "sm:w-3",
+      "w-2.5",
+      "z-10"
+    ],
+    "reason": "New chart: a win's dot is larger and ringed in the text colour (driver profile redesign)."
+  },
+  {
+    "file": "src/components/driverProfile/RacesView.astro",
+    "classes": [
+      "-translate-x-1/2",
+      "-translate-y-1/2",
+      "absolute",
+      "h-1.5",
+      "ring-1",
+      "ring-brand-ink",
+      "rounded-full",
+      "sm:h-2",
+      "sm:ring-2",
+      "sm:w-2",
+      "w-1.5"
+    ],
+    "reason": "New chart: a finish's dot is ringed in the card colour so close dots stay apart (driver profile redesign)."
+  },
+  {
+    "file": "src/components/driverProfile/RacesView.astro",
+    "classes": [
+      "-translate-x-1/2",
+      "-translate-y-1/2",
+      "absolute",
+      "ring-1",
+      "rounded-full",
+      "sm:ring-2"
+    ],
+    "reason": "The same chart dot before its ring colour is added (driver profile redesign)."
+  },
+  {
+    "file": "src/lib/driverPage/charts.ts",
+    "classes": [
+      "bg-white/40"
+    ],
+    "reason": "New charts: a mark of a class with no colour of its own is grey (driver profile redesign)."
+  },
+  {
+    "file": "src/lib/driverPage/charts.ts",
+    "classes": [
+      "bg-brand-fixed-blue"
+    ],
+    "reason": "New charts: Alpha marks (driver profile redesign)."
+  },
+  {
+    "file": "src/lib/driverPage/charts.ts",
+    "classes": [
+      "bg-brand-fixed-pink"
+    ],
+    "reason": "New charts: Gamma marks (driver profile redesign)."
+  },
+  {
+    "file": "src/lib/driverPage/charts.ts",
+    "classes": [
+      "bg-brand-fixed-gold"
+    ],
+    "reason": "New charts: Delta marks (driver profile redesign)."
+  },
+  {
+    "file": "src/pages/drivers/[id].astro",
+    "classes": [
+      "-bottom-10",
+      "absolute",
+      "font-display",
+      "leading-none",
+      "right-12",
+      "select-none",
+      "text-[15rem]",
+      "text-brand-primary/20"
+    ],
+    "reason": "The large car number behind the profile banner, in faint brand blue (driver profile redesign)."
   }
 ]

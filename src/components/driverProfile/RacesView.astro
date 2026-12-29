@@ -1,0 +1,149 @@
+---
+// Races: finish in every race as a chart, then the race table. Both follow Season and Count.
+import ClassBadge from '../ClassBadge.astro';
+import TeamLogo from '../TeamLogo.astro';
+import ClassKey from './ClassKey.astro';
+import ProfileFigure from './ProfileFigure.astro';
+import ProfileView from './ProfileView.astro';
+import { classFill, finishChart } from '../../lib/driverPage/charts';
+import { PROFILE_COUNTS } from '../../lib/driverPage/views';
+import type { DriverRaceHistoryRow } from '../../lib/results/raceHistory';
+
+interface Props {
+  races: DriverRaceHistoryRow[];
+  raceCountBySubsession: Map<number, number>;
+  /** One season is picked, so its name isn't repeated on every row. */
+  oneSeason: boolean;
+}
+const { races, raceCountBySubsession, oneSeason } = Astro.props;
+const charts = PROFILE_COUNTS.map((count) => ({ count, chart: finishChart(races, count) }));
+const th = 'py-2 pr-2 font-medium';
+---
+
+<ProfileView view="races" count={races.length}>
+  {races.length === 0 ? (
+    <p class="text-sm text-white/40">No races on file yet.</p>
+  ) : (
+    <>
+      {charts.map(({ count, chart }) => chart.points.length > 1 && (
+        <ProfileFigure title={count === 'class' ? 'Class finish in every race' : 'Overall finish in every race'} class={`count-${count}`}>
+          <Fragment slot="legend">
+            {chart.classNames.map((name) => <ClassKey className={name} />)}
+            {chart.points.some((p) => p.win) && (
+              <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full border-2 border-white"></span>Win</span>
+            )}
+            {chart.dsqs > 0 && <span>{chart.dsqs} DSQ not shown</span>}
+          </Fragment>
+          <div class="flex gap-2" data-testid={`finish-chart-${count}`}>
+            <div class="relative h-44 w-6 flex-none text-right text-[10px] text-white/40 sm:h-52">
+              {chart.ticks.map((t) => <span class="absolute right-0 -translate-y-1/2" style={`top:${t.y}%`}>{t.label}</span>)}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="relative h-44 sm:h-52">
+                {chart.ticks.map((t) => <span class="absolute inset-x-0 h-px bg-white/10" style={`top:${t.y}%`}></span>)}
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 h-full w-full text-white/30" aria-hidden="true">
+                  <polyline points={chart.points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                </svg>
+                {chart.points.map((p) => (
+                  <span
+                    class={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 sm:ring-2 ${classFill(p.className)} ${p.win ? 'z-10 h-2.5 w-2.5 ring-white sm:h-3 sm:w-3' : 'h-1.5 w-1.5 ring-brand-ink sm:h-2 sm:w-2'}`}
+                    style={`left:${p.x}%;top:${p.y}%`}
+                    title={p.title}
+                  ></span>
+                ))}
+              </div>
+              <div class="relative mt-2 h-4 text-[10px] text-white/40">
+                {/* A long career's season labels would touch on a phone, so every other one goes. */}
+                {chart.marks.map((m, i) => (
+                  <span class:list={['absolute whitespace-nowrap', chart.marks.length > 10 && i % 2 === 1 && 'hidden sm:inline']} style={m.x > 97 ? 'right:0' : `left:${m.x}%`}>{m.label}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </ProfileFigure>
+      ))}
+      <div class="max-h-[32rem] w-full overflow-auto">
+        <table class="data-table w-full border-collapse text-xs" data-sortable>
+          <thead>
+            <tr class="sticky top-0 z-10 border-b border-white/10 bg-brand-ink text-left text-[10px] uppercase tracking-wide text-white/30">
+              {!oneSeason && <th class={`${th} pl-2`} data-sort-key="season">Season</th>}
+              <th class={oneSeason ? `${th} pl-2` : th} data-sort-key="round">Round</th>
+              <th class={th} data-sort-key="class">Class</th>
+              <th class={th} data-sort-key="car">Car</th>
+              <th class={th} data-sort-key="team">Team</th>
+              <th class={`count-overall ${th} text-center`} data-sort-key="start">Start</th>
+              <th class={`count-class ${th} text-center`} data-sort-key="classStart">Start</th>
+              <th class={`count-overall ${th} text-center`} data-sort-key="finish">Finish</th>
+              <th class={`count-class ${th} text-center`} data-sort-key="classFinish">Finish</th>
+              <th class={`count-overall ${th} text-center`} data-sort-key="margin">Margin</th>
+              <th class={`count-class ${th} text-center`} data-sort-key="classMargin">Margin</th>
+              <th class={`${th} text-center`} data-sort-key="inc">Inc</th>
+              <th class={`${th} text-center`} data-sort-key="laps">Laps</th>
+              <th class={`${th} text-center`} data-sort-key="led">Led</th>
+              <th class={`${th} text-center`} data-sort-key="points">Points</th>
+            </tr>
+          </thead>
+          <tbody>
+            {races.map((r) => (
+              <tr class="border-b border-white/5">
+                {!oneSeason && <td class="py-2 pr-2 font-semibold text-white/90" data-col="season" data-sort-value={r.season?.number ?? ''}>{r.season?.name ?? '—'}</td>}
+                <td class="py-2 pr-2" data-col="round" data-sort-value={r.startTime}>
+                  <a href={`/results/${r.subsessionId}`} class="text-brand-primary hover:underline">
+                    {r.displayRoundNumber !== null ? `Round ${r.displayRoundNumber}` : r.trackName}
+                    {(raceCountBySubsession.get(r.subsessionId) ?? 1) > 1 && <span class="hidden sm:inline" data-testid="race-number-suffix">{` (Race ${r.raceNumber})`}</span>}
+                  </a>
+                </td>
+                <td class="py-2 pr-2" data-col="class" data-sort-value={r.classId}><ClassBadge className={r.className} /></td>
+                <td class="py-2 pr-2" data-col="car" data-sort-value={r.car?.name ?? ''}>
+                  {r.car ? <TeamLogo name={r.car.name} logoUrl={r.car.logoUrl} size="h-5 w-5" tint /> : <span class="text-white/30">—</span>}
+                </td>
+                <td class="py-2 pr-2" data-col="team" data-sort-value={r.team?.name ?? ''}>
+                  {r.team ? <TeamLogo name={r.team.name} logoUrl={r.team.logoUrl} size="h-5 w-5" title={r.team.name} /> : <span class="text-white/30">N/A</span>}
+                </td>
+                <td class="count-overall py-2 pr-2 text-center text-white/70" data-col="start" data-sort-value={r.overallStartingPosition ?? ''}>{r.overallStartingPosition ?? '—'}</td>
+                <td class="count-class py-2 pr-2 text-center text-white/70" data-col="classStart" data-sort-value={r.classStartingPosition ?? ''}>{r.classStartingPosition ?? '—'}</td>
+                {/* The asterisk hangs off a wrapper sized to the number, so it never shifts the centred
+                   number; a DSQ sorts last (BR3.4). */}
+                {[
+                  { count: 'count-overall', col: 'finish', value: r.overallFinishPosition },
+                  { count: 'count-class', col: 'classFinish', value: r.classPosition },
+                ].map((finish) => (
+                  <td class={`${finish.count} py-2 pr-2 text-center text-white/90`} data-col={finish.col} data-sort-value={r.dsq ? 9999 : (finish.value ?? '')}>
+                    <span class="relative inline-block">
+                      {r.dsq ? <span class="text-brand-pink">DSQ</span> : (finish.value ?? '—')}
+                      {r.wasAdjusted && (
+                        <sup
+                          class={`absolute left-full top-0 ml-0.5 text-[10px] font-sans ${r.gainedPositions ? 'text-brand-blue' : 'text-brand-pink'}`}
+                          title={r.gainedPositions ? 'Gained position(s) by penalty' : 'Adjusted by penalty'}
+                        >
+                          *
+                        </sup>
+                      )}
+                    </span>
+                  </td>
+                ))}
+                {[
+                  { count: 'count-overall', col: 'margin', text: r.margin, sort: r.marginSortValue },
+                  { count: 'count-class', col: 'classMargin', text: r.classMargin, sort: r.classMarginSortValue },
+                ].map((m) => (
+                  <td
+                    class={`${m.count} py-2 pr-2 text-center text-white/70`}
+                    data-col={m.col}
+                    data-sort-value={r.dsq || m.sort === null ? '' : m.sort}
+                    data-sort-missing={r.dsq || m.sort === null ? '' : undefined}
+                  >
+                    {r.dsq ? '—' : m.text}
+                  </td>
+                ))}
+                <td class="py-2 pr-2 text-center text-white/70" data-col="inc">{r.incidents ?? '—'}</td>
+                <td class="py-2 pr-2 text-center text-white/70" data-col="laps">{r.laps ?? '—'}</td>
+                <td class="py-2 pr-2 text-center text-white/70" data-col="led">{r.lapsLed ?? '—'}</td>
+                <td class="py-2 pr-2 text-center font-semibold text-white/90" data-col="points">{r.totalPoints}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )}
+</ProfileView>
