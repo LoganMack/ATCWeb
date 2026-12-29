@@ -5,8 +5,10 @@
  */
 import { restGetAuthed, type SupabaseEnv } from '../db/client';
 import { getUnreadCount } from '../db/notifications';
+import { missingLiveryNotice } from './pinned';
 
 export interface NavStatus {
+  /** Unread notifications, plus the pinned one while it shows. */
   unread?: number;
   pendingSignups?: number;
 }
@@ -14,8 +16,9 @@ export interface NavStatus {
 export interface NavStatusInput {
   env: SupabaseEnv;
   accessToken: string;
-  /** The account is linked to a driver, so it has the bell (BR1.1). */
-  hasDriver: boolean;
+  userId: string;
+  /** The linked driver; only a linked account has the bell (BR1.1). */
+  driverId: string | null;
   /** The account sees the Admin Panel gear (isAdminView), as /api/pending-signups requires. */
   canSeePanel: boolean;
 }
@@ -36,13 +39,17 @@ function failureStatus(err: unknown): string {
 }
 
 export async function loadNavStatus(input: NavStatusInput): Promise<NavStatus> {
-  const [unread, pending] = await Promise.allSettled([
-    input.hasDriver ? getUnreadCount(input.env, input.accessToken) : Promise.resolve(undefined),
-    input.canSeePanel ? getPendingSignupCount(input.env, input.accessToken) : Promise.resolve(undefined),
+  const { env, accessToken, userId, driverId } = input;
+  const [unread, pending, pinned] = await Promise.allSettled([
+    driverId ? getUnreadCount(env, accessToken) : Promise.resolve(undefined),
+    input.canSeePanel ? getPendingSignupCount(env, accessToken) : Promise.resolve(undefined),
+    driverId ? missingLiveryNotice(env, { accessToken, userId, driverId }) : Promise.resolve(null),
   ]);
   const status: NavStatus = {};
   if (unread.status === 'fulfilled') {
-    if (unread.value !== undefined) status.unread = unread.value;
+    if (unread.value !== undefined) {
+      status.unread = unread.value + (pinned.status === 'fulfilled' && pinned.value ? 1 : 0);
+    }
   } else {
     console.error('nav status: unread count failed', failureStatus(unread.reason));
   }

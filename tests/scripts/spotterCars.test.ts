@@ -1,6 +1,6 @@
 /** The render script's checks: the iRacing address, unusable pictures, and where the key may be sent. */
 import { describe, expect, it } from 'vitest';
-import { CAR_SPECS } from '../../src/lib/carSpecs';
+import { LIVERY_CARS } from '../../src/lib/carSpecs';
 import {
   CAR_FOLDERS,
   CROP,
@@ -11,8 +11,8 @@ import {
 } from '../../scripts/spotterCarsLib.mjs';
 
 describe('renderUrl', () => {
-  it('knows every series car', () => {
-    expect(Object.keys(CAR_FOLDERS).sort()).toEqual(CAR_SPECS.map((c) => c.carName).sort());
+  it('knows every car a livery can be for', () => {
+    expect(Object.keys(CAR_FOLDERS).sort()).toEqual(LIVERY_CARS.map((c) => c.carName).sort());
   });
 
   it('asks this PC’s iRacing for the car, number and paint', () => {

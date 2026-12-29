@@ -61,6 +61,8 @@ const ROUTE_QUERY_PARAMS: [RegExp, string[]][] = [
   // One copy per session and lap-chart version; ?v= changes on every replacement (BR3.2).
   [/^\/results\/[^/]+\/laps\.json$/, ['session', 'v']],
   [/^\/season-stats(\/fragment)?$/, ['class']],
+  // The view, search, class and car are read only in the browser.
+  [/^\/spotter-guide(\/fragment)?$/, ['season']],
   [/^\/standings(\/fragment)?$/, ['championship', 'class', 'mode', 'round', 'season', 'view']],
   [/^\/team-stats(\/fragment)?$/, ['view']],
   [/^\/teams(\/fragment)?$/, ['season']],
@@ -92,6 +94,7 @@ const ROUTE_PARAM_VALUES: [RegExp, Record<string, (value: string) => boolean>][]
   [/^\/awards(\/fragment)?$/, { category: isAwardPageCategory, season: isSeasonNumberValue }],
   // Any other value renders all seasons, so it shares the bare key.
   [/^\/drivers\/[^/]+(\/fragment)?$/, { season: isSeasonNumberValue }],
+  [/^\/spotter-guide(\/fragment)?$/, { season: isSeasonNumberValue }],
   // Media > Graphics: only the four category keys; an unknown one renders Paint Decals like no category.
   [/^\/media(\/fragment)?$/, { category: isGraphicCategory }],
   [
@@ -115,7 +118,10 @@ const ROUTE_PARAM_VALUES: [RegExp, Record<string, (value: string) => boolean>][]
   // laps.json answers 400 to anything else, so junk never gets a copy of its own.
   [
     /^\/results\/[^/]+\/laps\.json$/,
-    { session: (value) => /^(practice|qualifying|race-[1-9]\d?)$/.test(value), v: (value) => /^\d{1,6}-\d{1,12}$/.test(value) },
+    {
+      session: (value) => /^(practice|qualifying|race-[1-9]\d?)$/.test(value),
+      v: (value) => /^\d{1,6}-\d{1,12}$/.test(value),
+    },
   ],
 ];
 

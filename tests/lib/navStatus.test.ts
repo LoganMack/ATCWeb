@@ -30,11 +30,18 @@ function ctx(sess: unknown, viewAsVisitor = false, origin: string | null = null)
 }
 
 /** Answers by path: the unread RPC, the pending sign-ups read, or the open RPC. */
-function stubFetch(answers: { unread?: Response; pending?: Response; open?: Response }): string[] {
+function stubFetch(answers: {
+  unread?: Response;
+  pending?: Response;
+  open?: Response;
+  season?: Response;
+}): string[] {
   const urls: string[] = [];
   vi.stubGlobal('fetch', async (input: string) => {
     urls.push(String(input));
     if (input.includes('rpc/notification_unread_count')) return answers.unread ?? new Response('0');
+    if (input.includes('/seasons?'))
+      return answers.season ?? new Response('[{"id":"s19","liveries":[{"id":"l1"}]}]');
     if (input.includes('signup_requests')) return answers.pending ?? new Response('[]');
     if (input.includes('rpc/open_my_notifications')) return answers.open ?? new Response('{}');
     throw new Error(`unexpected request ${input}`);
@@ -62,7 +69,18 @@ describe('GET /api/nav-status (BR1.3)', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
     expect(await res.json()).toEqual({ unread: 4 });
-    expect(urls).toHaveLength(1);
+    expect(urls.filter((u) => !u.includes('/seasons?'))).toHaveLength(1);
+  });
+
+  it('counts the missing livery as one more, and only when it is known to be missing', async () => {
+    const unread = async (season: Response) => {
+      stubFetch({ unread: new Response('4'), season });
+      return ((await (await GET(ctx(driver))).json()) as { unread: number }).unread;
+    };
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(await unread(new Response('[{"id":"s19","liveries":[]}]'))).toBe(5);
+    expect(await unread(new Response('[]'))).toBe(4);
+    expect(await unread(new Response('down', { status: 503 }))).toBe(4);
   });
 
   it('gives Staff with no driver the pending sign-ups only', async () => {
@@ -135,7 +153,26 @@ describe('POST /api/notifications/open (BR2.1)', () => {
         },
       ],
       unread: 0,
+      pinned: null,
     });
+  });
+
+  it('pins the missing livery, linked to the Liveries section, asking only for the caller’s own', async () => {
+    const urls = stubFetch({
+      open: new Response(JSON.stringify({ items: [], unread_left: 0 })),
+      season: new Response('[{"id":"s19","liveries":[]}]'),
+    });
+    expect(await (await POST(ctx(driver))).json()).toEqual({
+      items: [],
+      unread: 1,
+      pinned: {
+        message: 'You have not uploaded your livery for the current season.',
+        href: '/drivers/d1?edit=1&tab=liveries',
+      },
+    });
+    const read = urls.find((u) => u.includes('/seasons?'));
+    expect(read).toContain('is_current=eq.true');
+    expect(read).toContain('liveries.profile_id=eq.u1');
   });
 
   it('refuses a request from another origin with 403 and reads nothing, but accepts its own', async () => {

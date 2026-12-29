@@ -1,14 +1,14 @@
 # Spotter Guide pictures
 
-The Spotter Guide shows each driver's car wearing their active livery. iRacing draws the pictures, so they are made on a PC with iRacing open, not on the website.
+The Spotter Guide shows each driver's car wearing the livery they uploaded for the picked season. iRacing draws the pictures, so they are made on a PC with iRacing open, not on the website.
 
 ## How it works
 
-1. A driver uploads a livery under **My Profile → Liveries**, picks its car and sets it active.
+1. A driver uploads a livery under **My Profile → Liveries**, and picks its season and car. A driver can have one livery per car in each season. The active one is shown, or the newest when none is active.
 2. `npm run spotter` asks the site which pictures are missing or out of date.
 3. For each one it downloads the paint, has the iRacing app draw the car, and sends the picture to the site.
 
-A picture is made again when the driver changes their active livery, car or number. The old one stops showing straight away. Drivers who hide their name get no picture. The paint files stay private.
+A picture is made again when the driver changes the livery shown, its car or their number. The old one stops showing straight away. Drivers who hide their name get no picture. The paint files stay private.
 
 ## Set up once
 
@@ -38,4 +38,6 @@ iRacing does not document this picture tool, so an iRacing update can break it. 
 
 ## The page
 
-`/spotter-guide` lists every driver who has a car number and is not Inactive. A driver with no livery picture is shown in a plain version of the series car they last raced, from `public/images/spotter/`. The Teams view uses the current season's team rosters.
+`/spotter-guide` lists every driver who has a car number and is not Inactive. A driver with no livery picture is shown in a plain version of the series car they last raced, from `public/images/spotter/`. The Teams view uses the season's team rosters.
+
+The Season filter opens on the current season (`?season=18` opens another). A past season lists everyone who raced in it or has a livery for it, Inactive drivers included, with their number, class, team and last car of that season.

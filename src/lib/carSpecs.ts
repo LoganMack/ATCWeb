@@ -137,3 +137,9 @@ export function carSpecRows(spec: CarSpec): { label: string; value: string }[] {
 export function hasCarPage(carName: string): boolean {
   return CAR_SPECS.some((c) => c.carName === carName);
 }
+
+/** The cars a livery can be for: the four above, and the Audi raced from ATC1 to ATC17. By exact name. */
+export const LIVERY_CARS: readonly { carName: string; displayName: string }[] = [
+  ...CAR_SPECS.map(({ carName, displayName }) => ({ carName, displayName })),
+  { carName: '[Legacy] Audi RS3 LMS TCR', displayName: 'Audi RS3 LMS TCR' },
+];

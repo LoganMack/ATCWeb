@@ -1,10 +1,12 @@
 /**
- * Roster > Spotter Guide: every numbered driver's car this season, wearing their active livery when iRacing has
- * drawn it (docs/spotter-guide.md), else a plain picture of the series car they last raced.
+ * Roster > Spotter Guide: every numbered driver's car in one season, wearing the livery they uploaded for it when
+ * iRacing has drawn it (docs/spotter-guide.md), else a plain picture of the car they last raced. The current
+ * season lists the active drivers; a past one lists everyone who raced in it.
  */
 import { normaliseLogoColour } from './circuitCategory';
 import { getDrivers, restGet, type Driver, type SupabaseEnv } from './db/client';
-import { getSeasons } from './db/seasons';
+import type { Season } from './db/seasons';
+import { getFilterSeasons } from './seasonFilter';
 import { getTeamRosterWithTeamsForSeason } from './db/teams';
 import { driverHref, isDriverHidden } from './privacy';
 import { loadSeasonNumberBook, shownCarNumber, type SeasonNumberBook } from './seasonCarNumbers';
@@ -16,6 +18,7 @@ const PLAIN_PICTURES: Record<string, string> = {
   'Hyundai Elantra N TCR': '/images/spotter/hyundaielantracn7.webp',
   'Honda Civic Type R TCR': '/images/spotter/hondacivictyper.webp',
   'Audi RS3 LMS Gen2 TCR': '/images/spotter/audirs3lmsgen2.webp',
+  '[Legacy] Audi RS3 LMS TCR': '/images/spotter/audirs3lms.webp',
 };
 
 export interface SpotterRender {
@@ -36,25 +39,36 @@ export interface SpotterCar {
   nationality1: string | null;
   nationality2: string | null;
   carName: string | null;
-  /** Null when the driver has never raced a series car. */
+  /** Null for a car with no plain picture, or no car at all. */
   imageUrl: string | null;
   /** Shown in place of a livery; empty when there is one, or when the driver hides their name. */
   note: string;
 }
 
+/** One row of the spotter_season_drivers view. */
+export interface SeasonDriver {
+  driver_id: string;
+  car_name: string | null;
+  class_name: string | null;
+}
+
 export interface SpotterGuide {
-  seasonLabel: string;
+  /** The seasons to offer, newest first. */
+  seasons: Season[];
+  season: Season;
   cars: SpotterCar[];
 }
 
-/** The cars in number order: active drivers with a number (AI entrants are not in `drivers`). */
+/** The cars in number order, drivers with a number only (AI entrants are not in `drivers`). */
 export function buildSpotterCars(input: {
   storageUrl: string;
   seasonId: string;
   drivers: Driver[];
   numbers: SeasonNumberBook;
   renders: SpotterRender[];
-  lastCars: { driver_id: string; car_name: string }[];
+  lastCars: { driver_id: string; car_name: string | null }[];
+  /** Who raced in a past season; null for the current one. */
+  seasonDrivers: SeasonDriver[] | null;
   teams: {
     driver_id: string;
     teams: { id: string; name: string; primary_color_hex: string | null } | null;
@@ -62,11 +76,16 @@ export function buildSpotterCars(input: {
 }): SpotterCar[] {
   const renderOf = new Map(input.renders.map((r) => [r.driver_id, r]));
   const lastCarOf = new Map(input.lastCars.map((r) => [r.driver_id, r.car_name]));
+  const seasonDriverOf = input.seasonDrivers && new Map(input.seasonDrivers.map((r) => [r.driver_id, r]));
+  const listed = (driver: Driver) =>
+    seasonDriverOf
+      ? seasonDriverOf.has(driver.id) || renderOf.has(driver.id)
+      : driver.driver_statuses?.name !== 'Inactive';
   const teamOf = new Map(input.teams.map((r) => [r.driver_id, r.teams]));
   return input.drivers
     .flatMap((driver): SpotterCar[] => {
       const number = shownCarNumber(driver, input.seasonId, input.numbers, true);
-      if (number === null || driver.driver_statuses?.name === 'Inactive') return [];
+      if (number === null || !listed(driver)) return [];
       const render = renderOf.get(driver.id);
       const team = teamOf.get(driver.id);
       const carName = render?.car_name ?? lastCarOf.get(driver.id) ?? null;
@@ -76,7 +95,7 @@ export function buildSpotterCars(input: {
           number,
           name: driver.name,
           profileHref: driverHref(driver),
-          className: driver.driver_classes?.name ?? '',
+          className: seasonDriverOf?.get(driver.id)?.class_name ?? driver.driver_classes?.name ?? '',
           team: team
             ? { id: team.id, name: team.name, colour: normaliseLogoColour(team.primary_color_hex) }
             : null,
@@ -93,23 +112,38 @@ export function buildSpotterCars(input: {
     .sort((a, b) => a.number - b.number);
 }
 
-/** Null when there is no season. A failed read throws, so a page never claims that liveries are missing. */
-export async function loadSpotterGuide(env: SupabaseEnv): Promise<SpotterGuide | null> {
-  const seasons = await getSeasons(env);
-  const season = seasons.find((s) => s.is_current) ?? seasons[0];
+/**
+ * `seasonNumber` picks the season; none, or one that isn't offered, is the current season. Null when there is no
+ * season. A failed read throws, so a page never claims that liveries are missing.
+ */
+export async function loadSpotterGuide(
+  env: SupabaseEnv,
+  seasonNumber: number | null = null,
+): Promise<SpotterGuide | null> {
+  const seasons = await getFilterSeasons(env);
+  const current = seasons.find((s) => s.is_current) ?? seasons[0];
+  const season = seasons.find((s) => s.number === seasonNumber) ?? current;
   if (!season) return null;
+  const isPast = season !== current;
+  const seasonFilter = `season_id=eq.${encodeURIComponent(season.id)}`;
   const [drivers, numbers, renders, lastCars, teams] = await Promise.all([
     getDrivers(env),
     loadSeasonNumberBook(env),
     restGet<SpotterRender[]>(
       env,
-      `spotter_renders_shown?select=driver_id,car_name,car_number,image_path&season_id=eq.${encodeURIComponent(season.id)}`,
+      `spotter_renders_shown?select=driver_id,car_name,car_number,image_path&${seasonFilter}`,
     ),
-    restGet<{ driver_id: string; car_name: string }[]>(env, 'driver_last_cars?select=driver_id,car_name'),
+    restGet<SeasonDriver[]>(
+      env,
+      isPast
+        ? `spotter_season_drivers?select=driver_id,car_name,class_name&${seasonFilter}`
+        : 'driver_last_cars?select=driver_id,car_name',
+    ),
     getTeamRosterWithTeamsForSeason(env, season.id),
   ]);
   return {
-    seasonLabel: season.name,
+    seasons,
+    season,
     cars: buildSpotterCars({
       storageUrl: env.url ?? '',
       seasonId: season.id,
@@ -117,6 +151,7 @@ export async function loadSpotterGuide(env: SupabaseEnv): Promise<SpotterGuide |
       numbers,
       renders,
       lastCars,
+      seasonDrivers: isPast ? lastCars : null,
       teams,
     }),
   };

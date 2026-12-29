@@ -120,7 +120,7 @@ Do steps 2 and 3 together: once Supabase requires CAPTCHA, a form without the wi
 
 Sign-ups and password resets are also limited per hour in the database (3 sign-ups and 5 resets per IP, 20 sign-ups site-wide; `src/lib/authAttempts.ts`). The Worker hashes the IP with a key derived from `SUPABASE_SERVICE_ROLE_KEY` (a Cloudflare secret) before it reaches the database, and the 15-minute cron deletes accounts left unconfirmed for 7 days.
 
-**Spotter Guide pictures (optional).** `SPOTTER_TOKEN` is a Cloudflare secret that lets `npm run spotter` fetch active liveries and send back car pictures drawn by iRacing. See [docs/spotter-guide.md](docs/spotter-guide.md).
+**Spotter Guide pictures (optional).** `SPOTTER_TOKEN` is a Cloudflare secret that lets `npm run spotter` fetch each season's liveries and send back car pictures drawn by iRacing. See [docs/spotter-guide.md](docs/spotter-guide.md).
 
 **Never commit a Supabase service role key.** The site does not need one.
 

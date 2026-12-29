@@ -58,9 +58,9 @@ describe('/my-profile', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('sends a signed-in account with a linked driver to that driver page', async () => {
+  it('sends a signed-in account with a linked driver to their My Account section', async () => {
     const { calls, fetchMock } = await run(sessionWith('d-42'));
-    expect(calls).toEqual([{ path: '/drivers/d-42', status: 302 }]);
+    expect(calls).toEqual([{ path: '/drivers/d-42?edit=1', status: 302 }]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

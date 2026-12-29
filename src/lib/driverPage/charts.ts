@@ -58,9 +58,16 @@ export interface FinishChart {
   ticks: { label: string; y: number }[];
   /** The labels under the plot: each season's first race, or the first and last round of one season. */
   marks: { label: string; x: number }[];
+  /** Every season's first race, with no thought for room; the browser shows those that fit once zoomed. */
+  starts: { label: string; x: number }[];
+  /** The lowest position the plot has room for. */
+  worst: number;
   classNames: string[];
   dsqs: number;
 }
+
+/** How far down the plot a position sits, in percent, when `worst` is the lowest drawn. */
+export const finishY = (position: number, worst: number) => round(4 + ((position - 1) / (worst - 1)) * 92);
 
 /** Finish in every race, oldest first. Disqualifications have no position, so they are counted, not drawn. */
 export function finishChart(history: readonly DriverRaceHistoryRow[], count: ProfileCount): FinishChart {
@@ -69,7 +76,7 @@ export function finishChart(history: readonly DriverRaceHistoryRow[], count: Pro
     .filter((r) => !r.dsq)
     .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.raceNumber - b.raceNumber);
   const worst = Math.max(10, ...races.map(position));
-  const y = (p: number) => round(4 + ((p - 1) / (worst - 1)) * 92);
+  const y = (p: number) => finishY(p, worst);
   const x = (i: number) => round(((i + 0.5) / races.length) * 100);
   const seasonStarts = races.flatMap((r, i) =>
     r.season && races[i - 1]?.season?.number !== r.season.number
@@ -103,6 +110,8 @@ export function finishChart(history: readonly DriverRaceHistoryRow[], count: Pro
     }),
     ticks: [1, 5, 10, 20, 30, 40].filter((p) => p <= worst).map((p) => ({ label: `P${p}`, y: y(p) })),
     marks,
+    starts: seasonStarts.length > 1 ? seasonStarts : marks,
+    worst,
     classNames: [...new Set(races.map((r) => r.className))],
     dsqs: history.filter((r) => r.dsq).length,
   };
