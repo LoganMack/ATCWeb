@@ -231,6 +231,8 @@ const MAIN_FRAGMENTS: Record<string, string[]> = {
   'results/fragment.astro': ['season'],
   'roster/fragment.astro': [],
   'season-stats/fragment.astro': ['class'],
+  // The view, search and filters stay in the browser.
+  'spotter-guide/fragment.astro': [],
   'standings/fragment.astro': ['championship', 'class', 'mode', 'round', 'season', 'view'],
   'team-stats/fragment.astro': ['view'],
   'teams/fragment.astro': ['season'],

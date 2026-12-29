@@ -6,6 +6,7 @@
  */
 
 import { restGetAuthed, writeHeaders, type SupabaseEnv } from './db/client';
+import { CAR_SPECS } from './carSpecs';
 import { getSeasons } from './db/seasons';
 
 export const LIVERY_BUCKET = 'liveries';
@@ -65,6 +66,11 @@ export function parseLiverySize(raw: unknown): number | null {
   return size >= 1 && size <= LIVERY_MAX_BYTES ? size : null;
 }
 
+/** One of the four series cars, by its exact name (spotter-guide), else null. */
+export function parseLiveryCar(raw: unknown): string | null {
+  return CAR_SPECS.find((c) => c.carName === raw)?.carName ?? null;
+}
+
 export function parseLiveryImageType(raw: unknown): LiveryImageType | null {
   return (LIVERY_IMAGE_TYPES as readonly unknown[]).includes(raw) ? (raw as LiveryImageType) : null;
 }
@@ -111,6 +117,7 @@ export const LIVERY_INVALID_MESSAGES = {
   mip: 'Pick a .mip file as the spec map.',
   size: `Files can be at most ${LIVERY_MAX_BYTES / 1024 / 1024} MB.`,
   season: 'Pick a season.',
+  car: 'Pick the car this livery is for.',
   images: "Couldn't make the livery images. Try again.",
   id: "That livery wasn't found. Refresh the page and try again.",
 } as const;
@@ -266,11 +273,12 @@ export interface LiveryDbRow {
   tga_size: number;
   mip_name: string | null;
   mip_size: number | null;
+  car_name: string | null;
   is_active: boolean;
   created_at: string;
 }
 
-const ROW_SELECT = 'id,season_id,tga_name,tga_size,mip_name,mip_size,is_active,created_at';
+const ROW_SELECT = 'id,season_id,tga_name,tga_size,mip_name,mip_size,car_name,is_active,created_at';
 
 export interface LiveryRow {
   id: string;
@@ -279,6 +287,8 @@ export interface LiveryRow {
   tgaSize: number;
   mipName: string | null;
   mipSize: number | null;
+  /** The series car it is painted for; null until the driver picks one. */
+  carName: string | null;
   isActive: boolean;
   createdAt: string;
   thumbUrl: string | null;
@@ -349,6 +359,7 @@ function toRow(row: LiveryDbRow, thumbUrl: string | null): LiveryRow {
     tgaSize: row.tga_size,
     mipName: row.mip_name,
     mipSize: row.mip_size,
+    carName: row.car_name,
     isActive: row.is_active,
     createdAt: row.created_at,
     thumbUrl,
@@ -421,6 +432,7 @@ export const LIVERY_PROFILE_INTENTS = [
   'livery-files',
   'livery-preview',
   'set-livery-season',
+  'set-livery-car',
   'set-livery-active',
   'delete-livery',
 ] as const;
@@ -482,6 +494,7 @@ async function restWrite(
 
 interface ShapedUpload {
   seasonId: string;
+  carName: string;
   tgaName: string;
   tgaSize: number;
 }
@@ -489,11 +502,13 @@ interface ShapedUpload {
 function shapeUpload(form: Form): ShapedUpload | LiveryIntentResult {
   const seasonId = parseLiveryUuid(form.get('season_id'));
   if (!seasonId) return fail('INVALID', LIVERY_INVALID_MESSAGES.season);
+  const carName = parseLiveryCar(form.get('car_name'));
+  if (!carName) return fail('INVALID', LIVERY_INVALID_MESSAGES.car);
   const tgaName = cleanLiveryFileName(form.get('tga_name'), '.tga');
   if (!tgaName) return fail('INVALID', LIVERY_INVALID_MESSAGES.tga);
   const tgaSize = parseLiverySize(form.get('tga_size'));
   if (!tgaSize) return fail('INVALID', LIVERY_INVALID_MESSAGES.size);
-  return { seasonId, tgaName, tgaSize };
+  return { seasonId, carName, tgaName, tgaSize };
 }
 
 const isResult = (value: unknown): value is LiveryIntentResult =>
@@ -534,6 +549,7 @@ async function createLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): P
   const written = await restWrite(env, owner, 'POST', 'liveries', {
     id,
     season_id: shaped.seasonId,
+    car_name: shaped.carName,
     tga_name: shaped.tgaName,
     tga_size: shaped.tgaSize,
   });
@@ -644,23 +660,43 @@ async function liveryPreview(env: SupabaseEnv, owner: LiveryOwner, form: Form): 
   return done('', { id: row.id, url: signed.url, name: row.tga_name });
 }
 
-async function setSeason(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
-  const id = parseLiveryUuid(form.get('livery_id'));
-  if (!id) return fail('NOT_FOUND');
-  const seasonId = parseLiveryUuid(form.get('season_id'));
-  if (!seasonId) return fail('INVALID', LIVERY_INVALID_MESSAGES.season);
+/** Changes one column of the owner's livery and answers with `saved`. */
+async function patchLivery(
+  env: SupabaseEnv,
+  owner: LiveryOwner,
+  intent: LiveryProfileIntent,
+  id: string,
+  change: Record<string, string>,
+  saved: string,
+): Promise<LiveryIntentResult> {
   const written = await restWrite(
     env,
     owner,
     'PATCH',
     `liveries?id=eq.${encodeURIComponent(id)}&profile_id=eq.${encodeURIComponent(owner.userId)}`,
-    { season_id: seasonId },
+    change,
   );
   if (!written.ok) {
-    logFailure('set-livery-season', 'record', written.status);
+    logFailure(intent, 'record', written.status);
     return fail(written.code);
   }
-  return written.rows.length > 0 ? done('Livery moved.', { id }) : fail('NOT_FOUND');
+  return written.rows.length > 0 ? done(saved, { id }) : fail('NOT_FOUND');
+}
+
+async function setCar(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
+  const id = parseLiveryUuid(form.get('livery_id'));
+  if (!id) return fail('NOT_FOUND');
+  const carName = parseLiveryCar(form.get('car_name'));
+  if (!carName) return fail('INVALID', LIVERY_INVALID_MESSAGES.car);
+  return patchLivery(env, owner, 'set-livery-car', id, { car_name: carName }, 'Car saved.');
+}
+
+async function setSeason(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
+  const id = parseLiveryUuid(form.get('livery_id'));
+  if (!id) return fail('NOT_FOUND');
+  const seasonId = parseLiveryUuid(form.get('season_id'));
+  if (!seasonId) return fail('INVALID', LIVERY_INVALID_MESSAGES.season);
+  return patchLivery(env, owner, 'set-livery-season', id, { season_id: seasonId }, 'Livery moved.');
 }
 
 async function setActive(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
@@ -709,6 +745,7 @@ const HANDLERS: Record<
   'livery-files': liveryFiles,
   'livery-preview': liveryPreview,
   'set-livery-season': setSeason,
+  'set-livery-car': setCar,
   'set-livery-active': setActive,
   'delete-livery': deleteLivery,
 };

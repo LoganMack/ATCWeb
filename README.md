@@ -94,6 +94,7 @@ See [Database](#database) for how migrations work.
 | `npm run preview`       | Preview the production build locally                   |
 | `npm run deploy`        | Build and deploy with Wrangler                         |
 | `npm run generate-seed` | Regenerate roster seed SQL from the roster spreadsheet |
+| `npm run spotter`       | Make the Spotter Guide car pictures (needs iRacing)    |
 | `npx astro check`       | Type-check `.astro` and `.ts` files                    |
 
 ## Configuration
@@ -118,6 +119,8 @@ Locally they come from `.env`. In production they come from the `vars` block in 
 Do steps 2 and 3 together: once Supabase requires CAPTCHA, a form without the widget can no longer sign in or sign up.
 
 Sign-ups and password resets are also limited per hour in the database (3 sign-ups and 5 resets per IP, 20 sign-ups site-wide; `src/lib/authAttempts.ts`). The Worker hashes the IP with a key derived from `SUPABASE_SERVICE_ROLE_KEY` (a Cloudflare secret) before it reaches the database, and the 15-minute cron deletes accounts left unconfirmed for 7 days.
+
+**Spotter Guide pictures (optional).** `SPOTTER_TOKEN` is a Cloudflare secret that lets `npm run spotter` fetch active liveries and send back car pictures drawn by iRacing. See [docs/spotter-guide.md](docs/spotter-guide.md).
 
 **Never commit a Supabase service role key.** The site does not need one.
 

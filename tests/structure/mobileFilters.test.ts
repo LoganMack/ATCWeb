@@ -28,6 +28,7 @@ const CARDS: { file: string; shell: string }[] = [
   { file: 'results/fragment.astro', shell: 'results.astro' },
   { file: 'results/[subsessionId]/fragment.astro', shell: 'results/[subsessionId].astro' },
   { file: 'roster/fragment.astro', shell: 'roster.astro' },
+  { file: 'spotter-guide/fragment.astro', shell: 'spotter-guide.astro' },
   { file: 'teams/fragment.astro', shell: 'teams.astro' },
   { file: 'standings/fragment.astro', shell: 'standings.astro' },
   { file: 'admin/users/index.astro', shell: 'admin/users/index.astro' },
@@ -37,7 +38,7 @@ const CARDS: { file: string; shell: string }[] = [
 const KEEP_ONLY = ['circuits.astro', 'hall-of-fame/fragment.astro', 'awards/fragment.astro', 'admin/teams/index.astro'];
 
 /** Loading skeletons that mirror the real card, so the Filters button does not jump in when it loads. */
-const SKELETONS = ['incidents.astro', 'kudos.astro', 'interviews.astro', 'roster.astro'];
+const SKELETONS = ['incidents.astro', 'kudos.astro', 'interviews.astro', 'roster.astro', 'spotter-guide.astro'];
 
 function filterCardBlocks(text: string): string[] {
   return [...text.matchAll(/<FilterCard\b[\s\S]*?<\/FilterCard>/g)].map((m) => m[0]);

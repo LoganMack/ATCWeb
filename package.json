@@ -13,7 +13,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "deploy": "astro build && wrangler deploy",
-    "generate-seed": "python3 supabase/seed/generate_seed.py"
+    "generate-seed": "python3 supabase/seed/generate_seed.py",
+    "spotter": "node scripts/render-spotter-cars.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^11.1.0",
@@ -37,6 +38,7 @@
     "prettier": "^3.3.3",
     "prettier-plugin-astro": "^0.14.1",
     "prettier-plugin-tailwindcss": "^0.6.8",
+    "sharp": "0.33.5",
     "supabase": "2.120.0",
     "typescript": "^5.6.3",
     "typescript-eslint": "8.72.0",

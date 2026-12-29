@@ -1,0 +1,22 @@
+---
+// One car's details on /spotter-guide, filled in by src/scripts/spotterGuide.ts: once in the popup (Cards and
+// Teams) and once beside the numbers (Numbers).
+---
+
+<div data-spotter-details>
+  <div class="spotter-photo"><img data-detail="image" alt="" width="440" height="184" class="h-auto w-full" hidden /></div>
+  <div class="flex items-center gap-5">
+    <span data-detail="number" class="font-display text-7xl leading-none sm:text-8xl"></span>
+    <div class="min-w-0">
+      <h2 data-detail="name" class="break-words font-display text-3xl leading-none sm:text-4xl"></h2>
+      <p data-detail="note" class="mt-1 text-sm text-white/60"></p>
+    </div>
+  </div>
+  <dl class="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+    <div><dt class="text-white/60">Team</dt><dd data-detail="team" class="mt-0.5 font-semibold"></dd></div>
+    <div><dt class="text-white/60">Class</dt><dd data-detail="class" class="mt-0.5 flex items-center gap-2 font-semibold"></dd></div>
+    <div><dt class="text-white/60">Car</dt><dd data-detail="car" class="mt-0.5 font-semibold"></dd></div>
+    <div><dt class="text-white/60">Nationality</dt><dd data-detail="flag" class="mt-0.5 flex h-5 items-center"></dd></div>
+  </dl>
+  <a data-detail="profile" class="btn btn-primary mt-5" hidden>View profile</a>
+</div>

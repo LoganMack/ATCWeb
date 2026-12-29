@@ -1,0 +1,126 @@
+---
+export const prerender = false;
+// Every car is rendered once; src/scripts/spotterGuide.ts turns the same tiles into Cards, Teams or Numbers.
+import ClassBadge from '../../components/ClassBadge.astro';
+import DriverFlag from '../../components/DriverFlag.astro';
+import FilterCard from '../../components/FilterCard.astro';
+import LoadError from '../../components/LoadError.astro';
+import SpotterDetails from '../../components/SpotterDetails.astro';
+import { CAR_SPECS } from '../../lib/carSpecs';
+import { resolveSupabaseEnv } from '../../lib/db/client';
+import { resizedImageSrcset, resizedImageUrl } from '../../lib/imageResize';
+import { markUncacheable } from '../../lib/security';
+import { loadSpotterGuide, type SpotterGuide } from '../../lib/spotterGuide';
+import { displayCarNameOrNull } from '../../lib/versionTags';
+
+let guide: SpotterGuide | null = null;
+let loadError = false;
+try {
+  guide = await loadSpotterGuide(resolveSupabaseEnv(Astro.locals));
+} catch (err) {
+  console.error('Failed to load the Spotter Guide:', err);
+  loadError = true;
+}
+const cars = guide?.cars ?? [];
+
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+if (loadError) markUncacheable(Astro);
+
+const selectClass =
+  'h-9 w-full rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5';
+const labelClass = 'text-xs font-semibold uppercase tracking-wide text-white/40';
+const optionClass = 'bg-brand-ink text-white';
+---
+
+{loadError && <LoadError class="mt-8" />}
+{!loadError && cars.length === 0 && <p class="mt-8 text-white/60">No results.</p>}
+
+{cars.length > 0 && (
+  <div data-spotter data-view="cards" class="mt-8">
+    <FilterCard id="spotter-filters" class="relative z-30 rounded-xl border border-white/10 bg-brand-ink p-4">
+      <input
+        slot="keep-start"
+        type="search"
+        data-spotter-search
+        aria-label="Search"
+        placeholder="Number, driver or team"
+        class="search-input h-9 rounded-md border border-white/15 bg-transparent px-3 text-sm text-white outline-none hover:bg-white/5 focus:border-brand-primary focus:bg-white/5"
+      />
+      <label class="flex flex-col gap-1.5 sm:ml-auto sm:w-36">
+        <span class={labelClass}>Class</span>
+        <select data-spotter-class data-filter-default="All" class={selectClass}>
+          {['All', 'Alpha', 'Gamma', 'Delta'].map((c) => <option value={c} class={optionClass}>{c}</option>)}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1.5 sm:w-52">
+        <span class={labelClass}>Car</span>
+        <select data-spotter-car data-filter-default="All" class={selectClass}>
+          <option value="All" class={optionClass}>All</option>
+          {CAR_SPECS.map((c) => <option value={c.displayName} class={optionClass}>{c.displayName}</option>)}
+        </select>
+      </label>
+      <label slot="keep-end" class="flex flex-1 flex-col gap-1.5 sm:w-36 sm:flex-none">
+        <span class={labelClass}>View</span>
+        <select data-spotter-view class={selectClass}>
+          <option value="cards" class={optionClass}>Cards</option>
+          <option value="teams" class={optionClass}>Teams</option>
+          <option value="numbers" class={optionClass}>Numbers</option>
+        </select>
+      </label>
+    </FilterCard>
+
+    <div class="spotter-body mt-6">
+      <div data-spotter-list>
+        {cars.map((entry) => (
+          <button
+            type="button"
+            class="spotter-tile"
+            data-spotter-tile
+            data-number={entry.number}
+            data-name={entry.name}
+            data-class={entry.className}
+            data-car={displayCarNameOrNull(entry.carName) ?? ''}
+            data-team={entry.team?.name ?? ''}
+            data-team-id={entry.team?.id ?? ''}
+            data-team-colour={entry.team?.colour ?? ''}
+            data-note={entry.note}
+            data-profile={entry.profileHref ?? ''}
+            data-image={entry.imageUrl ? resizedImageUrl(entry.imageUrl, { width: 440 }) : ''}
+            aria-label={`Number ${entry.number}, ${entry.name}`}
+          >
+            <span class="spotter-number font-display">{entry.number}</span>
+            <span class="spotter-badge"><ClassBadge className={entry.className} decorative /></span>
+            <span class="spotter-photo">
+              {entry.imageUrl && (
+                <img
+                  src={resizedImageUrl(entry.imageUrl, { width: 440 })}
+                  srcset={resizedImageSrcset(entry.imageUrl, [240, 440]) ?? undefined}
+                  sizes="(min-width: 640px) 220px, 45vw"
+                  alt=""
+                  width="440"
+                  height="184"
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
+            </span>
+            <span class="spotter-name">{entry.name}</span>
+            <span class="spotter-flag"><DriverFlag nationality1={entry.nationality1} nationality2={entry.nationality2} /></span>
+            <span class="spotter-note">{entry.note}</span>
+          </button>
+        ))}
+      </div>
+      <section data-spotter-stage aria-live="polite" aria-label="Selected car" hidden><SpotterDetails /></section>
+    </div>
+    <p data-spotter-empty class="mt-6 text-white/60" hidden>No results.</p>
+
+    <dialog
+      data-spotter-dialog
+      aria-label="Car details"
+      class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-xl border border-white/10 bg-brand-ink p-5 text-white backdrop:bg-black/60"
+    >
+      <div class="flex justify-end"><button type="button" class="btn btn-neutral" data-spotter-close>Close</button></div>
+      <SpotterDetails />
+    </dialog>
+  </div>
+)}

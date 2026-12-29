@@ -127,6 +127,7 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
       'results.astro',
       'results/[subsessionId].astro',
       'roster.astro',
+      'spotter-guide.astro',
       'teams.astro',
       'standings.astro',
       'admin/users/index.astro',

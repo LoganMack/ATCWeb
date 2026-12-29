@@ -11,6 +11,8 @@ interface ImportMetaEnv {
   /** Server-only secrets for the Discord bot API (src/lib/signups.ts). Optional: unset just disables those endpoints. */
   readonly BOT_API_TOKEN?: string;
   readonly SUPABASE_SERVICE_ROLE_KEY?: string;
+  /** The Spotter Guide render script's own key (src/lib/spotterRenders.ts). Unset disables its endpoints. */
+  readonly SPOTTER_TOKEN?: string;
 }
 
 interface ImportMeta {
@@ -33,6 +35,7 @@ type CloudflareRuntimeEnv = {
   SITE_URL: string;
   // Cloudflare secrets (`wrangler secret put`), not wrangler.jsonc vars.
   BOT_API_TOKEN?: string;
+  SPOTTER_TOKEN?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   RESEND_API_KEY?: string;
 };
