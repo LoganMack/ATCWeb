@@ -5,6 +5,7 @@ import type { Driver } from '../../src/lib/db/client';
 import { participationKey } from '../../src/lib/admin/driverSeasonEdit';
 import { LIVERY_CARS } from '../../src/lib/carSpecs';
 import { buildSpotterCars, loadSpotterGuide } from '../../src/lib/spotterGuide';
+import { splitDriverName } from '../../src/lib/db/circuits';
 import { groupByTeam, spotterView, tileMatches, withParam } from '../../src/scripts/spotterGuide';
 
 const driver = (id: string, car_number: number | null, extra: Partial<Driver> = {}) =>
@@ -47,7 +48,7 @@ describe('buildSpotterCars', () => {
     ]);
   });
 
-  it('shows the livery picture over the last car, else a plain picture with a note', () => {
+  it('shows the livery picture over the last car, else a plain picture', () => {
     const [a, b, c] = buildSpotterCars({
       ...base,
       drivers: [driver('a', 1), driver('b', 2), driver('c', 3)],
@@ -60,11 +61,9 @@ describe('buildSpotterCars', () => {
     expect(a).toMatchObject({
       carName: AUDI,
       imageUrl: 'https://db.test/storage/v1/object/public/spotter-cars/l/f.webp',
-      note: '',
     });
     expect(b).toMatchObject({
       imageUrl: '/images/spotter/hondacivictyper.webp',
-      note: 'No livery picture yet',
     });
     expect(c).toMatchObject({ carName: null, imageUrl: null });
   });
@@ -95,12 +94,26 @@ describe('buildSpotterCars', () => {
     ]);
   });
 
-  it('gives a hidden driver no profile link and no note about a livery', () => {
+  it('gives a hidden driver no profile link', () => {
     const [car] = buildSpotterCars({
       ...base,
       drivers: [driver('a', 1, { name: 'Hidden Driver', is_hidden: true })],
     });
-    expect(car).toMatchObject({ name: 'Hidden Driver', profileHref: null, note: '' });
+    expect(car).toMatchObject({ name: 'Hidden Driver', profileHref: null });
+  });
+
+  it('drops the number iRacing adds to a duplicate name', () => {
+    const [car] = buildSpotterCars({ ...base, drivers: [driver('a', 1, { name: 'Chris Macdonald5' })] });
+    expect(car.name).toBe('Chris Macdonald');
+  });
+
+  it('splits a name over two lines, keeping surname words together', () => {
+    const split = (name: string) => Object.values(splitDriverName(name));
+    expect(split('Chris Macdonald5')).toEqual(['Chris', 'Macdonald']);
+    expect(split('Ian N Fisher')).toEqual(['Ian N', 'Fisher']);
+    expect(split('Mike de Almeida')).toEqual(['Mike', 'de Almeida']);
+    expect(split('Van Morrison')).toEqual(['Van', 'Morrison']);
+    expect(split('Cher')).toEqual(['Cher', '']);
   });
 
   it('keeps only a real team colour', () => {

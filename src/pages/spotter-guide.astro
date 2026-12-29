@@ -124,14 +124,6 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     grid-area: flag;
     display: flex;
   }
-  .spotter-note {
-    grid-area: note;
-    font-size: 0.75rem;
-    color: rgb(var(--fg) / 0.6);
-  }
-  .spotter-note:empty {
-    display: none;
-  }
 
   [data-view='cards'] [data-spotter-list] {
     display: grid;
@@ -140,11 +132,16 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
   }
   [data-view='cards'] .spotter-tile {
     align-content: start;
-    grid-template: 'number badge' 'photo photo' 'name name' 'note note' / 1fr auto;
+    grid-template: 'number badge' 'photo photo' 'name name' / 1fr auto;
     border: 1px solid var(--line);
     border-bottom: 3px solid var(--class);
     border-radius: theme('borderRadius.DEFAULT');
     padding: 0.5rem 0.625rem;
+  }
+  [data-view='cards'] .spotter-name > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   [data-view='cards'] .spotter-flag {
     display: none;
@@ -176,7 +173,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   [data-view='teams'] .spotter-tile {
-    grid-template: 'photo photo photo' 'number name name' 'number badge flag' 'note note note' / auto auto 1fr;
+    grid-template: 'photo photo photo' 'number name name' 'number badge flag' / auto auto 1fr;
     align-content: start;
     column-gap: 0.625rem;
     padding: 0.75rem;

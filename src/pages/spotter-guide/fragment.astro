@@ -7,6 +7,7 @@ import FilterCard from '../../components/FilterCard.astro';
 import LoadError from '../../components/LoadError.astro';
 import SpotterDetails from '../../components/SpotterDetails.astro';
 import { canonicalSeasonNumber } from '../../lib/compareRows';
+import { splitDriverName } from '../../lib/db/circuits';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { resizedImageSrcset, resizedImageUrl } from '../../lib/imageResize';
 import { isChampionshipSeason } from '../../lib/results/shared';
@@ -26,7 +27,7 @@ try {
   console.error('Failed to load the Spotter Guide:', err);
   loadError = true;
 }
-const cars = guide?.cars ?? [];
+const cars = (guide?.cars ?? []).map((c) => ({ ...c, ...splitDriverName(c.name) }));
 const carNames = [...new Set(cars.flatMap((c) => displayCarNameOrNull(c.carName) ?? []))].sort();
 const seasons = guide?.seasons ?? [];
 const currentSeason = seasons.find((s) => s.is_current) ?? seasons[0];
@@ -107,7 +108,6 @@ const optionClass = 'bg-brand-ink text-white';
             data-team={entry.team?.name ?? ''}
             data-team-id={entry.team?.id ?? ''}
             data-team-colour={entry.team?.colour ?? ''}
-            data-note={entry.note}
             data-profile={entry.profileHref ?? ''}
             data-image={entry.imageUrl ? resizedImageUrl(entry.imageUrl, { width: 440 }) : ''}
             aria-label={`Number ${entry.number}, ${entry.name}`}
@@ -128,9 +128,8 @@ const optionClass = 'bg-brand-ink text-white';
                 />
               )}
             </span>
-            <span class="spotter-name">{entry.name}</span>
+            <span class="spotter-name"><span>{`${entry.first} `}</span><span>{entry.last}</span></span>
             <span class="spotter-flag"><DriverFlag nationality1={entry.nationality1} nationality2={entry.nationality2} /></span>
-            <span class="spotter-note">{entry.note}</span>
           </button>
         ))}
       </div>

@@ -220,6 +220,17 @@ export function shortDriverName(name: string): string {
   return `${parts[0].charAt(0)}. ${parts[parts.length - 1]}`;
 }
 
+/** Words that belong to the surname after them: "Mike de Almeida" is "Mike" and "de Almeida". */
+const SURNAME_PREFIXES = new Set(['da', 'de', 'del', 'den', 'der', 'di', 'du', 'la', 'le', 'van', 'von']);
+
+/** A name on two lines. Middle names and initials stay with the first name; a one-word name has no last name. */
+export function splitDriverName(name: string): { first: string; last: string } {
+  const parts = displayDriverName(name).trim().split(/\s+/);
+  let at = Math.max(1, parts.length - 1);
+  while (at > 1 && SURNAME_PREFIXES.has(parts[at - 1].toLowerCase())) at--;
+  return { first: parts.slice(0, at).join(' '), last: parts.slice(at).join(' ') };
+}
+
 /**
  * "August 5, 2026", the site's one date format. A bare 'YYYY-MM-DD' is read as a local date, because `new
  * Date()` takes it as UTC midnight and can show the previous day.

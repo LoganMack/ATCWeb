@@ -4,11 +4,12 @@
  * season lists the active drivers; a past one lists everyone who raced in it.
  */
 import { normaliseLogoColour } from './circuitCategory';
+import { displayDriverName } from './db/circuits';
 import { getDrivers, restGet, type Driver, type SupabaseEnv } from './db/client';
 import type { Season } from './db/seasons';
 import { getFilterSeasons } from './seasonFilter';
 import { getTeamRosterWithTeamsForSeason } from './db/teams';
-import { driverHref, isDriverHidden } from './privacy';
+import { driverHref } from './privacy';
 import { loadSeasonNumberBook, shownCarNumber, type SeasonNumberBook } from './seasonCarNumbers';
 import { SPOTTER_BUCKET } from './spotterRenders';
 
@@ -41,8 +42,6 @@ export interface SpotterCar {
   carName: string | null;
   /** Null for a car with no plain picture, or no car at all. */
   imageUrl: string | null;
-  /** Shown in place of a livery; empty when there is one, or when the driver hides their name. */
-  note: string;
 }
 
 /** One row of the spotter_season_drivers view. */
@@ -93,7 +92,7 @@ export function buildSpotterCars(input: {
         {
           driverId: driver.id,
           number,
-          name: driver.name,
+          name: displayDriverName(driver.name),
           profileHref: driverHref(driver),
           className: seasonDriverOf?.get(driver.id)?.class_name ?? driver.driver_classes?.name ?? '',
           team: team
@@ -105,7 +104,6 @@ export function buildSpotterCars(input: {
           imageUrl: render
             ? `${input.storageUrl}/storage/v1/object/public/${SPOTTER_BUCKET}/${render.image_path}`
             : ((carName && PLAIN_PICTURES[carName]) ?? null),
-          note: render || isDriverHidden(driver) ? '' : 'No livery picture yet',
         },
       ];
     })
