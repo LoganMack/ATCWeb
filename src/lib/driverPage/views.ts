@@ -22,13 +22,26 @@ export const PROFILE_VIEWS = [
   { key: 'awards', label: 'Awards' },
   { key: 'moves', label: 'Career Moves' },
   { key: 'news', label: 'News' },
-  { key: 'account', label: 'My Account', ownerOnly: true },
+  { key: 'liveries', label: 'Liveries', ownerOnly: true },
+  { key: 'account', label: 'Account & Privacy', ownerOnly: true },
+  { key: 'notifications', label: 'Email Notifications', ownerOnly: true },
+  { key: 'incident-management', label: 'Incident Management', ownerOnly: true },
+  { key: 'interview-management', label: 'Interview Management', ownerOnly: true },
 ] as const satisfies readonly ProfileView[];
 
 export type ProfileViewKey = (typeof PROFILE_VIEWS)[number]['key'];
 
 /** The view a profile opens on, and the one used when the asked-for view can't be shown. */
 export const DEFAULT_PROFILE_VIEW: ProfileViewKey = 'races';
+
+/** The driver's own view that Edit Profile and the header's My Profile link open. */
+export const DEFAULT_ACCOUNT_VIEW: ProfileViewKey = 'liveries';
+
+/** True for the driver's own private views, the ones the profile is edited in. */
+export function isAccountView(key: ProfileViewKey): boolean {
+  const view: ProfileView | undefined = PROFILE_VIEWS.find((v) => v.key === key);
+  return view?.ownerOnly === true;
+}
 
 /** The two ways positions, wins and the rest are counted: against the whole field, or within the class. */
 export const PROFILE_COUNTS = ['overall', 'class'] as const;

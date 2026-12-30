@@ -16,7 +16,7 @@ const BOT_CHECK_PAGES: Record<string, string> = {
   '/src/pages/login.astro': 'login',
   '/src/pages/forgot-password.astro': 'reset',
   '/src/pages/broadcaster.astro': 'reset',
-  // The profile's Reset password is rendered by ProfileSettingsTabs; the page imports the script.
+  // The profile's Reset Password popup is in ProfileAccountPanel; the page imports the script.
   '/src/pages/drivers/[id].astro': '',
 };
 
@@ -32,7 +32,7 @@ describe('the bot check placement (BR1.1, BR1.3)', () => {
       if (action) expect(page, path).toContain(`<BotCheck siteKey={siteKey} action="${action}" />`);
     }
     expect(SRC['/src/components/driverProfile/ProfileAccountPanel.astro']).toContain(
-      '<BotCheck siteKey={botCheckSiteKey} action="reset" />',
+      '<BotCheck siteKey={botCheckSiteKey} action="reset" lazy />',
     );
   });
 

@@ -12,6 +12,7 @@ import TeamLogo from '../../components/TeamLogo.astro';
 import DriverFlag from '../../components/DriverFlag.astro';
 import IconTip from '../../components/IconTip.astro';
 import { canonicalSeasonNumber } from '../../lib/compareRows';
+import type { ProfileViewKey } from '../../lib/driverPage/views';
 import { resolveSupabaseEnv, getDriverProfileById } from '../../lib/db/client';
 import { getSiteSettings } from '../../lib/db/assets';
 import { getEvents } from '../../lib/db/events';
@@ -113,7 +114,7 @@ if (Astro.request.method === 'POST') {
 const profileFlash: { kind: 'ok' | 'error'; message: string } | null =
   isOwner && !editingState && Astro.url.searchParams.get('saved') ? { kind: 'ok', message: 'Profile saved.' } : null;
 
-// My Account's data, read only for the owner, alongside the loads below, and never cached (BR5.2,
+// The driver's own views' data, read only for the owner, alongside the loads below, and never cached (BR5.2,
 // NFR2.1, NFR3.1).
 const ownerDataPromise: Promise<OwnerProfileData | null> =
   isOwner && session ? loadOwnerProfile(supabaseEnv, session) : Promise.resolve(null);
@@ -123,30 +124,32 @@ const actionNotices: { email: InPlaceResult | null; password: InPlaceResult | nu
     ? inPlaceStatusMessage('reset-password', Astro.url.searchParams.get(IN_PLACE_STATUS_PARAMS['reset-password']))
     : null,
 };
-// My Account's Incident Management section (U5): the owner's list and its View Incident rows, read alongside the loads
+// The Incident Management view (U5): the owner's list and its View Incident rows, read alongside the loads
 // below; a failure shows a message there only (NFR3.1, NFR4.2).
 const incidentDataPromise: Promise<IncidentPanelData | null> =
   isOwner && session ? loadIncidentPanel(supabaseEnv, session.accessToken, driverId) : Promise.resolve(null);
 const incidentNotice = isOwner ? incidentStatusMessage(Astro.url.searchParams.get(INCIDENT_STATUS_PARAM)) : null;
-// Its Interviews section (U6): the account's own uploads, read alongside the same loads (NFR3.1, NFR4.3).
+// The Interview Management view (U6): the account's own uploads, read alongside the same loads (NFR3.1, NFR4.3).
 const interviewsPromise: Promise<MyInterviewRow[] | null> =
   isOwner && session ? loadMyInterviews(supabaseEnv, { accessToken: session.accessToken, userId: session.user.id }) : Promise.resolve(null);
 const interviewNotice = isOwner ? interviewStatusMessage(Astro.url.searchParams.get(INTERVIEW_STATUS_PARAM)) : null;
-// Its Liveries section (profile-liveries FR5): only league drivers, which every owner here is (isOwner needs a
+// The Liveries view (profile-liveries FR5): only league drivers, which every owner here is (isOwner needs a
 // linked driver). Thumbnails are signed in one batch; nothing larger is read (NFR3).
 const liveriesPromise: Promise<LiveriesPanelData | null> =
   isOwner && session ? loadMyLiveries(supabaseEnv, { accessToken: session.accessToken, userId: session.user.id }) : Promise.resolve(null);
 const liveryNotice = isOwner ? liveryStatusMessage(Astro.url.searchParams.get(LIVERY_STATUS_PARAM)) : null;
 const requestedTab = Astro.url.searchParams.get('tab');
-/** The My Account section to scroll to: a no-JavaScript action comes back to its own section. */
-const accountSection =
+/** The driver's own view a link or a no-JavaScript action opens (src/scripts/driverProfile.ts). */
+const openView: ProfileViewKey | undefined =
   incidentNotice || requestedTab === 'incidents'
-    ? 'incidents'
+    ? 'incident-management'
     : interviewNotice || requestedTab === 'interviews'
-      ? 'interviews'
+      ? 'interview-management'
       : liveryNotice || requestedTab === 'liveries'
         ? 'liveries'
-        : undefined;
+        : actionNotices.email || actionNotices.password
+          ? 'account'
+          : undefined;
 const startEditing = isOwner && (editingState !== null || Astro.url.searchParams.get('edit') === '1');
 
 let loadError: string | null = null;
@@ -221,7 +224,7 @@ const [ownerData, incidentData, interviewRows, liveryData] = await Promise.all([
   interviewsPromise,
   liveriesPromise,
 ]);
-// For the owner, one form holds the header (photo, bio) and My Account (the five choices), so Save
+// For the owner, one form holds the header (photo, bio) and their own views (the five choices), so Save
 // Profile posts them together; the header's Save Profile button is linked to it with form=.
 const ProfileTag = isOwner ? 'form' : 'div';
 const profileFormAttrs = isOwner
@@ -257,7 +260,7 @@ const pageDescription = privateProfile
     : 'Driver profile.';
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-// After the shared header, so no-store wins: a failed load, and every owner render (My Account).
+// After the shared header, so no-store wins: a failed load, and every owner render (their own views).
 if (loadError || isOwner) markUncacheable(Astro);
 ---
 
@@ -274,12 +277,12 @@ if (loadError || isOwner) markUncacheable(Astro);
             {profileFlash.message}
           </p>
         )}
-        <!-- For the driver themselves the header and My Account sit in one form: opening My Account, or the
-             nav's Edit Profile button, switches it into editing mode (src/scripts/profileEditing.ts). -->
+        <!-- For the driver themselves the header and their own views sit in one form: opening one of them, or
+             the nav's Edit Profile button, switches it into editing mode (src/scripts/profileEditing.ts). -->
         <ProfileTag {...profileFormAttrs}>
         {isOwner && <input type="hidden" name="intent" value="save-profile" />}
         {isOwner && ownerData?.settingsLoaded && <input type="hidden" name="settings_loaded" value="1" />}
-        <div data-driver-profile data-count="overall" data-season={season ?? undefined} data-open-section={accountSection}>
+        <div data-driver-profile data-count="overall" data-season={season ?? undefined} data-open-view={openView}>
         <header class="reveal relative rounded-xl border border-white/10 bg-brand-primary/10 p-4 sm:p-6" data-testid="driver-header">
           <!-- Its own clipped layer, so the icons' hover names can still leave the banner. -->
           {driver.car_number !== null && (
@@ -416,7 +419,7 @@ if (loadError || isOwner) markUncacheable(Astro);
                   notice: incidentNotice,
                 }}
                 interviews={{ rows: interviewRows, notice: interviewNotice }}
-                liveries={{ data: liveryData, notice: liveryNotice, linked: true }}
+                liveries={{ data: liveryData, notice: liveryNotice }}
               />
             )}
           </div>
@@ -440,9 +443,9 @@ if (loadError || isOwner) markUncacheable(Astro);
     import '../../scripts/driverProfile';
     // The Races view's graphs: zoom and fullscreen.
     import '../../scripts/finishChart';
-    // Reset password's bot check widget (sign-up abuse WF4); inert unless My Account renders it.
+    // Reset password's bot check widget (sign-up abuse WF4); loaded when its popup opens.
     import '../../scripts/botCheck';
-    // My Account's Incident Management popups (U5) and its View Incident details popup.
+    // The Incident Management popups (U5) and its View Incident details popup.
     import '../../scripts/incidentManagement';
     import '../../scripts/incidentDetails';
     // Its Interviews download, confirm popup and in-place delete (U6).

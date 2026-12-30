@@ -5,6 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import HEADERS from '../../public/_headers?raw';
+import { PROFILE_VIEWS } from '../../src/lib/driverPage/views';
 
 const raw = (files: Record<string, unknown>) => files as Record<string, string>;
 const ASTRO = raw(import.meta.glob('/src/**/*.astro', { query: '?raw', import: 'default', eager: true }));
@@ -387,7 +388,7 @@ describe('front-end loading (U5)', () => {
     expect(users).not.toContain('privacy settings follow the account');
   });
 
-  it('renders My Account only for the owner, with no Save/Cancel under the bio (U3: BR4.2, BR5.1, NFR2.2)', () => {
+  it('renders the driver’s own views only for the owner, with no Save/Cancel under the bio (U3: BR4.2, BR5.1, NFR2.2)', () => {
     const page = ASTRO['/src/pages/drivers/[id].astro'];
     expect(page.match(/<ProfileAccountPanel\b/g)).toHaveLength(1);
     expect(page).toMatch(/\{isOwner && ownerData && \(\s*<ProfileAccountPanel\b/);
@@ -429,18 +430,14 @@ describe('front-end loading (U5)', () => {
     expect(cancel![1]).toMatch(/role="tooltip">Cancel</);
   });
 
-  it('stacks the five My Account sections, Liveries first, with the five checkboxes and the in-place buttons (U3: C4)', () => {
+  it('gives each of the driver’s own views a card, with the five checkboxes and the in-place buttons (U3: C4)', () => {
     const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
-    const sections = [...tabs.matchAll(/data-account-section="(\w+)"[^>]*>\s*<h2[^>]*>([^<]+)<\/h2>/g)].map(
-      (m) => `${m[1]}: ${m[2]}`,
-    );
-    expect(sections).toEqual([
-      'liveries: Liveries',
-      'privacy: Profile &amp; Privacy',
-      'notifications: Email Notifications',
-      'incidents: Incident Management',
-      'interviews: Interviews',
-    ]);
+    const cards = [
+      ...tabs.matchAll(/\{\.\.\.panel\('([\w-]+)'\)\}>\s*<h2[^>]*>\{profileViewTitle\('([\w-]+)'\)\}<\/h2>/g),
+    ];
+    const own = PROFILE_VIEWS.filter((v) => 'ownerOnly' in v).map((v) => v.key);
+    expect(cards.map((m) => m[1])).toEqual(own);
+    expect(cards.map((m) => m[2])).toEqual(own);
     for (const [name, label] of [
       ['hide_profile', 'Hide Profile from Anonymous Users'],
       ['hide_name', 'Hide Name from Anonymous Users'],
@@ -452,7 +449,12 @@ describe('front-end loading (U5)', () => {
     }
     expect(tabs).toMatch(/Waiting for you to confirm \{pendingEmail\}/);
     expect(tabs).toMatch(/name="intent"\s+value="change-email"/);
-    expect(tabs).toMatch(/name="intent"\s+value="reset-password"/);
+    expect(tabs).toMatch(/data-in-place-intent="change-email"[^>]*>\s*Submit\s*</);
+    expect(tabs).toMatch(/data-reset-password-open[^>]*>\s*Reset Password\s*</);
+    // The check and the button that sends the email are only in the popup.
+    const popup = tabs.slice(tabs.indexOf('data-reset-password-dialog'));
+    expect(popup).toContain('data-in-place-intent="reset-password"');
+    expect(popup).toContain('<BotCheck');
     for (const button of tabs.match(/<button[^>]*>/g) ?? []) expect(button).toMatch(/class="btn btn-/);
   });
 
@@ -480,7 +482,7 @@ describe('the Incident Management tab (U5: BR11.4-BR11.14, NFR1.8, NFR2.1)', () 
   it('fills the incidents section and renders only in the owner’s uncacheable render', () => {
     const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
     expect(tabs).toMatch(
-      /data-account-section="incidents"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>\s*<IncidentManagementPanel\b/,
+      /panel\('incident-management'\)\}>\s*<h2[^>]*>[^<]*<\/h2>\s*<IncidentManagementPanel\b/,
     );
     expect(importersOf('/src/components/IncidentManagementPanel.astro')).toEqual([
       '/src/components/driverProfile/ProfileAccountPanel.astro',
@@ -560,9 +562,7 @@ describe('the Interviews tab (U6: BR12.1, BR12.6, BR12.7, NFR2.1)', () => {
 
   it('fills the interviews section and renders only in the owner’s uncacheable render', () => {
     const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
-    expect(tabs).toMatch(
-      /data-account-section="interviews"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>\s*<InterviewsPanel\b/,
-    );
+    expect(tabs).toMatch(/panel\('interview-management'\)\}>\s*<h2[^>]*>[^<]*<\/h2>\s*<InterviewsPanel\b/);
     expect(tabs).not.toContain("You haven't uploaded any interviews yet.");
     expect(importersOf('/src/components/InterviewsPanel.astro')).toEqual([
       '/src/components/driverProfile/ProfileAccountPanel.astro',
@@ -607,7 +607,7 @@ describe('the profile settings polish (profile-liveries FR2-FR4)', () => {
 
   it('puts email and password side by side on wide screens, with a 40ch "Change Email" box (FR2.1-FR2.3)', () => {
     expect(tabs).toMatch(
-      /<div class="grid gap-6 lg:grid-cols-2"[^>]*>\s*<section[^>]*>\s*<h3[^>]*>Email<\/h3>/,
+      /<div class="mb-6 grid gap-6 lg:grid-cols-2"[^>]*>\s*<section[^>]*>\s*<h3[^>]*>Email<\/h3>/,
     );
     expect(tabs).toMatch(/<h3 class="font-display text-xl">Password<\/h3>[\s\S]*?<\/section>\s*<\/div>/);
     expect(tabs).toMatch(
@@ -652,10 +652,8 @@ describe('the Liveries tab (profile-liveries FR5, NFR3-NFR6)', () => {
   const PAGE = ASTRO[`${P}drivers/[id].astro`];
   const tabs = ASTRO['/src/components/driverProfile/ProfileAccountPanel.astro'];
 
-  it('fills the liveries section only for linked accounts, in the owner’s uncacheable render (FR5.1)', () => {
-    expect(tabs).toMatch(
-      /\{liveries\.linked && \(\s*<section[^>]*data-account-section="liveries"[^>]*>\s*<h2[^>]*>Liveries<\/h2>\s*<LiveriesPanel\b/,
-    );
+  it('fills the Liveries view in the owner’s uncacheable render (FR5.1)', () => {
+    expect(tabs).toMatch(/panel\('liveries'\)\}>\s*<h2[^>]*>[^<]*<\/h2>\s*<LiveriesPanel\b/);
     expect(importersOf('/src/components/LiveriesPanel.astro')).toEqual([
       '/src/components/driverProfile/ProfileAccountPanel.astro',
     ]);

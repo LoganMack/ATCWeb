@@ -175,7 +175,7 @@ describe('the charts', () => {
 });
 
 describe('the view list', () => {
-  it('gives Awards and Career Moves their own views, and My Account to the owner only', () => {
+  it('gives Awards and Career Moves their own views, and the private ones to the owner only', () => {
     expect(profileViewsFor(false).map((v) => v.label)).toEqual([
       'Seasons',
       'Races',
@@ -186,11 +186,21 @@ describe('the view list', () => {
       'Career Moves',
       'News',
     ]);
-    expect(profileViewsFor(true).at(-1)?.key).toBe('account');
+    expect(
+      profileViewsFor(true)
+        .slice(8)
+        .map((v) => v.label),
+    ).toEqual([
+      'Liveries',
+      'Account & Privacy',
+      'Email Notifications',
+      'Incident Management',
+      'Interview Management',
+    ]);
     expect(new Set(PROFILE_VIEWS.map((v) => v.key)).size).toBe(PROFILE_VIEWS.length);
   });
 
-  it('falls back to Races for an unknown view, a view one season hides, and a visitor’s My Account', () => {
+  it('falls back to Races for an unknown view, a view one season hides, and an owner’s view asked for by a visitor', () => {
     const visitor = { season: null, isOwner: false };
     expect(resolveProfileView('splits', visitor)).toBe('splits');
     expect(resolveProfileView('nope', visitor)).toBe('races');

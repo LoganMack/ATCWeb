@@ -11,7 +11,7 @@ How `/drivers/<id>` is put together, and how to add to it.
 - **What to look at** is a list of views. Each fact has one home: a view never repeats another view's table. With one season picked, the totals card shows its awards and moves as short tags; the full lists are in Awards and Career Moves.
 - A chart is there only when it shows something its table doesn't. Splits and Best Laps have none.
 
-The totals card above the views follows both filters. My Account is the owner's own view, and opening it is the same thing as pressing Edit Profile.
+The totals card above the views follows both filters. The owner also gets their own private views (Liveries, Account & Privacy, Email Notifications, Incident Management and Interview Management). Opening one is the same thing as pressing Edit Profile, and unsaved changes are kept between them.
 
 ## Where things are
 
@@ -35,7 +35,7 @@ The totals card above the views follows both filters. My Account is the owner's 
 
 Nothing else needs changing. Reuse what is there first: `ProfileFigure` for a chart with a title and key, `ClassKey`, `SeasonTag`, `MoveTags`, and the site's sortable table, badges and empty states.
 
-To add an account section, add a card with `data-account-section` to `ProfileAccountPanel.astro`.
+To add a private view for the owner, add its entry with `ownerOnly` and its icon the same way, then a card with `panel('<key>')` to `ProfileAccountPanel.astro`.
 
 ## Follow the filters
 

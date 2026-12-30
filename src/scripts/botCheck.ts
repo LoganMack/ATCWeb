@@ -132,12 +132,22 @@ export function resetBotChecks(): void {
   }
 }
 
-/** Renders every bot check on the page that has not been rendered yet. */
+/** Renders a lazy bot check once its popup is open; one that failed earlier is tried again. */
+export function mountBotCheck(root: ParentNode): void {
+  const wrapper = root.querySelector<HTMLElement>('[data-bot-check]');
+  if (!wrapper) return;
+  if (wrapper.dataset.botCheckMounted !== 'true') {
+    wrapper.dataset.botCheckMounted = 'true';
+    void mount(wrapper);
+  } else if (!failureRegion(wrapper)?.classList.contains('hidden')) retry(wrapper);
+}
+
+/** Renders every bot check on the page that has not been rendered yet, except the lazy ones. */
 export function initBotChecks(): void {
   for (const container of [...widgets.keys()]) {
     if (!container.isConnected) widgets.delete(container);
   }
-  document.querySelectorAll<HTMLElement>('[data-bot-check]').forEach((wrapper) => {
+  document.querySelectorAll<HTMLElement>('[data-bot-check]:not([data-bot-check-lazy])').forEach((wrapper) => {
     if (wrapper.dataset.botCheckMounted === 'true') return;
     wrapper.dataset.botCheckMounted = 'true';
     void mount(wrapper);

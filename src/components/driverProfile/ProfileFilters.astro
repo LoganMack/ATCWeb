@@ -16,7 +16,7 @@ const selectClass =
 ---
 
 <div class="min-w-0">
-  <div class="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--sticky-header-offset)+0.5rem)]">
+  <div class="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--sticky-header-offset)+0.5rem)] lg:max-h-[calc(100vh-var(--sticky-header-offset)-1rem)] lg:overflow-y-auto">
     <div class="grid grid-cols-2 gap-3 rounded-xl border border-white/10 bg-brand-ink p-4 sm:grid-cols-3 lg:grid-cols-1">
       <label class="flex min-w-0 flex-col gap-1.5">
         <span class={labelClass}>Season</span>
@@ -41,7 +41,9 @@ const selectClass =
       </label>
     </div>
     <nav aria-label="Profile views" class="hidden flex-col gap-1 lg:flex" data-testid="profile-view-list">
-      {views.map((v) => (
+      {views.map((v, i) => (
+        <>
+        {v.ownerOnly && !views[i - 1]?.ownerOnly && <div class="my-2 border-t border-white/10" aria-hidden="true"></div>}
         <button
           type="button"
           data-profile-view={v.key}
@@ -54,6 +56,7 @@ const selectClass =
           <ViewIcon view={v.key as ProfileViewKey} />
           {v.label}
         </button>
+        </>
       ))}
     </nav>
   </div>

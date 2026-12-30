@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 /**
  * The driver profile on a page: switching views, Count and Season, a slow season load overtaken by a newer one,
- * award tags copied into place, and My Account opening and leaving with editing.
+ * award tags copied into place, and the driver's own views opening and leaving with editing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initDriverProfile, profileQuery } from '../../src/scripts/driverProfile';
+import { profileQuery } from '../../src/scripts/driverProfile';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -43,11 +43,11 @@ const awards = `
 
 const VIEWS = ['seasons', 'races', 'splits', 'laps', 'awards'];
 function page({ owner = false, section = '' } = {}): string {
-  const views = owner ? [...VIEWS, 'account'] : VIEWS;
+  const views = owner ? [...VIEWS, 'liveries', 'account', 'notifications'] : VIEWS;
   const only = (v: string) => (v === 'seasons' ? 'data-all-seasons-only' : '');
   return `
   <form data-profile-form data-editing="false">
-    <div data-driver-profile data-season="" data-open-section="${section}">
+    <div data-driver-profile data-season="" data-open-view="${section}">
       <select data-profile-season><option value="">All</option></select>
       <select data-profile-count><option value="overall"></option><option value="class"></option></select>
       <select data-profile-view-select>${views.map((v) => `<option value="${v}" ${only(v)}></option>`).join('')}</select>
@@ -56,14 +56,26 @@ function page({ owner = false, section = '' } = {}): string {
       <div data-driver-awards="/awards"></div>
       ${
         owner
-          ? `<section data-driver-panel="account" class="hidden">
-              <input type="checkbox" name="hide_name" data-held-setting />
-              <div data-account-section="interviews"></div>
+          ? `<div data-account-views class="hidden">
+              <section data-driver-panel="liveries" class="hidden"></section>
+              <section data-driver-panel="account" class="hidden">
+                <input type="checkbox" name="hide_name" data-held-setting />
+                <button type="button" data-reset-password-open></button>
+              </section>
+              <section data-driver-panel="notifications" class="hidden"></section>
+              <p data-in-place-status="reset-password">old</p>
+              <dialog data-reset-password-dialog>
+                <div data-in-place="reset-password">
+                  <input type="hidden" name="cf-turnstile-response" value="token" />
+                  <p data-in-place-status="reset-password">old</p>
+                  <button type="button" data-in-place-intent="reset-password">Send Email</button>
+                </div>
+              </dialog>
               <dialog data-profile-discard-dialog>
                 <button type="button" data-profile-keep-editing></button>
                 <button type="button" data-profile-discard></button>
               </dialog>
-            </section>`
+            </div>`
           : ''
       }
     </div>
@@ -74,7 +86,7 @@ let fetched: string[];
 async function open(search = '', options = {}): Promise<void> {
   window.history.replaceState(null, '', `/drivers/x${search}`);
   document.body.innerHTML = page(options);
-  initDriverProfile();
+  document.dispatchEvent(new Event('astro:page-load')); // both scripts start from it, as on the site
   await settle();
 }
 
@@ -164,25 +176,39 @@ describe('Season', () => {
   });
 });
 
-describe('My Account', () => {
-  it('opens editing and stays out of the address; leaving with nothing changed asks nothing', async () => {
+describe('the driver’s own views', () => {
+  it('open editing and go into the address; leaving with nothing changed asks nothing', async () => {
     await open('', { owner: true });
     click('[data-profile-view="account"]');
     expect($('form').dataset.editing).toBe('true');
     expect(shown()).toEqual(['account']);
-    expect(window.location.search).toBe('');
+    expect($('[data-account-views]').classList.contains('hidden')).toBe(false);
+    expect(window.location.search).toBe('?view=account');
     click('[data-profile-view="splits"]');
     expect($('form').dataset.editing).toBe('false');
     expect(shown()).toEqual(['splits']);
+    expect($('[data-account-views]').classList.contains('hidden')).toBe(true);
   });
 
-  it('asks before leaving unsaved changes: Keep editing stays, Discard goes where asked', async () => {
+  it('keep unsaved changes from one to the next without asking', async () => {
+    await open('', { owner: true });
+    click('[data-profile-view="account"]');
+    const box = $<HTMLInputElement>('[data-held-setting]');
+    box.checked = true;
+    click('[data-profile-view="notifications"]');
+    expect(shown()).toEqual(['notifications']);
+    expect($<HTMLDialogElement>('[data-profile-discard-dialog]').open).toBe(false);
+    expect(box.checked).toBe(true);
+    expect($('form').dataset.editing).toBe('true');
+  });
+
+  it('ask before leaving unsaved changes: Keep editing stays, Discard goes where asked', async () => {
     await open('', { owner: true });
     click('[data-profile-view="account"]');
     const box = $<HTMLInputElement>('[data-held-setting]');
     box.checked = true;
     click('[data-profile-view="splits"]');
-    expect($<HTMLDialogElement>('dialog').open).toBe(true);
+    expect($<HTMLDialogElement>('[data-profile-discard-dialog]').open).toBe(true);
     expect(shown()).toEqual(['account']);
     click('[data-profile-keep-editing]');
     expect(shown()).toEqual(['account']);
@@ -192,26 +218,71 @@ describe('My Account', () => {
     expect(box.checked).toBe(false);
   });
 
-  it('scrolls once to the section a link names', async () => {
+  it('open from an address or from the view a link names, which replaces its edit and tab', async () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
-    await open('', { owner: true, section: 'interviews' });
+    await open('?view=notifications', { owner: true });
+    expect(shown()).toEqual(['notifications']);
+    expect($('form').dataset.editing).toBe('true');
     expect(scroll).not.toHaveBeenCalled();
-    click('[data-profile-view="account"]');
-    click('[data-profile-view="races"]');
-    click('[data-profile-view="account"]');
+    await open('?edit=1&tab=privacy', { owner: true, section: 'account' });
+    expect(shown()).toEqual(['account']);
+    expect(window.location.search).toBe('?view=account');
     expect(scroll).toHaveBeenCalledTimes(1);
     scroll.mockRestore();
+  });
+
+  it('still ask about unsaved changes after a fragment announces the page again', async () => {
+    await open('?view=account', { owner: true });
+    document.dispatchEvent(new Event('astro:page-load'));
+    $<HTMLInputElement>('[data-held-setting]').checked = true;
+    document.dispatchEvent(new Event('astro:page-load'));
+    click('[data-profile-view="races"]');
+    expect($<HTMLDialogElement>('[data-profile-discard-dialog]').open).toBe(true);
+    expect(shown()).toEqual(['account']);
+  });
+
+  it('are not opened for a visitor', async () => {
+    await open('?view=account');
+    expect(shown()).toEqual(['races']);
+  });
+});
+
+describe('Reset Password', () => {
+  const statuses = () =>
+    [...document.querySelectorAll('[data-in-place-status="reset-password"]')].map((s) => s.textContent);
+  const answer = (ok: boolean, message: string) =>
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ ok, message }))));
+
+  it('asks in a popup first, stays open on a failure and closes once the email is sent', async () => {
+    await open('?view=account', { owner: true });
+    const dialog = $<HTMLDialogElement>('[data-reset-password-dialog]');
+    expect(dialog.open).toBe(false);
+    click('[data-reset-password-open]');
+    expect(dialog.open).toBe(true);
+    expect(statuses()).toEqual(['', '']);
+    answer(false, 'Please complete the check and try again.');
+    click('[data-in-place-intent="reset-password"]');
+    await settle();
+    expect(dialog.open).toBe(true);
+    expect(statuses()[1]).toBe('Please complete the check and try again.');
+    answer(true, 'Sent.');
+    click('[data-in-place-intent="reset-password"]');
+    await settle();
+    expect(dialog.open).toBe(false);
+    expect(statuses()[0]).toBe('Sent.');
   });
 });
 
 describe('profileQuery', () => {
-  it('leaves defaults and My Account out and keeps other parameters', () => {
+  it('leaves defaults out and keeps other parameters', () => {
     expect(profileQuery('?saved=1&view=laps', { view: 'races', count: 'overall', season: null })).toBe(
       '?saved=1',
     );
     expect(profileQuery('', { view: 'moves', count: 'class', season: 17 })).toBe(
       '?view=moves&count=class&season=17',
     );
-    expect(profileQuery('', { view: 'account', count: 'overall', season: null })).toBe('');
+    expect(profileQuery('?edit=1&tab=x', { view: 'account', count: 'overall', season: null })).toBe(
+      '?view=account',
+    );
   });
 });

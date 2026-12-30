@@ -27,7 +27,7 @@ import {
   normalisePath,
   refreshSession,
 } from './lib/auth';
-import { contentSecurityPolicy, isBotCheckPath, newCspNonce } from './lib/csp';
+import { contentSecurityPolicy, newCspNonce } from './lib/csp';
 import {
   REFRESH_MARKER_TTL_SECONDS,
   cacheKeyUrl,
@@ -89,7 +89,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
 };
 
-/** `turnstile`: this is a bot-check page and a site key is set, so the CSP allows Turnstile (BR1.6). */
+/** `turnstile`: a site key is set, so the CSP allows Turnstile (BR1.6). */
 function withSecurityHeaders(response: Response, turnstile: boolean): Response {
   const headers = {
     ...SECURITY_HEADERS,
@@ -222,7 +222,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const cache = context.locals.runtime?.caches?.default;
   const cacheEligible = Boolean(cache) && context.request.method === 'GET' && cacheAnonymous;
   const cacheKey = cacheKeyUrl(context.url);
-  const allowTurnstile = isBotCheckPath(context.url.pathname) && botCheckSiteKey(context.locals) !== '';
+  const allowTurnstile = botCheckSiteKey(context.locals) !== '';
 
   // --- Edge cache read ------------------------------------------------------
   // fresh: HIT. stale: STALE now, and the page renders again in the background (one refresh per key at a
