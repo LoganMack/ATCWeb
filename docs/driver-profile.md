@@ -8,7 +8,7 @@ How `/drivers/<id>` is put together, and how to add to it.
 
 - **Who** is the banner: name, number, photo and bio, then one line of class, flag, team, kudos, Hall of Fame and status.
 - **How to count** is two filters that apply to everything they can. _Season_ narrows the page to one season. _Count_ switches between positions against the whole field (Overall) and within the class (Class).
-- **What to look at** is a list of views. Each fact has one home: a view never repeats another view's table. The one exception is the award and move tags in the Seasons table, which are short labels for the full lists in Awards and Career Moves.
+- **What to look at** is a list of views. Each fact has one home: a view never repeats another view's table. With one season picked, the totals card shows its awards and moves as short tags; the full lists are in Awards and Career Moves.
 - A chart is there only when it shows something its table doesn't. Splits and Best Laps have none.
 
 The totals card above the views follows both filters. My Account is the owner's own view, and opening it is the same thing as pressing Edit Profile.

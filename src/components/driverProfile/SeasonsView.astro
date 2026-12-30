@@ -4,35 +4,36 @@ import CarLogos from '../CarLogos.astro';
 import ClassBadge from '../ClassBadge.astro';
 import TeamLogo from '../TeamLogo.astro';
 import ClassKey from './ClassKey.astro';
-import MoveTags from './MoveTags.astro';
 import ProfileFigure from './ProfileFigure.astro';
 import ProfileView from './ProfileView.astro';
 import Trophy from './Trophy.astro';
 import { classFill, positionBars } from '../../lib/driverPage/charts';
-import type { CareerMove, ClassMove } from '../../lib/driverPage/helpers';
 import { PROFILE_COUNTS } from '../../lib/driverPage/views';
 import { displayCarName } from '../../lib/versionTags';
 import type { DriverCareerSeasonRow } from '../../lib/results/careerStats';
 
 interface Props {
   rows: DriverCareerSeasonRow[];
-  careerMoves: CareerMove[];
-  classMoves: ClassMove[];
 }
-const { rows, careerMoves, classMoves } = Astro.props;
+const { rows } = Astro.props;
 
 const classNames = [...new Set([...rows].reverse().map((r) => r.className))];
 // Each counted column is rendered once per count with its own sort key, so sorting reads the set on show.
 const COUNT_COLUMNS = [
-  { key: 'wins', classKey: 'classWins', label: 'Wins', field: 'wins' },
-  { key: 'poles', classKey: 'classPoles', label: 'Poles', field: 'poles' },
-  { key: 'podiums', classKey: 'classPodiums', label: 'Podiums', field: 'podiums' },
-  { key: 'top5s', classKey: 'classTop5s', label: 'Top 5s', field: 'top5s' },
+  { key: 'wins', classKey: 'classWins', label: 'Wins', field: 'wins', phone: true },
+  { key: 'poles', classKey: 'classPoles', label: 'Poles', field: 'poles', phone: false },
+  { key: 'podiums', classKey: 'classPodiums', label: 'Podiums', field: 'podiums', phone: true },
+  { key: 'top5s', classKey: 'classTop5s', label: 'Top 5s', field: 'top5s', phone: false },
 ] as const;
-const th = 'py-2 pr-2 font-medium align-middle';
-const num = 'py-2 pr-2 text-center text-white/70';
-// A driver with two class rows in a season gets that season's awards and moves on the first of them only.
-const firstRowOf = (r: DriverCareerSeasonRow) => rows.find((o) => o.season.number === r.season.number) === r;
+// The table never scrolls sideways: the sort arrow takes no width of its own, and phones keep only the
+// main columns, with just the position of the count on show.
+const th = 'py-2 pr-1.5 xl:pr-2 font-medium align-middle after:absolute after:!ml-px';
+const wide = 'max-md:hidden';
+const PHONE_POSITION = {
+  class: 'max-md:[[data-count=overall]_&]:hidden',
+  overall: 'max-md:[[data-count=class]_&]:hidden',
+};
+const num = 'py-2 pr-1.5 xl:pr-2 text-center text-white/70';
 ---
 
 <ProfileView view="seasons" count={rows.length}>
@@ -58,27 +59,26 @@ const firstRowOf = (r: DriverCareerSeasonRow) => rows.find((o) => o.season.numbe
           </div>
         </ProfileFigure>
       ))}
-      <div class="max-h-[32rem] w-full overflow-auto">
+      <div class="max-h-[32rem] w-full overflow-y-auto overflow-x-hidden">
         <table class="data-table w-full border-collapse text-xs" data-sortable>
           <thead>
             <tr class="sticky top-0 z-10 border-b border-white/10 bg-brand-ink text-left align-middle text-[10px] uppercase tracking-wide text-white/30">
               <th class={`${th} pl-2`} data-sort-key="season">Season</th>
               <th class={th} data-sort-key="class">Class</th>
-              <th class={th} data-sort-key="cars">Car(s)</th>
-              <th class={th} data-sort-key="teams">Team(s)</th>
-              <th class={`${th} text-center`} data-sort-key="classPos">Class Pos</th>
-              <th class={`${th} text-center`} data-sort-key="overallPos">Overall Pos</th>
-              <th class={`${th} text-center`} data-sort-key="starts">Starts</th>
+              <th class={`${th} ${wide}`} data-sort-key="cars">Car(s)</th>
+              <th class={`${th} ${wide}`} data-sort-key="teams">Team(s)</th>
+              <th class={`${th} ${PHONE_POSITION.class} text-center`} data-sort-key="classPos"><span class="max-md:hidden">Class&nbsp;</span>Pos</th>
+              <th class={`${th} ${PHONE_POSITION.overall} text-center`} data-sort-key="overallPos"><span class="max-md:hidden">Overall&nbsp;</span>Pos</th>
+              <th class={`${th} max-[359px]:hidden text-center`} data-sort-key="starts">Starts</th>
               {COUNT_COLUMNS.map((col) => (
                 <>
-                  <th class={`count-overall ${th} text-center`} data-sort-key={col.key}>{col.label}</th>
-                  <th class={`count-class ${th} text-center`} data-sort-key={col.classKey}>{col.label}</th>
+                  <th class={`count-overall ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={col.key}>{col.label}</th>
+                  <th class={`count-class ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={col.classKey}>{col.label}</th>
                 </>
               ))}
-              <th class={`${th} text-center`} data-sort-key="laps">Laps</th>
-              <th class={`${th} text-center`} data-sort-key="lapsLed">Led</th>
-              <th class={`${th} text-center`} data-sort-key="cpi">CPI</th>
-              <th class={`${th} hidden sm:table-cell`}>Awards &amp; Moves</th>
+              <th class={`${th} ${wide} text-center`} data-sort-key="laps">Laps</th>
+              <th class={`${th} ${wide} text-center`} data-sort-key="lapsLed">Led</th>
+              <th class={`${th} ${wide} text-center`} data-sort-key="cpi">CPI</th>
             </tr>
           </thead>
           <tbody>
@@ -86,7 +86,7 @@ const firstRowOf = (r: DriverCareerSeasonRow) => rows.find((o) => o.season.numbe
               const cpi = r.totalCorners !== null && r.incidents > 0 ? r.totalCorners / r.incidents : null;
               return (
                 <tr class="border-b border-white/5">
-                  <td class="whitespace-nowrap py-2 pr-2 font-semibold text-white/90" data-col="season" data-sort-value={r.season.number}>
+                  <td class="whitespace-nowrap py-2 pr-1.5 xl:pr-2 font-semibold text-white/90" data-col="season" data-sort-value={r.season.number}>
                     <!-- The trophy sits in a reserved gutter, so season names line up with or without one. No
                          trophy while the season is still running (Logan). -->
                     <span class="relative inline-block pl-4">
@@ -96,11 +96,11 @@ const firstRowOf = (r: DriverCareerSeasonRow) => rows.find((o) => o.season.numbe
                       {r.season.name}
                     </span>
                   </td>
-                  <td class="py-2 pr-2" data-col="class" data-sort-value={r.classId}><ClassBadge className={r.className} /></td>
-                  <td class="py-2 pr-2" data-col="cars" data-sort-value={r.cars.map((c) => displayCarName(c.carName)).join(', ')}>
+                  <td class="py-2 pr-1.5 xl:pr-2" data-col="class" data-sort-value={r.classId}><ClassBadge className={r.className} /></td>
+                  <td class={`py-2 pr-1.5 xl:pr-2 ${wide}`} data-col="cars" data-sort-value={r.cars.map((c) => displayCarName(c.carName)).join(', ')}>
                     <CarLogos cars={r.cars} empty="dash" />
                   </td>
-                  <td class="py-2 pr-2" data-col="teams" data-sort-value={r.teams.map((t) => t.teamName).join(', ')}>
+                  <td class={`py-2 pr-1.5 xl:pr-2 ${wide}`} data-col="teams" data-sort-value={r.teams.map((t) => t.teamName).join(', ')}>
                     <div class="flex flex-wrap items-center gap-1">
                       {r.teams.map((t) => (
                         <TeamLogo
@@ -113,27 +113,18 @@ const firstRowOf = (r: DriverCareerSeasonRow) => rows.find((o) => o.season.numbe
                       {r.teams.length === 0 && <span class="text-white/30">—</span>}
                     </div>
                   </td>
-                  <td class="py-2 pr-2 text-center font-semibold text-white/90" data-col="classPos">{r.classPosition}</td>
-                  <td class={num} data-col="overallPos">{r.overallPosition ?? '—'}</td>
-                  <td class={num} data-col="starts">{r.starts}</td>
+                  <td class={`py-2 pr-1.5 xl:pr-2 text-center font-semibold text-white/90 ${PHONE_POSITION.class}`} data-col="classPos">{r.classPosition}</td>
+                  <td class={`${num} ${PHONE_POSITION.overall}`} data-col="overallPos">{r.overallPosition ?? '—'}</td>
+                  <td class={`${num} max-[359px]:hidden`} data-col="starts">{r.starts}</td>
                   {COUNT_COLUMNS.map((col) => (
                     <>
-                      <td class={`count-overall ${num}`} data-col={col.key}>{r.overallCounts[col.field]}</td>
-                      <td class={`count-class ${num}`} data-col={col.classKey}>{r.classCounts[col.field]}</td>
+                      <td class={`count-overall ${num} ${col.phone ? '' : wide}`} data-col={col.key}>{r.overallCounts[col.field]}</td>
+                      <td class={`count-class ${num} ${col.phone ? '' : wide}`} data-col={col.classKey}>{r.classCounts[col.field]}</td>
                     </>
                   ))}
-                  <td class={num} data-col="laps">{r.laps}</td>
-                  <td class={num} data-col="lapsLed">{r.lapsLed}</td>
-                  <td class={num} data-col="cpi">{cpi !== null ? cpi.toFixed(1) : '—'}</td>
-                  <td class="hidden py-2 pr-2 sm:table-cell">
-                    {firstRowOf(r) && (
-                      <span class="flex min-w-40 flex-wrap gap-1">
-                        {/* Filled from the awards fragment by src/scripts/driverProfile.ts. */}
-                        <span class="contents" data-award-slot={r.season.number}></span>
-                        <MoveTags seasonNumber={r.season.number} careerMoves={careerMoves} classMoves={classMoves} />
-                      </span>
-                    )}
-                  </td>
+                  <td class={`${num} ${wide}`} data-col="laps">{r.laps}</td>
+                  <td class={`${num} ${wide}`} data-col="lapsLed">{r.lapsLed}</td>
+                  <td class={`${num} ${wide}`} data-col="cpi">{cpi !== null ? cpi.toFixed(1) : '—'}</td>
                 </tr>
               );
             })}

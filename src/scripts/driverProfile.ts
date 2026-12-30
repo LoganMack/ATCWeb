@@ -45,7 +45,7 @@ let seasonRequest = 0;
 const profileRoot = () => document.querySelector<HTMLElement>('[data-driver-profile]');
 const isOwner = (root: HTMLElement) => root.querySelector('[data-profile-view="account"]') !== null;
 
-/** Copies each season's award tags from the Awards fragment to the Seasons table and the totals. */
+/** Copies each season's award tags from the Awards fragment to the totals card. */
 function fillAwardSlots(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>('[data-award-slot]').forEach((slot) => {
     const tags = root.querySelector<HTMLTemplateElement>(

@@ -100,7 +100,7 @@ describe('views', () => {
     expect(fetched).toEqual(['/f', '/awards']);
   });
 
-  it('copy each season’s award tags into the Seasons table', async () => {
+  it('copy each season’s award tags into its slot', async () => {
     await open('?view=seasons');
     expect($('[data-award-slot="17"]').textContent).toBe('Speed Demon');
   });
