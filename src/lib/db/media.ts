@@ -144,7 +144,12 @@ export interface MeetupDriverLink {
   meetup_id: string;
   driver_id: string;
   /** Embedded via PostgREST FK join — null would mean an orphaned link (driver deleted without cascading, which the FK's `on delete cascade` should prevent in practice). */
-  drivers: { name: string; car_number: number | null; is_hidden?: boolean } | null;
+  drivers: {
+    name: string;
+    car_number: number | null;
+    car_number_text?: string | null;
+    is_hidden?: boolean;
+  } | null;
 }
 
 /** Every meetup/driver link on file in one query — powers the public Media page's Meetups popup (grouped by meetup_id in memory) the same way getAllTrackGuides front-loads every layout's guides instead of querying per-meetup. The driver comes from the masked drivers_shown (U4). */

@@ -6,6 +6,7 @@ import ClassBadge from './ClassBadge.astro';
 import DriverFlag from './DriverFlag.astro';
 import IconTip from './IconTip.astro';
 import TeamLogo from './TeamLogo.astro';
+import { carNumberText } from '../lib/carNumber';
 import type { DriverProfile } from '../lib/db/client';
 import { DRIVER_BIO_MAX, resizedImageUrl } from '../lib/db/drivers';
 import { classFill } from '../lib/driverPage/charts';
@@ -25,7 +26,7 @@ interface Props {
 }
 const { driver, displayName, car, isOwner, bioValue, probation, statusTooltip } = Astro.props;
 
-const numberText = driver.car_number === null ? null : String(driver.car_number);
+const numberText = carNumberText(driver);
 const photoUrl = resizedImageUrl(driverPhoto(driver), { width: 320 });
 const photoBadge = driverInitialBadge({ ...driver, name: displayName });
 const statusName = driver.driver_statuses?.name ?? '—';

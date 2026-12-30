@@ -20,6 +20,8 @@ import {
   type AuthFormDeps,
   type SignupForm,
 } from '../../src/lib/authForms';
+import { requestedCars } from '../../src/lib/signups';
+import { POST } from '../../src/pages/api/bot/signups/index';
 
 const EMAIL = 'new.driver@example.test';
 const PASSWORD = 'correct-horse-battery';
@@ -320,6 +322,51 @@ describe('runForgotPassword (WF3)', () => {
     });
     expect(called(calls, '/rpc/release_auth_attempt')).toHaveLength(0);
     expect(logs()).not.toContain(EMAIL);
+  });
+});
+
+describe("the Discord bot's sign-ups keep numbers as typed (driver-profile-redesign FR1.3, BR4.2)", () => {
+  const post = (numbers: unknown) =>
+    POST({
+      request: new Request('https://site.example.test/api/bot/signups', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer bot-token-for-tests', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ discord_user_id: '123', name: 'New Driver', numbers }),
+      }),
+      locals: {
+        runtime: {
+          env: {
+            PUBLIC_SUPABASE_URL: 'https://project.example.test',
+            PUBLIC_SUPABASE_ANON_KEY: 'anon-key',
+            SUPABASE_SERVICE_ROLE_KEY: 'service-key-for-tests',
+            BOT_API_TOKEN: 'bot-token-for-tests',
+          },
+        },
+      },
+    } as unknown as Parameters<typeof POST>[0]);
+
+  it('sends whole numbers beside their text, reading digits in quotes and plain JSON numbers', async () => {
+    const calls = stubFetch({ '/rpc/submit_signup_request': () => json({ status: 'pending' }) });
+    expect((await post(['04', 12, ' 7 '])).status).toBe(200);
+    expect(JSON.parse(calls[0].body)).toMatchObject({
+      p_numbers: [4, 12, 7],
+      p_number_texts: ['04', '12', '7'],
+    });
+  });
+
+  it('refuses a missing list, a value that is no whole number, and padding past 3 digits', async () => {
+    const calls = stubFetch({});
+    for (const bad of [undefined, [], ['4a'], [null], [true], [1.5], ['04', '0004']])
+      expect((await post(bad)).status, JSON.stringify(bad)).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('gives an admin each requested number as typed, or plain on a request saved before', () => {
+    expect(requestedCars({ requested_numbers: [4, 12], requested_number_texts: ['04', '12'] })).toEqual([
+      { number: 4, text: '04' },
+      { number: 12, text: '12' },
+    ]);
+    expect(requestedCars({ requested_numbers: [4] })).toEqual([{ number: 4, text: '4' }]);
   });
 });
 

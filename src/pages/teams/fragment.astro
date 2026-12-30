@@ -3,6 +3,7 @@ export const prerender = false;
 import LoadError from '../../components/LoadError.astro';
 import FilterCard from '../../components/FilterCard.astro';
 import { markUncacheable } from '../../lib/security';
+import { carNumberLabel } from '../../lib/carNumber';
 
 import {
   getTeams,
@@ -325,7 +326,7 @@ if (loadError) markUncacheable(Astro);
                             </DriverLink>
                             <span class="hidden sm:inline">
                               <DriverLink id={driver.id} hidden={driver.is_hidden}>{fullName}</DriverLink>
-                              {driver.car_number !== null && <span class="text-white/40"> #{driver.car_number}</span>}
+                              {driver.car_number !== null && <span class="text-white/40"> {carNumberLabel(driver)}</span>}
                             </span>
                           </>
                         ) : (
@@ -347,7 +348,7 @@ if (loadError) markUncacheable(Astro);
                             <td class="py-1 text-white/50">Driver {i + 1}</td>
                             <td class="py-1 text-right font-semibold text-white/90">
                               <DriverLink id={driver.id} hidden={driver.is_hidden}>{displayDriverName(driver.name)}</DriverLink>
-                              {driver.car_number !== null && <span class="text-white/40"> #{driver.car_number}</span>}
+                              {driver.car_number !== null && <span class="text-white/40"> {carNumberLabel(driver)}</span>}
                             </td>
                           </tr>
                         ))}

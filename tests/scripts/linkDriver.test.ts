@@ -64,6 +64,14 @@ describe('filterDrivers', () => {
 
   it('never matches a number for a driver without one', () => {
     expect(matchesDriver({ name: 'No Number', number: '' }, '1')).toBe(false);
+    expect(matchesDriver({ name: 'No Number', number: '' }, '0')).toBe(false);
+  });
+
+  it('finds a number with or without its leading zeroes', () => {
+    const typed = { name: 'Ed Zero', number: '04' };
+    for (const query of ['4', '04', '004', '0']) expect(matchesDriver(typed, query), query).toBe(true);
+    expect(matchesDriver(typed, '40')).toBe(false);
+    expect(matchesDriver({ name: 'Bea', number: '7' }, '07')).toBe(true);
   });
 });
 
@@ -107,6 +115,7 @@ describe('the car-number hint', () => {
       className: 'text-brand-primary',
     });
     expect(numberStatusView('12', [7, 12])).toEqual({ text: '#12 is taken', className: 'text-brand-pink' });
+    expect(numberStatusView('07', [7, 12])).toEqual({ text: '#07 is taken', className: 'text-brand-pink' });
   });
 
   it('says nothing until the field holds a number 0-999', () => {

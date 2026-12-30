@@ -105,4 +105,10 @@ describe('car number hint', () => {
     expect(numberHint('3', lookup).text).toBe('Available.');
     expect(numberHint(' ', lookup).text).toBe('');
   });
+
+  it('finds the holder of any form, repeats the number as typed, and refuses what cannot be saved', () => {
+    expect(numberHint('07', lookup).text).toBe('#07 is in use by Ann (Active).');
+    for (const bad of ['1000', '-1', '1.5'])
+      expect(numberHint(bad, lookup).text, bad).toBe('Enter a number from 0 to 999.');
+  });
 });

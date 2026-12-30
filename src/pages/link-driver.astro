@@ -8,6 +8,7 @@ export const prerender = false;
 import Layout from '../layouts/Layout.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
 import { BROADCASTER_PATH, LINK_DRIVER_PATH } from '../lib/auth';
+import { carNumberLabel, carNumberText } from '../lib/carNumber';
 import { COUNTRIES } from '../lib/countries';
 import { safeJson } from '../lib/security';
 import {
@@ -105,7 +106,7 @@ if (Astro.request.method === 'POST') {
         if (code === 'NOT_AUTHENTICATED') return Astro.redirect(`/login?next=${LINK_DRIVER_PATH}`, 302);
         requestError = requestErrorMessage(
           err instanceof DriverAccountError ? err : { code, field: null },
-          shaped.input.carNumber,
+          shaped.input.carNumberText,
         );
       }
     }
@@ -161,7 +162,7 @@ const WARNING = 'This is a permanent action. Once linked, you must contact an ad
       >
         <span aria-hidden="true" class="font-bold text-brand-primary">ⓘ</span>
         <p>
-          Your request for “{pendingRequest.name}”{pendingRequest.carNumber !== null && ` (#${pendingRequest.carNumber})`} is
+          Your request for “{pendingRequest.name}”{pendingRequest.carNumberText !== null && ` (#${pendingRequest.carNumberText})`} is
           waiting for an admin, so New Driver Sign-Up is closed for now. Linking an existing driver below cancels it.
         </p>
       </div>
@@ -251,18 +252,18 @@ const WARNING = 'This is a permanent action. Once linked, you must contact an ad
               class="flex items-center justify-between gap-4 px-4 py-3 text-sm"
               data-link-driver-row
               data-name={d.name}
-              data-number={d.car_number ?? ''}
+              data-number={carNumberText(d) ?? ''}
               data-testid="link-driver-row"
             >
               <span class="font-semibold text-white">{d.name}</span>
-              <span class="ml-auto tabular-nums text-white/60">{d.car_number !== null ? `#${d.car_number}` : '—'}</span>
+              <span class="ml-auto tabular-nums text-white/60">{carNumberLabel(d) ?? '—'}</span>
               <button
                 type="button"
                 class="btn btn-primary btn-sm"
                 data-link-driver-open
                 data-driver-id={d.id}
                 data-driver-name={d.name}
-                data-driver-number={d.car_number ?? ''}
+                data-driver-number={carNumberText(d) ?? ''}
                 data-testid="link-driver-row-link"
                 aria-label={`Link ${d.name}`}
               >

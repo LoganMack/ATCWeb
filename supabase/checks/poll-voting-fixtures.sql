@@ -621,7 +621,7 @@ begin
   perform vote_fixture.expect('V05 mine stars', v_mine -> 'answers' -> v_rate,
     jsonb_build_object(vote_fixture.opt(v_poll, 'Rate', 'S'), 4, vote_fixture.opt(v_poll, 'Rate', 'T'), 2));
   perform vote_fixture.expect('V05 mine driver', v_mine -> 'answers' -> v_rival,
-    '{"id": "99999999-0000-0000-0000-000000003006", "name": "Vote Free", "number": 306}'::jsonb);
+    '{"id": "99999999-0000-0000-0000-000000003006", "name": "Vote Free", "number": 306, "number_text": "306"}'::jsonb);
   perform vote_fixture.expect('V05 mine text trimmed', v_mine -> 'answers' ->> v_why, 'Fast');
   perform vote_fixture.expect('V05 other token sees nothing', vote_fixture.mine('anon', v_poll, v_b), null::jsonb);
   perform vote_fixture.expect('V05 no token sees nothing', vote_fixture.mine('anon', v_poll), null::jsonb);
@@ -1001,9 +1001,9 @@ begin
   perform vote_fixture.expect('V15 select', vote_fixture.choices('anon', v_poll, 'select'), '301,302,306');
   perform vote_fixture.expect('V15 verify', vote_fixture.choices('eeeeeeee-0000-0000-0000-0000000030a6', v_poll, 'verify'),
     '301,302,304,306');
-  perform vote_fixture.expect('V15 only id, number and name',
+  perform vote_fixture.expect('V15 only id, number (also as typed) and name',
     (select string_agg(k, ',' order by k) from jsonb_object_keys(vote_fixture.val_as('anon',
-       format('select (public.poll_driver_choices(%L, %L) -> 0)::text', v_poll, 'select'))::jsonb) k), 'id,name,number');
+       format('select (public.poll_driver_choices(%L, %L) -> 0)::text', v_poll, 'select'))::jsonb) k), 'id,name,number,number_text');
   perform vote_fixture.expect('V15 unknown purpose', vote_fixture.choices('anon', v_poll, 'all'), '');
   perform vote_fixture.expect('V15 draft', vote_fixture.choices('anon', v_draft, 'select'), '');
   perform vote_fixture.expect('V15 unknown poll', vote_fixture.choices('anon', gen_random_uuid(), 'select'), '');

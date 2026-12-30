@@ -22,7 +22,7 @@ const PAYLOAD: SeasonLeadersPayload = {
   drivers: {
     a: {
       name: 'J. Smith',
-      number: 27,
+      number: '027',
       href: '/drivers/a',
       flags: ['gb', 'ie'],
       flagTitle: 'United Kingdom / Ireland',
@@ -111,7 +111,7 @@ describe('Season Leaders card', () => {
     const link = row.querySelector('a') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/drivers/a');
     expect(link.textContent).toBe('J. Smith');
-    expect(row.querySelector('[data-slot="number"]')?.textContent).toBe(' #27');
+    expect(row.querySelector('[data-slot="number"]')?.textContent).toBe(' #027');
     expect(row.querySelectorAll('[data-slot="flag"] img')).toHaveLength(2);
     expect(row.querySelector('[data-slot="car"] img')?.getAttribute('src')).toBe('https://img.test/car.png');
     expect(row.querySelector('[data-slot="car"]')?.textContent).toBe('+');

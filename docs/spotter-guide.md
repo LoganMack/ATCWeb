@@ -8,7 +8,7 @@ The Spotter Guide shows each driver's car wearing the livery they uploaded for t
 2. `npm run spotter` asks the site which pictures are missing or out of date.
 3. For each one it downloads the paint, has the iRacing app draw the car, and sends the picture to the site.
 
-A picture is made again when the driver changes the livery shown, its car or their number. The old one stops showing straight away. Drivers who hide their name get no picture. The paint files stay private.
+The number is drawn as the driver has it, so 04 is drawn as 04. A picture is made again when the driver changes the livery shown, its car or their number, including only its leading zeroes. The old one stops showing straight away. Drivers who hide their name get no picture. The paint files stay private.
 
 ## Set up once
 

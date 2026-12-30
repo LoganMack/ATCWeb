@@ -119,8 +119,15 @@ describe('buildIncidentSubmissionsView', () => {
     expect(others.flatMap((r) => r.involved).some((c) => c.mine)).toBe(false);
   });
 
-  it('marks no car without a viewer, and compares car numbers as written', () => {
-    for (const viewer of [null, '', '012']) {
+  it('reads every form of a number as the same car (driver-profile-redesign BR2.6)', () => {
+    const cars = buildIncidentSubmissionsView(rows, null, '012').flatMap((s) =>
+      s.rows.flatMap((r) => r.involved),
+    );
+    expect(cars.filter((c) => c.mine).map((c) => c.car)).toEqual(['12']);
+  });
+
+  it('marks no car without a viewer', () => {
+    for (const viewer of [null, '', '1']) {
       const cars = buildIncidentSubmissionsView(rows, null, viewer).flatMap((s) =>
         s.rows.flatMap((r) => r.involved),
       );
@@ -256,7 +263,9 @@ describe('no descriptions or decisions', () => {
       .mockResolvedValue(new Response(JSON.stringify([{ car_number: 12 }]), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     await expect(getViewerCarNumber(env, 'd-1')).resolves.toBe('12');
-    expect(String(fetchMock.mock.calls[0][0])).toContain('drivers_shown?select=car_number&id=eq.d-1');
+    expect(String(fetchMock.mock.calls[0][0])).toContain(
+      'drivers_shown?select=car_number,car_number_text&id=eq.d-1',
+    );
     await expect(getViewerCarNumber(env, null)).resolves.toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.spyOn(console, 'error').mockImplementation(() => {});

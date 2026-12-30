@@ -73,6 +73,7 @@ export interface KudosCar {
   id: string;
   name: string;
   car_number: number | null;
+  car_number_text?: string | null;
   is_hidden: boolean;
 }
 

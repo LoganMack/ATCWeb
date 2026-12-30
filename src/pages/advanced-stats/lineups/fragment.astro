@@ -107,7 +107,7 @@ if (loadError) markUncacheable(Astro);
                           ) : (
                             <span class="h-4 w-4 flex-none" aria-hidden="true"></span>
                           )}
-                          <span class="w-6 flex-none text-right tabular-nums text-white/60">{seat.number ?? ''}</span>
+                          <span class="w-6 flex-none text-right tabular-nums text-white/60">{seat.numberText ?? ''}</span>
                           <span class="min-w-0 truncate">
                             {seat.href ? (
                               <a href={seat.href} class="driver-link" title="Click to view profile">{seat.name}</a>
@@ -167,7 +167,7 @@ if (loadError) markUncacheable(Astro);
               <ul class="mt-2 space-y-1 text-sm">
                 {card.seats.map((seat) => (
                   <li class:list={['flex items-center gap-2', seat.status === 'stayed' && 'text-white/60']}>
-                    <span class="w-8 flex-none tabular-nums text-white/60">{seat.number !== null ? `#${seat.number}` : ''}</span>
+                    <span class="w-8 flex-none tabular-nums text-white/60">{seat.numberText !== null ? `#${seat.numberText}` : ''}</span>
                     <span class="min-w-0 truncate">
                       {seat.href ? <a href={seat.href} class="driver-link">{seat.name}</a> : seat.name}
                     </span>
@@ -183,7 +183,7 @@ if (loadError) markUncacheable(Astro);
               <ul class="mt-2 space-y-1 text-sm">
                 {board.leftCard.map((seat) => (
                   <li class="flex items-center gap-2" data-team={seat.teamKey ?? undefined}>
-                    <span class="w-8 flex-none tabular-nums text-white/60">{seat.number !== null ? `#${seat.number}` : ''}</span>
+                    <span class="w-8 flex-none tabular-nums text-white/60">{seat.numberText !== null ? `#${seat.numberText}` : ''}</span>
                     <span class="min-w-0 truncate">
                       {seat.href ? <a href={seat.href} class="driver-link">{seat.name}</a> : seat.name}
                     </span>

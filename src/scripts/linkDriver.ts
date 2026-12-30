@@ -2,6 +2,7 @@
 // broadcaster-staff-roles C6); imported by src/pages/link-driver.astro only. Search filters the rendered rows in
 // the browser, with no request per keystroke (NFR3.3). The server re-checks everything the dialogs submit, and
 // the car-number hint is only a hint (BR5.2).
+import { carNumberStartsWith } from '../lib/carNumber';
 import { carNumberStatus } from '../lib/carNumberStatus';
 
 export interface FilterableDriver {
@@ -13,13 +14,13 @@ export interface FilterableDriver {
 
 /**
  * BR3.4: the name contains the query (case-insensitive, trimmed); a query of digits also matches car numbers
- * starting with those digits. An empty query matches every driver.
+ * starting with those digits, with or without leading zeroes. An empty query matches every driver.
  */
 export function matchesDriver(driver: FilterableDriver, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   if (driver.name.toLowerCase().includes(q)) return true;
-  return /^\d+$/.test(q) && driver.number !== '' && driver.number.startsWith(q);
+  return /^\d+$/.test(q) && carNumberStartsWith(driver.number, q);
 }
 
 export function filterDrivers<T extends FilterableDriver>(drivers: T[], query: string): T[] {

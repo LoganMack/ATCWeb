@@ -29,7 +29,7 @@ export interface RaceInterview {
   audio_type: string;
   duration_seconds: number;
   created_at: string;
-  driver: { name: string; car_number: number | null } | null;
+  driver: { name: string; car_number: number | null; car_number_text?: string | null } | null;
 }
 
 /** webm / mp4 / ogg from a MediaRecorder mime type ("audio/webm;codecs=opus"), or null when unsupported. */
@@ -134,7 +134,7 @@ export async function getRaceInterviews(env: SupabaseEnv, accessToken: string): 
   return restGetAuthed<RaceInterview[]>(
     env,
     accessToken,
-    'race_interviews?select=*,driver:drivers!driver_id(name,car_number)&order=created_at.desc&limit=500',
+    'race_interviews?select=*,driver:drivers!driver_id(name,car_number,car_number_text)&order=created_at.desc&limit=500',
   );
 }
 

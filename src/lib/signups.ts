@@ -7,6 +7,7 @@
  */
 
 import { resolveSupabaseEnv, restGetAll, restGetAuthed, type SupabaseEnv } from './db/client';
+import type { CarNumber } from './carNumber';
 
 // --- Bot API side ------------------------------------------------------------
 
@@ -84,15 +85,35 @@ export async function serviceRpc<T>(env: BotApiEnv, fn: string, args: Record<str
   return (await res.json()) as T;
 }
 
+/** A number someone else holds; `number_text` is the form this sign-up asked for. */
+export interface TakenNumber {
+  number: number;
+  number_text?: string;
+  holder: string;
+}
+
 export type SubmitSignupResult =
   | {
       status: 'pending';
       request_id: string;
       assigned_number: number;
-      taken: { number: number; holder: string }[];
+      assigned_number_text?: string;
+      taken: TakenNumber[];
       replaced_previous: boolean;
     }
-  | { status: 'all_taken'; taken: { number: number; holder: string }[] };
+  | { status: 'all_taken'; taken: TakenNumber[] };
+
+/**
+ * One entry of the bot's `numbers`: digits in quotes keep their zeroes, a JSON number is plain. Null when it isn't a
+ * whole number or is padded past 3 digits; a number above 999 is left for the database to refuse.
+ */
+export function readBotNumber(raw: unknown): CarNumber | null {
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) ? { number: raw, text: String(raw) } : null;
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!/^\d{1,15}$/.test(text)) return null;
+  return text.length > 3 && Number(text) <= 999 ? null : { number: Number(text), text };
+}
 
 export interface PendingRejection {
   request_id: string;
@@ -126,6 +147,8 @@ export interface SignupRequest {
   name: string;
   iracing_cust_id: number | null;
   requested_numbers: number[];
+  /** `requested_numbers` as typed, in the same order. */
+  requested_number_texts?: string[] | null;
   /** `cancelled` only for website rows: the requester linked an existing driver or deleted the account. */
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   reason: string | null;
@@ -173,6 +196,16 @@ export async function getSignupRequests(
   return { pending: pending.map(toSignupRequest), decided: decided.map(toSignupRequest) };
 }
 
+/** A request's number choices in order, each as typed (the plain number when the text is missing). */
+export function requestedCars(
+  r: Pick<SignupRequest, 'requested_numbers' | 'requested_number_texts'>,
+): CarNumber[] {
+  return r.requested_numbers.map((number, i) => ({
+    number,
+    text: r.requested_number_texts?.[i] ?? String(number),
+  }));
+}
+
 /** How Admin > Sign-ups names a request's origin: "Website" or the Discord username (or id). */
 export function signupSourceLabel(
   r: Pick<SignupRequest, 'source' | 'discord_username' | 'discord_user_id'>,
@@ -212,7 +245,7 @@ export function approveSignupRequest(
     class_id: number;
     driver_id: string | null;
   },
-): Promise<{ driver_id: string; driver_name: string; car_number: number }> {
+): Promise<{ driver_id: string; driver_name: string; car_number: number; car_number_text?: string }> {
   return adminRpc(env, accessToken, 'approve_signup_request', {
     p_request_id: input.request_id,
     p_name: input.name,
@@ -236,13 +269,14 @@ export interface SignupRosterDriver {
   id: string;
   name: string;
   car_number: number | null;
+  car_number_text?: string | null;
   iracing_cust_id: number | null;
   class_id: number;
   driver_statuses: { name: string } | null;
 }
 
 export function getSignupRoster(env: SupabaseEnv): Promise<SignupRosterDriver[]> {
-  const select = 'id,name,car_number,iracing_cust_id,class_id,driver_statuses(name)';
+  const select = 'id,name,car_number,car_number_text,iracing_cust_id,class_id,driver_statuses(name)';
   // restGetAll pages past PostgREST's 1000-row cap, so a big roster can't
   // silently hide a number holder or a returning driver.
   return restGetAll<SignupRosterDriver>(

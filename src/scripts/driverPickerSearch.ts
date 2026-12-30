@@ -6,6 +6,7 @@
  * data-driver-sort="number|name" buttons reorder by data-sort-number / data-sort-name. Delegated on `document`
  * once; after changing the list in code, clear the box and dispatch `input` on it.
  */
+import { matchesDriverSearch } from '../lib/carNumber';
 
 let initialized = false;
 
@@ -15,7 +16,7 @@ function filterPicker(picker: HTMLElement) {
   let visible = 0;
   picker.querySelectorAll<HTMLElement>('[data-driver-option]').forEach((option) => {
     const checked = option.querySelector<HTMLInputElement>('input')?.checked ?? false;
-    const show = !term || checked || (option.dataset.search ?? '').includes(term);
+    const show = !term || checked || matchesDriverSearch(option.dataset.search ?? '', term);
     option.classList.toggle('hidden', !show);
     if (show) visible++;
   });
@@ -73,5 +74,3 @@ function init() {
 init();
 // Pages load this script on their own now; init() is idempotent, so the page-load hook is only a safety net.
 document.addEventListener('astro:page-load', init);
-
-export {};

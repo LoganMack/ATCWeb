@@ -116,7 +116,15 @@ describe('public readers use the masked views with the same columns (BR9.14, NFR
     await getDrivers(anonEnv());
     await getDriverProfileById(anonEnv(), DRIVER_ID);
     expect(calls.map((c) => c.table)).toEqual(['drivers_shown', 'drivers_shown']);
-    for (const col of ['id', 'car_number', 'name', 'penalty_points_max', 'nationality_2', 'is_hidden']) {
+    for (const col of [
+      'id',
+      'car_number',
+      'car_number_text',
+      'name',
+      'penalty_points_max',
+      'nationality_2',
+      'is_hidden',
+    ]) {
       expect(calls[0].select.split(',')).toContain(col);
     }
     expect(calls[0].select).toContain('teams!drivers_team_id_fkey(name,primary_color_hex,logo_url)');
@@ -169,9 +177,9 @@ describe('public readers use the masked views with the same columns (BR9.14, NFR
     await getAllMeetupDriverLinks(anonEnv());
     expect(tagged).toEqual([{ id: DRIVER_ID, name: 'Hidden Driver', car_number: 7, is_hidden: true }]);
     expect(calls.map((c) => c.select)).toEqual([
-      'post_id,drivers:drivers_shown(id,name,car_number,is_hidden)',
-      'post_id,drivers:drivers_shown(id,name,car_number,is_hidden)',
-      'meetup_id,driver_id,drivers:drivers_shown(name,car_number,is_hidden)',
+      'post_id,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)',
+      'post_id,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)',
+      'meetup_id,driver_id,drivers:drivers_shown(name,car_number,car_number_text,is_hidden)',
     ]);
   });
 
@@ -182,13 +190,13 @@ describe('public readers use the masked views with the same columns (BR9.14, NFR
     await getMemberInterviews(anonEnv(), 'member-jwt', [1]);
     expect(calls.map((c) => c.table)).toEqual(['kudos_shown', 'kudos_shown', 'race_interviews_shown']);
     expect(calls[0].select).toBe(
-      '*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden)),involved_match:kudos_drivers!inner(driver_id,is_giver)',
+      '*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)),involved_match:kudos_drivers!inner(driver_id,is_giver)',
     );
     expect(calls[1].select).toBe(
-      '*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden))',
+      '*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden))',
     );
     expect(calls[2].select).toBe(
-      'id,subsession_id,driver_id,duration_seconds,created_at,drivers:drivers_shown(id,name,car_number,is_hidden)',
+      'id,subsession_id,driver_id,duration_seconds,created_at,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)',
     );
     expect(calls[2].auth).toBe('Bearer member-jwt');
   });
@@ -228,7 +236,7 @@ describe('Lineup Changes names (lineup-changes BR1.15, NFR3.1)', () => {
     await getShownDriversByIds(anonEnv(), [DRIVER_ID, 'a b', DRIVER_ID]);
     expect(calls).toHaveLength(1);
     expect(calls[0].table).toBe('drivers_shown');
-    expect(calls[0].select).toBe('id,name,car_number,is_hidden');
+    expect(calls[0].select).toBe('id,name,car_number,car_number_text,is_hidden');
     expect(calls[0].select).toBe(privacyReads.lineupDrivers.select);
     expect(calls[0].path).toContain(`&id=in.(${DRIVER_ID},a b)`);
     expect(privacyReads.lineupDrivers).toMatchObject({

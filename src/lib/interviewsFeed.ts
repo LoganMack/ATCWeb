@@ -16,7 +16,13 @@ export interface MemberInterview {
   duration_seconds: number;
   created_at: string;
   /** From drivers_shown; null when the driver row is gone. */
-  drivers: { id: string; name: string; car_number: number | null; is_hidden: boolean } | null;
+  drivers: {
+    id: string;
+    name: string;
+    car_number: number | null;
+    car_number_text?: string | null;
+    is_hidden: boolean;
+  } | null;
 }
 
 /** At most this many interviews per read (one season's list). */

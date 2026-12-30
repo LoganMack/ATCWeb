@@ -11,7 +11,9 @@ import {
   loadSeasonNumberBook,
   loadSeasonNumberBookFor,
   roundParticipantIds,
+  seasonNumberBook,
   shownCarNumber,
+  shownCarNumberText,
   withSeasonNumber,
   withSeasonNumbers,
   withSeasonNumbersById,
@@ -28,9 +30,9 @@ const rows = [
   { driver_id: 'c', season_id: 's14', car_number: 5 },
 ];
 const book: SeasonNumberBook = new Map([
-  ['a:s16', 7],
-  ['a:s18', 21],
-  ['c:s14', 5],
+  ['a:s16', { car_number: 7 }],
+  ['a:s18', { car_number: 21 }],
+  ['c:s14', { car_number: 5 }],
 ]);
 
 function stubFetch(body: unknown = rows, status = 200) {
@@ -142,7 +144,11 @@ describe('swap helpers (FR1.6, BR1.5)', () => {
   });
 
   it('swaps one record and a map the same way', () => {
-    expect(withSeasonNumber(a, 's16', book, true)).toEqual({ ...a, car_number: 7 });
+    expect(withSeasonNumber(a, 's16', book, true)).toEqual({
+      ...a,
+      car_number: 7,
+      car_number_text: '7',
+    });
     expect(withSeasonNumber(a, 's16', book, false)).toBe(a);
     const byId = withSeasonNumbersById(
       new Map([
@@ -155,6 +161,36 @@ describe('swap helpers (FR1.6, BR1.5)', () => {
     );
     expect(byId.get('a')).toBe(a);
     expect(byId.get('c')?.car_number).toBe(5);
+  });
+});
+
+describe('numbers as typed (driver-profile-redesign FR2.5, BR2.4, BR2.5, BR3.1)', () => {
+  const ann = { ...a, car_number: 4, car_number_text: '04' };
+  const typed = seasonNumberBook([
+    { driver_id: 'a', season_id: 's16', car_number: 7, car_number_text: '007' },
+    { driver_id: 'a', season_id: 's17', car_number: 4, car_number_text: '4' },
+  ]);
+
+  it("shows the season's own form, else the driver's, for a driver who took part", () => {
+    expect(shownCarNumberText(ann, 's16', typed, true)).toBe('007');
+    expect(shownCarNumberText(ann, 's18', typed, true)).toBe('04');
+    expect(shownCarNumberText(ann, 's16', typed, false)).toBe('04');
+    expect(shownCarNumberText(ann, null, typed, true)).toBe('04');
+  });
+
+  it('swaps the form even when only the zeroes differ, and the number with it otherwise', () => {
+    expect(withSeasonNumber(ann, 's17', typed, true)).toEqual({ ...ann, car_number_text: '4' });
+    expect(withSeasonNumber(ann, 's16', typed, true)).toEqual({
+      ...ann,
+      car_number: 7,
+      car_number_text: '007',
+    });
+    expect(withSeasonNumber(ann, 's18', typed, true)).toBe(ann);
+  });
+
+  it("never pairs a season's number with the driver's own form when the season's is missing", () => {
+    const old = seasonNumberBook([{ driver_id: 'a', season_id: 's16', car_number: 7 }]);
+    expect(withSeasonNumber(ann, 's16', old, true)).toMatchObject({ car_number: 7, car_number_text: '7' });
   });
 });
 

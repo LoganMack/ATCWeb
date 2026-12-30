@@ -64,7 +64,7 @@ const errorId = `${name}-error`;
         data-combobox-option
         data-driver-id={d.id}
         data-label={driverLabel(d)}
-        data-search={`${d.number ?? ''} ${d.name}`.trim().toLowerCase()}
+        data-search={driverLabel(d).replace('#', '').toLowerCase()}
       >
         {driverLabel(d)}
       </li>

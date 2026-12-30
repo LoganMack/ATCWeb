@@ -8,6 +8,7 @@
  */
 
 import type { SupabaseEnv } from './db/client';
+import { carNumberText, parseCarNumber } from './carNumber';
 import { COUNTRIES } from './countries';
 import {
   AuthError,
@@ -233,6 +234,8 @@ export interface LinkRequest {
   status: 'pending' | 'rejected';
   name: string;
   carNumber: number | null;
+  /** As typed; null only when there is no number. */
+  carNumberText: string | null;
   reason: string | null;
 }
 
@@ -251,6 +254,7 @@ export interface UnlinkedDriver {
   id: string;
   name: string;
   car_number: number | null;
+  car_number_text?: string | null;
 }
 
 /** Reads my_link_state's JSON defensively: anything unexpected is treated as no request. */
@@ -260,6 +264,8 @@ export function parseLinkState(raw: unknown): LinkState {
   const req =
     obj.request && typeof obj.request === 'object' ? (obj.request as Record<string, unknown>) : null;
   const status = req?.status === 'pending' || req?.status === 'rejected' ? req.status : null;
+  const carNumber = typeof req?.car_number === 'number' ? req.car_number : null;
+  const typedNumber = typeof req?.car_number_text === 'string' ? req.car_number_text : null;
   return {
     linked: obj.linked === true || driverId !== null,
     driverId,
@@ -270,7 +276,8 @@ export function parseLinkState(raw: unknown): LinkState {
         ? {
             status,
             name: typeof req.name === 'string' ? req.name : '',
-            carNumber: typeof req.car_number === 'number' ? req.car_number : null,
+            carNumber,
+            carNumberText: carNumberText({ car_number: carNumber, car_number_text: typedNumber }),
             reason: typeof req.reason === 'string' ? req.reason : null,
           }
         : null,
@@ -336,6 +343,8 @@ export async function claimBroadcaster(env: SupabaseEnv, accessToken: string): P
 export interface DriverRequestInput {
   name: string;
   carNumber: number;
+  /** As typed, so 04 stays 04. */
+  carNumberText: string;
   irating: number;
   iracingCustId: number;
   /** Lowercase site country codes, or null. */
@@ -352,6 +361,7 @@ export function submitDriverSignup(
   return userRpc<string>(env, accessToken, 'submit_driver_signup', {
     p_name: input.name,
     p_car_number: input.carNumber,
+    p_car_number_text: input.carNumberText,
     p_irating: input.irating,
     p_iracing_cust_id: input.iracingCustId,
     p_nationality_1: input.nationality1,
@@ -432,7 +442,8 @@ export function shapeRequestInput(form: {
   });
 
   if (name.length < 1 || name.length > 80) return fail('name');
-  if (!/^\d{1,3}$/.test(values.car_number)) return fail('car_number');
+  const car = parseCarNumber(values.car_number);
+  if (!car) return fail('car_number');
   if (!/^\d{1,5}$/.test(values.irating) || Number(values.irating) > 20000) return fail('irating');
   const iracingCustId = Number(values.iracing_cust_id);
   if (
@@ -452,7 +463,8 @@ export function shapeRequestInput(form: {
     ok: true,
     input: {
       name,
-      carNumber: Number(values.car_number),
+      carNumber: car.number,
+      carNumberText: car.text,
       irating: Number(values.irating),
       iracingCustId,
       nationality1,
@@ -480,7 +492,7 @@ export function linkErrorMessage(code: DriverAccountErrorCode, driverName?: stri
 /** The message for a failed request and the field it belongs under (null: shown above the form). */
 export function requestErrorMessage(
   err: { code: DriverAccountErrorCode; field: RequestField | null },
-  carNumber?: number,
+  carNumber?: number | string,
 ): { field: RequestField | null; message: string } {
   switch (err.code) {
     case 'REQUEST_PENDING':

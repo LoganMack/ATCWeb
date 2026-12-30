@@ -4,7 +4,7 @@
  * Pure: the fragment passes in the Driver Stats career rows and the season number book.
  */
 import { displayDriverName } from '../db/circuits';
-import { shownCarNumber, type SeasonNumberBook } from '../seasonCarNumbers';
+import { shownCarNumber, shownCarNumberText, type SeasonNumberBook } from '../seasonCarNumbers';
 import { addCounts, countsFor, emptyCounts, filterKeepsClass, type ClassFilter } from './classFilter';
 import { isFilterChampion, type DriverCareerSeasonRow } from './careerStats';
 import type { DriverBasic } from './rows';
@@ -12,6 +12,8 @@ import type { DriverBasic } from './rows';
 /** One driver's season stat line, filed under the number they used that season. */
 export interface NumberSeasonLine {
   carNumber: number;
+  /** As typed for that season. */
+  carNumberText: string;
   driver: DriverBasic;
   seasonRow: DriverCareerSeasonRow;
 }
@@ -19,6 +21,8 @@ export interface NumberSeasonLine {
 /** One row of the Numbers page. */
 export interface NumberCareerStats {
   carNumber: number;
+  /** The form every line shares, or the plain number when they differ (BR3.1). */
+  carNumberText: string;
   championships: number;
   wins: number;
   podiums: number;
@@ -56,8 +60,9 @@ function fileLinesByNumber(
       if (!filterKeepsClass(filter, seasonRow.classId)) continue;
       const carNumber = shownCarNumber(driver, seasonRow.season.id, book, true);
       if (carNumber === null) continue;
+      const carNumberText = shownCarNumberText(driver, seasonRow.season.id, book, true) ?? String(carNumber);
       const lines = byNumber.get(carNumber) ?? [];
-      lines.push({ carNumber, driver, seasonRow });
+      lines.push({ carNumber, carNumberText, driver, seasonRow });
       byNumber.set(carNumber, lines);
     }
   }
@@ -97,9 +102,11 @@ function totalNumber(carNumber: number, lines: NumberSeasonLine[], filter: Class
     if (isFilterChampion(r, filter)) titles.add(`${driver.id}:${r.season.id}`);
   }
   const sorted = [...lines].sort(compareLines);
+  const forms = new Set(lines.map((l) => l.carNumberText));
   const names = [...new Set(sorted.map((l) => displayDriverName(l.driver.name).toLowerCase()))];
   return {
     carNumber,
+    carNumberText: forms.size === 1 ? [...forms][0] : String(carNumber),
     championships: titles.size,
     ...counts,
     laps,

@@ -2,6 +2,7 @@
 export const prerender = false;
 import LoadError from '../../components/LoadError.astro';
 import { markUncacheable } from '../../lib/security';
+import { carNumberLabel } from '../../lib/carNumber';
 
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import { displayDriverName, formatDateShort } from '../../lib/db/circuits';
@@ -115,7 +116,7 @@ if (loadError) markUncacheable(Astro);
                           </span>
                           <span>
                             {name}
-                            {agg.driver.car_number !== null && <span class="text-white/40"> #{agg.driver.car_number}</span>}
+                            {agg.driver.car_number !== null && <span class="text-white/40"> {carNumberLabel(agg.driver)}</span>}
                           </span>
                         </div>
                       </td>

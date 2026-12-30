@@ -6,6 +6,7 @@ import DriverLink from './DriverLink.astro';
 import { kudosClipHost, kudosWhereLabel, type KudosEntry } from '../lib/kudos';
 import type { RoundContext } from '../lib/roundContext';
 import { formatDateShort } from '../lib/db/circuits';
+import { withCarNumber } from '../lib/carNumber';
 
 interface Props {
   entry: KudosEntry;
@@ -40,7 +41,7 @@ const { entry, round } = Astro.props;
   </div>
   <p class="mt-1 text-xs text-white/50">
     Cars: {entry.cars.length === 0 ? '—' : entry.cars.map((c, i) => (
-      <>{i > 0 && ', '}<DriverLink id={c.id} hidden={c.is_hidden}>{c.car_number !== null ? `#${c.car_number} ` : ''}{c.name}</DriverLink></>
+      <>{i > 0 && ', '}<DriverLink id={c.id} hidden={c.is_hidden}>{withCarNumber(c, c.name)}</DriverLink></>
     ))}
   </p>
   {entry.description && <p class="mt-1 whitespace-pre-line text-white/70">{entry.description}</p>}

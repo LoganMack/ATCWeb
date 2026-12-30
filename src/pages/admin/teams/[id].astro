@@ -22,6 +22,7 @@ import {
   type TeamSeasonLogo,
 } from '../../../lib/db/teams';
 import { uploadToStorage } from '../../../lib/db/assets';
+import { carNumberLabel } from '../../../lib/carNumber';
 import { getSeasons, type Season } from '../../../lib/db/seasons';
 import { getDriversBasic, type DriverOption } from '../../../lib/db/drivers';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
@@ -579,7 +580,7 @@ const rosterDriversOnTeam = rosterDrivers
                             data-other-team-name={other?.teamName ?? ''}
                             class="bg-brand-ink text-white"
                           >
-                            {d.name}{d.car_number !== null ? ` #${d.car_number}` : ''}{other ? ` (on ${other.teamName})` : ''}
+                            {d.name}{d.car_number !== null ? ` ${carNumberLabel(d)}` : ''}{other ? ` (on ${other.teamName})` : ''}
                           </option>
                         );
                       })}

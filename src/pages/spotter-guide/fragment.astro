@@ -101,7 +101,7 @@ const optionClass = 'bg-brand-ink text-white';
             type="button"
             class="spotter-tile"
             data-spotter-tile
-            data-number={entry.number}
+            data-number={entry.numberText}
             data-name={entry.name}
             data-class={entry.className}
             data-car={displayCarNameOrNull(entry.carName) ?? ''}
@@ -110,9 +110,9 @@ const optionClass = 'bg-brand-ink text-white';
             data-team-colour={entry.team?.colour ?? ''}
             data-profile={entry.profileHref ?? ''}
             data-image={entry.imageUrl ? resizedImageUrl(entry.imageUrl, { width: 440 }) : ''}
-            aria-label={`Number ${entry.number}, ${entry.name}`}
+            aria-label={`Number ${entry.numberText}, ${entry.name}`}
           >
-            <span class="spotter-number font-display">{entry.number}</span>
+            <span class="spotter-number font-display">{entry.numberText}</span>
             <span class="spotter-badge"><ClassBadge className={entry.className} decorative /></span>
             <span class="spotter-photo">
               {entry.imageUrl && (

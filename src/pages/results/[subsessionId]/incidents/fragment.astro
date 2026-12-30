@@ -2,6 +2,7 @@
 export const prerender = false;
 import LoadError from '../../../../components/LoadError.astro';
 import { markUncacheable } from '../../../../lib/security';
+import { carNumberLabel, withCarNumber } from '../../../../lib/carNumber';
 
 // The Incident Report: every incident logged for one round, grouped by session (each race, plus Qualifying
 // and Practice; 0056). All penalty editing happens here; the results page is read-only for penalties.
@@ -467,7 +468,7 @@ function reportCarsTitle(r: IncidentReport): string {
   return r.driver_ids
     .map((id) => {
       const d = driverById.get(id);
-      return d ? (d.car_number !== null ? `#${d.car_number}` : shortDriverName(d.name)) : '?';
+      return d ? (carNumberLabel(d) ?? shortDriverName(d.name)) : '?';
     })
     .join(', ');
 }
@@ -501,7 +502,7 @@ let commentsLoadFailed = false;
 function commentAuthorLabel(driverId: string): string {
   const d = driverById.get(driverId);
   if (!d) return 'Driver';
-  return d.car_number !== null ? `#${d.car_number} ${d.name}` : d.name;
+  return withCarNumber(d, d.name);
 }
 if (adminSession && viewReports && incidentReports.length > 0) {
   try {
@@ -552,7 +553,7 @@ const agreementStyles = {
 function reviewDriverLabel(driverId: string | null): string {
   if (!driverId) return 'Racing Incident';
   const d = driverById.get(driverId);
-  return d ? `${d.car_number !== null ? `#${d.car_number} ` : ''}${d.name}` : 'Unknown driver';
+  return d ? withCarNumber(d, d.name) : 'Unknown driver';
 }
 const offenseNameById = new Map(offenses.map((o) => [o.id, o.name]));
 
@@ -705,7 +706,7 @@ function involvedSummary(p: Penalty): string | null {
   const sorted = [...p.involved_driver_ids].sort(
     (a, b) => (driverById.get(a)?.car_number ?? Infinity) - (driverById.get(b)?.car_number ?? Infinity)
   );
-  return sorted.map((id) => (driverById.get(id)?.car_number != null ? `#${driverById.get(id)!.car_number}` : '?')).join(', ');
+  return sorted.map((id) => carNumberLabel(driverById.get(id)) ?? '?').join(', ');
 }
 
 /** Everything the Incident Details popup shows for one logged incident (a table row's data-incident-summary, and the View Decision buttons). */
@@ -714,7 +715,7 @@ function incidentSummaryFor(p: Penalty) {
   const { positionDelta, pointsDelta } = deltaFor(p);
   return {
     penaltyId: p.id,
-    driverLabel: p.driver_id === null ? 'Racing Incident (no driver at fault)' : (driver?.car_number != null ? `#${driver.car_number}` : '—'),
+    driverLabel: p.driver_id === null ? 'Racing Incident (no driver at fault)' : (carNumberLabel(driver) ?? '—'),
     incidentNumber: formatIncidentNumber(p.incident_number),
     session: sessionLabelByValue.get(sessionKey(p)) ?? '—',
     lap: p.lap,
@@ -855,7 +856,7 @@ for (const p of penalties) {
 // round's own numbers, just without the season columns. Stewards always get
 // the driver list too, for the names in the owed-penalties box.
 let earlierSeasonPenalties: Penalty[] = [];
-let seasonDriverById = new Map<string, { name: string; car_number: number | null; penalty_points_max: number; on_probation: boolean; probation_started_at: string | null }>();
+let seasonDriverById = new Map<string, { name: string; car_number: number | null; car_number_text?: string | null; penalty_points_max: number; on_probation: boolean; probation_started_at: string | null }>();
 let seasonEvents: { event_date: string }[] = [];
 let seasonContextLoaded = false;
 const emptyRoundPenaltyData: RoundPenaltyData = { earnedHere: [], carriedIn: [], roundById: new Map(), available: false };
@@ -915,12 +916,12 @@ const subtitle = round ? incidentSubtitle(round.start_time, round.season_label, 
 /** "#14 Jane Doe" — this round's drivers first, then the full roster (owed penalties can be for drivers not in this round). */
 function driverLabel(driverId: string): string {
   const d = driverById.get(driverId) ?? seasonDriverById.get(driverId);
-  return d ? `${d.car_number !== null ? `#${d.car_number} ` : ''}${d.name}` : 'Unknown driver';
+  return d ? withCarNumber(d, d.name) : 'Unknown driver';
 }
 /** "#14 J. Doe" — driverLabel() with the name shortened, for the compact cards. */
 function shortDriverLabel(driverId: string): string {
   const d = driverById.get(driverId) ?? seasonDriverById.get(driverId);
-  return d ? `${d.car_number !== null ? `#${d.car_number} ` : ''}${shortDriverName(d.name)}` : 'Unknown driver';
+  return d ? withCarNumber(d, shortDriverName(d.name)) : 'Unknown driver';
 }
 function roundRefLabel(id: number): string {
   const r = roundPenaltyData.roundById.get(id);
@@ -1444,7 +1445,7 @@ if (loadError) markUncacheable(Astro);
                 const closePrefill = appealed ? closeAppealPrefill(appealed) : null;
                 const appealTitle = `${appealed?.incident_number ? `Incident ${formatIncidentNumber(appealed.incident_number)}` : 'Incident'}${
                   appealed
-                    ? ` · ${appealed.driver_id === null ? 'Racing Incident' : appealedDriver?.car_number != null ? `#${appealedDriver.car_number} ${appealedDriver.name}` : (appealedDriver?.name ?? 'Unknown driver')}${appealed.lap != null ? ` · Lap ${appealed.lap}` : ''}`
+                    ? ` · ${appealed.driver_id === null ? 'Racing Incident' : appealedDriver ? withCarNumber(appealedDriver, appealedDriver.name) : 'Unknown driver'}${appealed.lap != null ? ` · Lap ${appealed.lap}` : ''}`
                     : ''
                 }`;
                 // Closed and dismissed cards fade their text, but keep their buttons at full strength.
@@ -1477,7 +1478,7 @@ if (loadError) markUncacheable(Astro);
                           {appealed && (
                             <span class="font-normal text-white/50">
                               {' · '}
-                              {appealed.driver_id === null ? 'Racing Incident' : (appealedDriver?.car_number != null ? `#${appealedDriver.car_number} ${appealedDriver.name}` : (appealedDriver?.name ?? 'Unknown driver'))}
+                              {appealed.driver_id === null ? 'Racing Incident' : (appealedDriver ? withCarNumber(appealedDriver, appealedDriver.name) : 'Unknown driver')}
                               {appealed.lap != null && ` · Lap ${appealed.lap}`}
                             </span>
                           )}
@@ -1742,7 +1743,7 @@ if (loadError) markUncacheable(Astro);
                           <td class="py-2.5 pr-3 text-center text-white/60">{p.lap ?? '—'}</td>
                           <td class="py-2.5 pr-3 font-semibold">
                             <div title={p.driver_id === null ? 'Racing Incident — no driver at fault' : undefined}>
-                              {p.driver_id === null ? 'RI' : (driver?.car_number != null ? `#${driver.car_number}` : '—')}
+                              {p.driver_id === null ? 'RI' : (carNumberLabel(driver) ?? '—')}
                             </div>
                           </td>
                           <td class="hidden py-2.5 pr-3 text-white/50 md:table-cell">{involvedSummary(p) ?? '—'}</td>
@@ -1840,7 +1841,7 @@ if (loadError) markUncacheable(Astro);
                     return (
                       <tr class="border-b border-white/5 text-sm last:border-b-0">
                         <td class="py-2.5 pl-4 pr-3 font-semibold">
-                          <span title={driver?.name ?? 'Unknown driver'}>{driver?.car_number != null ? `#${driver.car_number}` : '—'}</span>
+                          <span title={driver?.name ?? 'Unknown driver'}>{carNumberLabel(driver) ?? '—'}</span>
                         </td>
                         {raceNumbers.map((n) => {
                           const t = row.byRace.get(n);
@@ -2010,7 +2011,7 @@ if (loadError) markUncacheable(Astro);
                       <select name="driver_id" required data-round-penalty-driver class="rounded-md border border-white/15 bg-white/5 px-2 py-1.5 text-sm text-white outline-none focus:border-brand-primary">
                         <option value="">Choose…</option>
                         {roundDrivers.map((d) => (
-                          <option value={d.id}>{d.car_number !== null ? `#${d.car_number} ` : ''}{d.name}</option>
+                          <option value={d.id}>{withCarNumber(d, d.name)}</option>
                         ))}
                         {[...new Set(roundPenaltyData.earnedHere.map((rp) => rp.driver_id))]
                           .filter((id) => !driverById.has(id))
@@ -2152,12 +2153,12 @@ if (loadError) markUncacheable(Astro);
                     {roundDrivers.map((d) => (
                       <label
                         data-driver-option
-                        data-search={`${d.car_number !== null ? `#${d.car_number} ` : ''}${d.name}`.toLowerCase()}
-                        data-fault-label={`${d.car_number !== null ? `#${d.car_number} ` : ''}${d.name}`}
+                        data-search={withCarNumber(d, d.name).toLowerCase()}
+                        data-fault-label={withCarNumber(d, d.name)}
                         class="flex items-center gap-2 text-xs text-white/70"
                       >
                         <input type="checkbox" name="fault_driver_ids" value={d.id} />
-                        {d.car_number !== null && <span class="text-white/30">#{d.car_number}</span>} {d.name}
+                        {d.car_number !== null && <span class="text-white/30">{carNumberLabel(d)}</span>} {d.name}
                       </label>
                     ))}
                     <p data-driver-search-empty class="col-span-3 hidden text-white/30">No matches.</p>
@@ -2252,7 +2253,7 @@ if (loadError) markUncacheable(Astro);
                     {roundDrivers.map((d) => (
                       <label class="flex items-center gap-2 text-xs text-white/70">
                         <input type="checkbox" name="involved_driver_ids" value={d.id} />
-                        {d.car_number !== null && <span class="text-white/30">#{d.car_number}</span>} {d.name}
+                        {d.car_number !== null && <span class="text-white/30">{carNumberLabel(d)}</span>} {d.name}
                       </label>
                     ))}
                   </div>
@@ -2732,11 +2733,11 @@ if (loadError) markUncacheable(Astro);
                       <label
                         class="flex items-center gap-2 text-xs text-white/70"
                         data-driver-option
-                        data-search={`${d.car_number !== null ? `#${d.car_number} ` : ''}${d.name}`.toLowerCase()}
-                        data-fault-label={`${d.car_number !== null ? `#${d.car_number} ` : ''}${shortDriverName(d.name)}`}
+                        data-search={withCarNumber(d, d.name).toLowerCase()}
+                        data-fault-label={withCarNumber(d, shortDriverName(d.name))}
                       >
                         <input type="checkbox" name="fault_driver_ids" value={d.id} />
-                        {d.car_number !== null && <span class="text-white/30">#{d.car_number}</span>} {shortDriverName(d.name)}
+                        {d.car_number !== null && <span class="text-white/30">{carNumberLabel(d)}</span>} {shortDriverName(d.name)}
                       </label>
                     ))}
                     <p data-driver-search-empty class="col-span-full hidden text-white/30">No matches.</p>

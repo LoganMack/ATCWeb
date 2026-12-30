@@ -10,7 +10,12 @@ import type { Season } from './db/seasons';
 import { getFilterSeasons } from './seasonFilter';
 import { getTeamRosterWithTeamsForSeason } from './db/teams';
 import { driverHref } from './privacy';
-import { loadSeasonNumberBook, shownCarNumber, type SeasonNumberBook } from './seasonCarNumbers';
+import {
+  loadSeasonNumberBook,
+  shownCarNumber,
+  shownCarNumberText,
+  type SeasonNumberBook,
+} from './seasonCarNumbers';
 import { SPOTTER_BUCKET } from './spotterRenders';
 
 /** Plain pictures in public/images/spotter/, by exact car name. */
@@ -26,12 +31,15 @@ export interface SpotterRender {
   driver_id: string;
   car_name: string;
   car_number: number;
+  car_number_text?: string | null;
   image_path: string;
 }
 
 export interface SpotterCar {
   driverId: string;
+  /** For sorting; `numberText` is what shows. */
   number: number;
+  numberText: string;
   name: string;
   /** Null for a hidden driver. */
   profileHref: string | null;
@@ -102,6 +110,7 @@ export function buildSpotterCars(input: {
         {
           driverId: driver.id,
           number,
+          numberText: shownCarNumberText(driver, input.seasonId, input.numbers, true) ?? String(number),
           name: displayDriverName(driver.name),
           profileHref: driverHref(driver),
           className: seasonDriverOf?.get(driver.id)?.class_name ?? driver.driver_classes?.name ?? '',
@@ -137,7 +146,7 @@ export async function loadSpotterGuide(
     loadSeasonNumberBook(env),
     restGet<SpotterRender[]>(
       env,
-      `spotter_renders_shown?select=driver_id,car_name,car_number,image_path&${seasonFilter}`,
+      `spotter_renders_shown?select=driver_id,car_name,car_number,car_number_text,image_path&${seasonFilter}`,
     ),
     restGet<SeasonDriver[]>(
       env,

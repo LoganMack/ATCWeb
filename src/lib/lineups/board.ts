@@ -4,6 +4,7 @@
  * here: a seat carries a board-local key (d1, d2, ...) and a profile link only for a visible driver, so a hidden
  * driver's id never reaches markup, and teams are keyed t1, t2, ... for the filter.
  */
+import { carNumberText } from '../carNumber';
 import { normaliseLogoColour } from '../circuitCategory';
 import { driverHref, HIDDEN_DRIVER_NAME } from '../privacy';
 import { resolveTeamLogo } from '../results/rows';
@@ -24,13 +25,18 @@ export interface LineupDriver {
   id: string;
   name: string;
   car_number: number | null;
+  car_number_text?: string | null;
   is_hidden: boolean | null;
 }
 
 export interface SeasonCarNumber {
   driver_id: string;
   car_number: number;
+  car_number_text?: string;
 }
+
+/** Each driver's saved number for a season; null for "no number in that season". */
+type SeasonNumbers = Map<string, SeasonCarNumber | null>;
 
 export interface Seat {
   /** "d1", "d2", ... for a changed driver; null for a stayer. */
@@ -39,7 +45,9 @@ export interface Seat {
   /** null when hidden or unknown. */
   href: string | null;
   hidden: boolean;
+  /** For sorting; `numberText` is what shows. */
   number: number | null;
+  numberText: string | null;
   status: LineupStatus;
   /** The phone card's tag: "from Redline", "new", "returning", "was Volt GP". */
   tag: string | null;
@@ -169,7 +177,7 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
   const drivers = new Map(input.drivers.map((d) => [d.id, d]));
   // A null entry means "no number in that season" and stops the fall-back to today's number.
   const numbersFor = (rows: readonly SeasonCarNumber[], eligible: ReadonlySet<string> | null | undefined) => {
-    const map = new Map<string, number | null>(rows.map((n) => [n.driver_id, n.car_number]));
+    const map: SeasonNumbers = new Map(rows.map((n) => [n.driver_id, n]));
     if (eligible) for (const c of classified) if (!eligible.has(c.driverId)) map.set(c.driverId, null);
     return map;
   };
@@ -199,13 +207,13 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
   const keys = new Map<string, string>();
   for (const c of classified) if (c.status !== 'stayed') keys.set(c.driverId, `d${keys.size + 1}`);
 
-  function seat(c: Classified, numbers: Map<string, number | null>, teamId: string | null): Seat {
+  function seat(c: Classified, numbers: SeasonNumbers, teamId: string | null): Seat {
     const shown = drivers.get(c.driverId);
     const hidden = shown?.is_hidden === true;
     const name = !shown ? UNKNOWN_DRIVER : hidden ? HIDDEN_DRIVER_NAME : shown.name;
     // A hidden driver's number still shows, as on standings and results (BR1.16, Q1 A); an unknown one has none.
     const seasonNumber = numbers.get(c.driverId);
-    const number = !shown ? null : seasonNumber !== undefined ? seasonNumber : (shown.car_number ?? null);
+    const car = !shown ? null : seasonNumber !== undefined ? seasonNumber : shown;
     const from = teamName(c.fromTeamId);
     const to = teamName(c.toTeamId);
     const text = {
@@ -229,7 +237,8 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
       name,
       href: shown ? driverHref({ id: shown.id, is_hidden: hidden }) : null,
       hidden,
-      number,
+      number: car?.car_number ?? null,
+      numberText: carNumberText(car),
       status: c.status,
       ...text,
       y: 0,
@@ -237,11 +246,7 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
     };
   }
 
-  function teamGroups(
-    member: (c: Classified) => string | null,
-    numbers: Map<string, number | null>,
-    seasonId: string,
-  ) {
+  function teamGroups(member: (c: Classified) => string | null, numbers: SeasonNumbers, seasonId: string) {
     return order
       .map((id): Group => ({
         kind: 'team',
@@ -260,7 +265,7 @@ export function buildLineupBoard(input: BoardInput): LineupBoard {
   function changeGroup(
     kind: 'joined' | 'left',
     teamOf: (c: Classified) => string | null,
-    numbers: Map<string, number | null>,
+    numbers: SeasonNumbers,
   ) {
     const seats = classified
       .filter((c) => c.status === kind)

@@ -9,13 +9,14 @@
 interface Props {
   subsessionId: number;
   sessionOptions: { value: string; label: string }[];
-  drivers: { id: string; name: string; car_number: number | null }[];
+  drivers: { id: string; name: string; car_number: number | null; car_number_text?: string | null }[];
   /** Where the form POSTs (the page's fragment, which owns the POST handling). Defaults to the current URL. */
   action?: string;
   /** `report` for a new report (default); `edit` for a steward correcting an open one. */
   mode?: 'report' | 'edit';
 }
 import { HIDDEN_DRIVER_NAME } from '../lib/privacy';
+import { carNumberLabel, withCarNumber } from '../lib/carNumber';
 const { subsessionId, sessionOptions, drivers, action, mode = 'report' } = Astro.props;
 const editing = mode === 'edit';
 /** "Logan Mack" -> "L. Mack"; anything after the first word is kept as the last name. A single-word name is left as-is. */
@@ -111,12 +112,12 @@ const fieldClass =
           <label
             class="flex items-center gap-2 text-xs text-white/70"
             data-driver-option
-            data-search={`${d.car_number !== null ? `#${d.car_number} ` : ''}${d.name}`.toLowerCase()}
+            data-search={withCarNumber(d, d.name).toLowerCase()}
             data-sort-number={d.car_number ?? undefined}
             data-sort-name={d.name}
           >
             <input type="checkbox" name="involved_driver_ids" value={d.id} />
-            {d.car_number !== null && <span class="text-white/30">#{d.car_number}</span>} {shortName(d.name)}
+            {d.car_number !== null && <span class="text-white/30">{carNumberLabel(d)}</span>} {shortName(d.name)}
           </label>
         ))}
         <p data-driver-search-empty class="col-span-full hidden text-white/30">No matches.</p>

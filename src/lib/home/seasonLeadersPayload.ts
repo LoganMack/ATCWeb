@@ -5,6 +5,7 @@
  */
 import { shortDriverName } from '../db/circuits';
 import { resizedImageUrl } from '../db/drivers';
+import { carNumberText } from '../carNumber';
 import { countryName } from '../countries';
 import { classTagFull } from '../classColors';
 import { driverHref } from '../privacy';
@@ -30,7 +31,8 @@ export interface LeaderLogo {
 export interface LeaderDriverCell {
   /** "F. Lastname", or "Hidden Driver". */
   name: string;
-  number: number | null;
+  /** As typed, so 04 shows as 04. */
+  number: string | null;
   /** Null for a hidden driver: no profile link (BR9.1). */
   href: string | null;
   /** Lower-case ISO codes for the flag tile. */
@@ -71,7 +73,7 @@ function driverCell(driver: DriverBasic, extras: DriverSeasonExtras | undefined)
     .join('\n');
   return {
     name: shortDriverName(driver.name),
-    number: driver.car_number,
+    number: carNumberText(driver),
     href: driverHref(driver),
     flags,
     flagTitle: flags.map((c) => countryName(c)).join(' / '),

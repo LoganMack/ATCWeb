@@ -68,6 +68,12 @@ describe('matchesDriver', () => {
     expect(matchesDriver('7 max racer', 'max lima')).toBe(false);
     expect(matchesDriver('7 max racer', '')).toBe(true);
   });
+
+  it('finds a number typed in any form', () => {
+    expect(matchesDriver('04 max racer', '4 max')).toBe(true);
+    expect(matchesDriver('4 max racer', '#04')).toBe(true);
+    expect(matchesDriver('4 max racer', '05')).toBe(false);
+  });
 });
 
 describe('the driver combobox', () => {

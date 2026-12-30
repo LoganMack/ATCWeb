@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import {
   resolveBotApiEnv,
   isAuthorizedBot,
+  readBotNumber,
   serviceRpc,
   json,
   SignupInputError,
@@ -12,7 +13,7 @@ export const prerender = false;
 
 /**
  * POST /api/bot/signups: the Discord bot's /atcsignup (docs/signup-integration.md). JSON body:
- *   { discord_user_id, discord_username?, name, numbers: [n, ...], iracing_id? }
+ *   { discord_user_id, discord_username?, name, numbers: ["04", ...], iracing_id? }
  * 200 with submit_signup_request()'s result ({ status: 'pending' | 'all_taken', ... }), 400 for bad input,
  * 401 without the bot token. Must be application/json: checkOrigin only lets non-form cross-origin POSTs in.
  */
@@ -40,9 +41,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (typeof v === 'string' && /^\d{1,15}$/.test(v.trim())) return Number(v.trim());
     return null;
   };
-  const numbers = Array.isArray(body.numbers) ? body.numbers.map(toWholeNumber) : [];
-  if (numbers.length === 0 || numbers.some((n) => n === null)) {
-    return json({ error: 'numbers must be a list of whole numbers' }, 400);
+  const typed = Array.isArray(body.numbers) ? body.numbers.map(readBotNumber) : [];
+  const numbers = typed.filter((n) => n !== null);
+  if (numbers.length === 0 || numbers.length !== typed.length) {
+    return json({ error: 'numbers must be a list of whole numbers, 1 to 3 digits each' }, 400);
   }
   const iracingRaw = body.iracing_id;
   const iracingId =
@@ -56,8 +58,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       p_discord_user_id: body.discord_user_id,
       p_discord_username: typeof body.discord_username === 'string' ? body.discord_username : null,
       p_name: typeof body.name === 'string' ? body.name : '',
-      p_numbers: numbers,
+      p_numbers: numbers.map((n) => n.number),
       p_iracing_cust_id: iracingId,
+      p_number_texts: numbers.map((n) => n.text),
     });
     return json(result);
   } catch (err) {

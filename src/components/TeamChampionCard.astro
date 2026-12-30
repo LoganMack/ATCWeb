@@ -5,6 +5,7 @@ import DriverLink from './DriverLink.astro';
 import type { TeamChampionEntry } from '../lib/results/champions';
 import type { DriverBasic } from '../lib/results/rows';
 import { displayDriverName } from '../lib/db/circuits';
+import { carNumberLabel } from '../lib/carNumber';
 import StatBlock from './StatBlock.astro';
 import TeamLogo from './TeamLogo.astro';
 import DriverFlag from './DriverFlag.astro';
@@ -52,7 +53,7 @@ const { season, standing: t } = entry;
             <div class="flex items-center gap-1.5 text-sm text-white/70">
               <DriverFlag nationality1={driver.nationality_1} nationality2={driver.nationality_2} />
               <span><DriverLink id={driver.id} hidden={driver.is_hidden}>{displayDriverName(driver.name)}</DriverLink></span>
-              {driver.car_number !== null && <span class="text-white/40">#{driver.car_number}</span>}
+              {driver.car_number !== null && <span class="text-white/40">{carNumberLabel(driver)}</span>}
             </div>
           ))}
         </div>

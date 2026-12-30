@@ -11,6 +11,7 @@ import {
 } from './client';
 import privacyReads from '../privacyReads.json';
 import { participationKey } from '../admin/driverSeasonEdit';
+import type { CarNumber } from '../carNumber';
 import { memoized } from '../requestMemo';
 
 // --- Drivers (admin — raw FK columns, not the embedded/joined shape) -------
@@ -18,6 +19,7 @@ import { memoized } from '../requestMemo';
 export interface DriverRecord {
   id: string;
   car_number: number | null;
+  car_number_text?: string | null;
   name: string;
   status_id: number;
   class_id: number;
@@ -61,7 +63,7 @@ export interface DriverRecord {
 }
 
 const DRIVER_ADMIN_SELECT =
-  'id,car_number,name,status_id,class_id,team_id,iracing_cust_id,is_rookie,car,appearances,starts,' +
+  'id,car_number,car_number_text,name,status_id,class_id,team_id,iracing_cust_id,is_rookie,car,appearances,starts,' +
   'seasons_count,penalty_points,penalty_points_max,photo_url,bio,sign_up_date,on_probation,probation_started_at,is_hall_of_fame,is_ai,' +
   'nationality_1,nationality_2,starting_irating,created_at,updated_at,created_by,updated_by';
 
@@ -182,19 +184,23 @@ export function buildInactivityNote(
 
 /**
  * The only way to change a car_number. set_driver_car_number() (0039) applies Logan's rule in one
- * transaction: blocked if a non-Inactive driver holds it, otherwise taken from the Inactive holder. Throws an
- * admin-readable message.
+ * transaction: blocked if a non-Inactive driver holds it in any form, otherwise taken from the Inactive holder.
+ * Throws an admin-readable message.
  */
 export async function setDriverCarNumber(
   env: SupabaseEnv,
   accessToken: string,
   driverId: string,
-  carNumber: number | null,
+  car: CarNumber | null,
 ): Promise<void> {
   const res = await fetch(`${env.url}/rest/v1/rpc/set_driver_car_number`, {
     method: 'POST',
     headers: writeHeaders(env, accessToken),
-    body: JSON.stringify({ p_driver_id: driverId, p_car_number: carNumber }),
+    body: JSON.stringify({
+      p_driver_id: driverId,
+      p_car_number: car?.number ?? null,
+      p_car_number_text: car?.text ?? null,
+    }),
   });
   if (!res.ok) throw new Error(await res.text());
 }
@@ -326,6 +332,7 @@ export interface ShownDriver {
   id: string;
   name: string;
   car_number: number | null;
+  car_number_text?: string | null;
   is_hidden: boolean | null;
 }
 
@@ -347,9 +354,11 @@ export interface DriverSeasonCarNumber {
   driver_id: string;
   season_id: string;
   car_number: number;
+  /** The number as typed; the database fills in the plain number when a write leaves it out. */
+  car_number_text?: string;
 }
 
-const DRIVER_SEASON_CAR_NUMBER_SELECT = 'driver_id,season_id,car_number';
+const DRIVER_SEASON_CAR_NUMBER_SELECT = 'driver_id,season_id,car_number,car_number_text';
 
 /** One driver's per-season car number overrides — powers the "Driver Number by Season" list on the admin driver edit page. A season with no row here falls back to the driver's current number (drivers.car_number). */
 export function getDriverSeasonCarNumbersForDriver(env: SupabaseEnv, driverId: string) {
@@ -485,13 +494,14 @@ export interface DriverOption {
   id: string;
   name: string;
   car_number: number | null;
+  car_number_text?: string | null;
   /** Set when read from drivers_shown (U4): the name reads "Hidden Driver"; render no profile link. */
   is_hidden?: boolean;
 }
 
 /** Lean id/name/number list for admin dropdowns (e.g. picking a driver to add to a team's season roster). */
 export function getDriversBasic(env: SupabaseEnv) {
-  return restGet<DriverOption[]>(env, 'drivers?select=id,name,car_number&order=name.asc');
+  return restGet<DriverOption[]>(env, 'drivers?select=id,name,car_number,car_number_text&order=name.asc');
 }
 
 export interface HallOfFameDriverInfo {
