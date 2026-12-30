@@ -169,7 +169,7 @@ describe('the asterisk and CPI tips (US9.2, US9.4)', () => {
       /const adjustmentLabel = resultAdjustmentLabel\(\{[^}]*originalIncidents: row\.originalIncidents,\s*incidents: row\.incidents,/,
     );
     expect(TABLE).toMatch(/<IconTip label=\{adjustmentLabel\}>/);
-    expect(TABLE.match(/#\{row\.driver\.car_number\}<\/span>\}\{adjustmentMark\}/g)).toHaveLength(2);
+    expect(TABLE.match(/\{carNumberLabel\(row\.driver\)\}<\/span>\}\{adjustmentMark\}/g)).toHaveLength(2);
   });
 
   it('labels the race CPI "Corners per Incident"', () => {

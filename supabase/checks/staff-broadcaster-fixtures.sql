@@ -578,7 +578,7 @@ begin
     'public.admin_set_broadcaster(uuid)',
     'public.broadcaster_slot_taken()',
     'public.edit_incident_report_submission(uuid, text, integer, text, uuid[])',
-    'public.submit_driver_signup(text, integer, integer, bigint, text, text)',
+    'public.submit_driver_signup(text, integer, integer, bigint, text, text, text)',
     'public.taken_car_numbers()'
   ] loop
     perform staff_fixture.expect('T15 anon cannot execute ' || v_fn, has_function_privilege('anon', v_fn, 'execute'), false);

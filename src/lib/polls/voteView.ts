@@ -2,11 +2,12 @@
  * What the public poll page shows around the vote form (poll voting FR4, FR6, BR3.6): a driver's label, the
  * summary of a stored response, and which of the page's states applies. Pure, so the page stays a thin controller.
  */
+import { withCarNumber } from '../carNumber';
 import type { DriverChoice, MyPollResponse, Poll, PollDisplayStatus, VoteAnswer } from './types';
 
 /** "#7 Max Racer", or the name alone when the driver has no number. */
-export function driverLabel(driver: Pick<DriverChoice, 'number' | 'name'>): string {
-  return driver.number != null ? `#${driver.number} ${driver.name}` : driver.name;
+export function driverLabel(driver: Pick<DriverChoice, 'number' | 'number_text' | 'name'>): string {
+  return withCarNumber({ car_number: driver.number, car_number_text: driver.number_text }, driver.name);
 }
 
 function isDriverChoice(value: VoteAnswer | undefined): value is DriverChoice {

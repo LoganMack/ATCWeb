@@ -20,6 +20,7 @@ import { getDriversBasic } from '../../../../lib/db/drivers';
 import { getAllRounds } from '../../../../lib/results/rounds';
 import { groupRoundsBySeason, roundOptionLabel } from '../../../../lib/roundLabels';
 import { logActivity, actorNameFor } from '../../../../lib/activityLog';
+import { carNumberLabel } from '../../../../lib/carNumber';
 import { requireAdmin } from '../../../../lib/auth';
 
 const admin = requireAdmin(Astro);
@@ -159,7 +160,7 @@ try {
 // Dataset for the Body field's @-mention autocomplete — see new.astro's
 // matching comment.
 const mentionDriversJson = JSON.stringify(
-  allDrivers.map((d) => ({ id: d.id, label: displayDriverName(d.name) + (d.car_number !== null ? ` #${d.car_number}` : '') }))
+  allDrivers.map((d) => ({ id: d.id, label: displayDriverName(d.name) + (d.car_number !== null ? ` ${carNumberLabel(d)}` : '') }))
 ).replace(/</g, '\\u003c');
 ---
 
@@ -365,6 +366,8 @@ const mentionDriversJson = JSON.stringify(
 </script>
 
 <script>
+  import { matchesDriverSearch } from '../../../../lib/carNumber';
+
   // @-mention autocomplete, the same as new.astro's, on this page's elements.
   function initMentionAutocomplete() {
     const textarea = document.getElementById('post-body') as HTMLTextAreaElement | null;
@@ -435,7 +438,7 @@ const mentionDriversJson = JSON.stringify(
       if (prevChar && !/\s/.test(prevChar)) return closeMenu();
 
       const q = query.toLowerCase();
-      matches = drivers.filter((d) => d.label.toLowerCase().includes(q)).slice(0, 8);
+      matches = drivers.filter((d) => matchesDriverSearch(d.label.toLowerCase(), q)).slice(0, 8);
       if (matches.length === 0) return closeMenu();
       mentionStart = at;
       highlighted = 0;

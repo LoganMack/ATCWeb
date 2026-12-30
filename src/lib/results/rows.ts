@@ -200,6 +200,8 @@ export interface DriverBasic {
   id: string;
   name: string;
   car_number: number | null;
+  /** The number as typed, for showing only (src/lib/carNumber.ts). */
+  car_number_text?: string | null;
   photo_url: string | null;
   iracing_cust_id: number | null;
   /** Used by the news-recap's "top 3 rookies" stat (src/lib/newsRecap.ts) — otherwise unused by anything in this file. */
@@ -225,7 +227,7 @@ export function driversSelect(env: SupabaseEnv, { includeAi = false }: { include
   return memoized(env, 'driversSelect', [includeAi], () =>
     restGet<DriverBasic[]>(
       env,
-      `drivers_shown?select=id,name,car_number,photo_url,iracing_cust_id,is_rookie,nationality_1,nationality_2,is_ai,is_hidden${aiFilter}`,
+      `drivers_shown?select=id,name,car_number,car_number_text,photo_url,iracing_cust_id,is_rookie,nationality_1,nationality_2,is_ai,is_hidden${aiFilter}`,
     ),
   );
 }

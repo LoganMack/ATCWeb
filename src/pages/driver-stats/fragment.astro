@@ -2,6 +2,7 @@
 export const prerender = false;
 import LoadError from '../../components/LoadError.astro';
 import { markUncacheable } from '../../lib/security';
+import { carNumberLabel } from '../../lib/carNumber';
 
 import CarLogos from '../../components/CarLogos.astro';
 import TeamLogo from '../../components/TeamLogo.astro';
@@ -113,7 +114,7 @@ if (loadError) markUncacheable(Astro);
                     &#9654;
                   </span>
                   <span>
-                    <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{name}</DriverLink> {entry.driver.car_number !== null && <span class="text-white/40">#{entry.driver.car_number}</span>}
+                    <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{name}</DriverLink> {entry.driver.car_number !== null && <span class="text-white/40">{carNumberLabel(entry.driver)}</span>}
                   </span>
                   {/* Flag slot: before the name on phones so flags line up, back after it from 640px up. */}
                   <span class="-order-1 inline-flex w-6 shrink-0 sm:order-none sm:w-auto" data-flag-slot>

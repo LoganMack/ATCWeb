@@ -30,7 +30,7 @@ import {
 import {
   EMPTY_SEASON_NUMBER_BOOK,
   loadSeasonNumberBook,
-  shownCarNumber,
+  shownCarNumberText,
   type SeasonNumberBook,
 } from '../../../lib/seasonCarNumbers';
 
@@ -109,7 +109,7 @@ const missingTitle = (line: DriverSeasonPace) =>
 const gapText = (gap: number | null) => (gap === null ? '—' : `+${(gap / 10_000).toFixed(3)}s`);
 const racesInRound = (races: RacePace[], subsessionId: number) =>
   races.filter((r) => r.sample.subsessionId === subsessionId).length;
-const carNumber = (line: DriverSeasonPace) => shownCarNumber(line.driver, seasonId, book, true);
+const carNumber = (line: DriverSeasonPace) => shownCarNumberText(line.driver, seasonId, book, true);
 // One width for every percentage column, so they line up whatever their header says.
 const PCT_WIDTH = 'w-28';
 // Phones get the 560-unit drawing; wide screens a 1000-unit one, so the chart fills the row at the same text size.

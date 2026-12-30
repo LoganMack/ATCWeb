@@ -65,7 +65,7 @@ describe('season car numbers in pages', () => {
   // src/lib/incidents.ts and never touch the season number helpers themselves.
   it('season-numbers incident lines through src/lib/incidents.ts (FR3.1, BR3.1)', () => {
     expect(LIB_INCIDENTS).toMatch(/from '\.\/seasonCarNumbers'/);
-    expect(LIB_INCIDENTS).toMatch(/\bshownCarNumber\(/);
+    expect(LIB_INCIDENTS).toMatch(/\bwithSeasonNumber\(/);
     expect(PAGES['/src/pages/incidents/fragment.astro']).toMatch(/\bgetAllIncidents\b.*lib\/incidents'/);
     expect(PAGES['/src/pages/drivers/[id].astro']).toMatch(/\bloadIncidentPanel\b.*lib\/incidents'/);
     expect(DRIVER_PAGE_LOAD).toMatch(/\bgetIncidentsForDriver\b.*'\.\.\/incidents'/);

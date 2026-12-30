@@ -5,6 +5,7 @@ import HistoryTabs from '../../components/HistoryTabs.astro';
 import FilterCard from '../../components/FilterCard.astro';
 import DriverLink from '../../components/DriverLink.astro';
 import { markUncacheable } from '../../lib/security';
+import { withCarNumber } from '../../lib/carNumber';
 import { resolveSupabaseEnv } from '../../lib/db/client';
 import type { Season } from '../../lib/db/seasons';
 import { getFilterSeasons } from '../../lib/seasonFilter';
@@ -114,7 +115,7 @@ if (loadError) markUncacheable(Astro);
                 <p class="font-semibold text-white/90">
                   {i.drivers ? (
                     <DriverLink id={i.drivers.id} hidden={i.drivers.is_hidden}>
-                      {i.drivers.car_number !== null ? `#${i.drivers.car_number} ` : ''}{i.drivers.name}
+                      {withCarNumber(i.drivers, i.drivers.name)}
                     </DriverLink>
                   ) : (
                     'Unknown driver'

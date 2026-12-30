@@ -11,6 +11,7 @@ import TeamLogo from './TeamLogo.astro';
 import { driverPhoto } from '../lib/privacy';
 import { resizedImageUrl } from '../lib/db/drivers';
 import { shortDriverName } from '../lib/db/circuits';
+import { carNumberLabel } from '../lib/carNumber';
 import { isUnrosteredId } from '../lib/home/podium';
 import type { PreviousResultWidgetDriverRow } from '../lib/results/previousResult';
 
@@ -59,7 +60,7 @@ const lift = place === 1 ? 'mb-4' : place === 2 ? 'mb-2' : 'mb-0';
     <span class="min-w-0 truncate">
       <DriverLink id={linkId} hidden={row.driver.is_hidden}>{shortDriverName(row.driver.name)}</DriverLink>
     </span>
-    {row.driver.car_number !== null && <span class="flex-none text-white/40" data-testid="podium-number">#{row.driver.car_number}</span>}
+    {row.driver.car_number !== null && <span class="flex-none text-white/40" data-testid="podium-number">{carNumberLabel(row.driver)}</span>}
   </span>
   <span class="flex items-center gap-1">
     {className && (

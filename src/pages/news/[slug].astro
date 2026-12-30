@@ -8,6 +8,7 @@ import { getSeasons, type SeasonLogoPair } from '../../lib/db/seasons';
 import { formatDate, displayDriverName, shortDriverName } from '../../lib/db/circuits';
 import { getTagsForPost, getDriversForPost, type NewsTag } from '../../lib/db/news';
 import type { DriverOption } from '../../lib/db/drivers';
+import { carNumberLabel } from '../../lib/carNumber';
 import { renderNewsBody } from '../../lib/newsMarkdown';
 import { getRoundBySubsessionId } from '../../lib/results/rounds';
 import { computeRoundRecap, type RoundRecap } from '../../lib/newsRecap';
@@ -177,7 +178,7 @@ const bodyHtml = renderNewsBody(post.body, (id) => {
                           {/* Short "F. Lastname" form — these top-3 columns get narrow (as little as a third of the card's width), so a long name wraps. */}
                           <span>
                             <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{shortDriverName(entry.driver.name)}</DriverLink>
-                            {entry.driver.car_number !== null && <span class="text-white/40"> #{entry.driver.car_number}</span>}
+                            {entry.driver.car_number !== null && <span class="text-white/40"> {carNumberLabel(entry.driver)}</span>}
                           </span>
                           {entry.teamName && <TeamLogo name={entry.teamName} logoUrl={entry.teamLogoUrl} size="h-4 w-4" />}
                         </li>
@@ -197,7 +198,7 @@ const bodyHtml = renderNewsBody(post.body, (id) => {
                       {entry.position !== null && <span class="text-white/40">{entry.position}.</span>}
                       <DriverFlag nationality1={entry.driver.nationality_1} nationality2={entry.driver.nationality_2} />
                       <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{shortDriverName(entry.driver.name)}</DriverLink>
-                      {entry.driver.car_number !== null && <span class="text-white/40"> #{entry.driver.car_number}</span>}
+                      {entry.driver.car_number !== null && <span class="text-white/40"> {carNumberLabel(entry.driver)}</span>}
                     </li>
                   ))}
                 </ol>
@@ -209,7 +210,7 @@ const bodyHtml = renderNewsBody(post.body, (id) => {
                 <span class="mr-1 text-xs font-semibold uppercase tracking-wide text-white/40">Fastest Lap</span>
                 <DriverFlag nationality1={race.fastestLap.driver.nationality_1} nationality2={race.fastestLap.driver.nationality_2} />
                 <DriverLink id={race.fastestLap.driver.id} hidden={race.fastestLap.driver.is_hidden}>{shortDriverName(race.fastestLap.driver.name)}</DriverLink>
-                {race.fastestLap.driver.car_number !== null && ` #${race.fastestLap.driver.car_number}`} — {race.fastestLap.formatted}
+                {race.fastestLap.driver.car_number !== null && ` ${carNumberLabel(race.fastestLap.driver)}`} — {race.fastestLap.formatted}
                 {race.fastestLap.isTrackRecord && (
                   <span class="ml-2 rounded bg-brand-gold/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-gold">
                     New Track Record
@@ -268,7 +269,7 @@ const bodyHtml = renderNewsBody(post.body, (id) => {
                         <DriverFlag nationality1={entry.nationality1} nationality2={entry.nationality2} />
                         <span>
                           <DriverLink id={entry.driverId} hidden={entry.driverHidden}>{shortDriverName(entry.driverName)}</DriverLink>
-                          {entry.carNumber !== null && ` #${entry.carNumber}`} — {entry.points} pts
+                          {entry.carNumberText !== null && ` #${entry.carNumberText}`} — {entry.points} pts
                         </span>
                       </li>
                     ))}
@@ -298,7 +299,7 @@ const bodyHtml = renderNewsBody(post.body, (id) => {
                         <DriverFlag nationality1={entry.nationality1} nationality2={entry.nationality2} />
                         <span>
                           <DriverLink id={entry.driverId} hidden={entry.driverHidden}>{shortDriverName(entry.driverName)}</DriverLink>
-                          {entry.carNumber !== null && ` #${entry.carNumber}`} — {entry.points} pts
+                          {entry.carNumberText !== null && ` #${entry.carNumberText}`} — {entry.points} pts
                         </span>
                       </li>
                     ))}
@@ -324,7 +325,7 @@ const bodyHtml = renderNewsBody(post.body, (id) => {
                         <DriverFlag nationality1={entry.driver.nationality_1} nationality2={entry.driver.nationality_2} />
                         <span>
                           <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{shortDriverName(entry.driver.name)}</DriverLink>
-                          {entry.carNumber !== null && ` #${entry.carNumber}`}
+                          {entry.carNumber !== null && ` ${carNumberLabel(entry.driver)}`}
                           {entry.incidents !== null && ` — ${entry.incidents}x`}
                         </span>
                       </li>
@@ -351,7 +352,7 @@ const bodyHtml = renderNewsBody(post.body, (id) => {
                         <DriverFlag nationality1={entry.driver.nationality_1} nationality2={entry.driver.nationality_2} />
                         <span>
                           <DriverLink id={entry.driver.id} hidden={entry.driver.is_hidden}>{shortDriverName(entry.driver.name)}</DriverLink>
-                          {entry.carNumber !== null && ` #${entry.carNumber}`}
+                          {entry.carNumber !== null && ` ${carNumberLabel(entry.driver)}`}
                           {' '}— P{entry.startingPosition} &rarr; P{entry.finishPosition}
                           <span class="ml-1 text-brand-gold">
                             ({entry.positionsGained >= 0 ? '+' : ''}{entry.positionsGained})

@@ -96,7 +96,7 @@ if (loadError) markUncacheable(Astro);
               tabindex="0"
               role="button"
               aria-expanded="false"
-              aria-label={`Car number ${entry.carNumber}`}
+              aria-label={`Car number ${entry.carNumberText}`}
               class="cursor-pointer border-b border-white/5 text-xs transition hover:bg-white/[0.04] sm:text-sm"
             >
               <td class="py-2.5 pl-4 pr-2" data-col="number" data-sort-value={entry.carNumber}>
@@ -108,7 +108,7 @@ if (loadError) markUncacheable(Astro);
                   >
                     &#9654;
                   </span>
-                  <span class="font-display text-lg leading-none">#{entry.carNumber}</span>
+                  <span class="font-display text-lg leading-none">#{entry.carNumberText}</span>
                 </div>
               </td>
               <td class="py-2.5 pr-3 text-center font-semibold" data-col="championships">{entry.championships}</td>

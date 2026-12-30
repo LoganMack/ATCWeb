@@ -19,6 +19,7 @@ import { groupRoundsBySeason, roundOptionLabel } from '../../../lib/roundLabels'
 import { slugify } from '../../../lib/slug';
 import { userDisplayName, requireAdmin } from '../../../lib/auth';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
+import { carNumberLabel } from '../../../lib/carNumber';
 
 const admin = requireAdmin(Astro);
 if (admin instanceof Response) return admin;
@@ -139,7 +140,7 @@ try {
 // Mention autocomplete data: id and display label, with `<` escaped so a name can't close the JSON <script>
 // tag.
 const mentionDriversJson = JSON.stringify(
-  allDrivers.map((d) => ({ id: d.id, label: displayDriverName(d.name) + (d.car_number !== null ? ` #${d.car_number}` : '') }))
+  allDrivers.map((d) => ({ id: d.id, label: displayDriverName(d.name) + (d.car_number !== null ? ` ${carNumberLabel(d)}` : '') }))
 ).replace(/</g, '\\u003c');
 ---
 
@@ -302,6 +303,8 @@ const mentionDriversJson = JSON.stringify(
 </script>
 
 <script>
+  import { matchesDriverSearch } from '../../../lib/carNumber';
+
   // @-mention autocomplete for the Body: "@" at the start or after whitespace (so emails don't trigger it)
   // opens a match list, and picking one inserts `@[Display Name](driverId) ` (MENTION_PATTERN in
   // src/lib/db/news.ts). The list sits under the textarea, not at the caret, which would need a
@@ -375,7 +378,7 @@ const mentionDriversJson = JSON.stringify(
       if (prevChar && !/\s/.test(prevChar)) return closeMenu();
 
       const q = query.toLowerCase();
-      matches = drivers.filter((d) => d.label.toLowerCase().includes(q)).slice(0, 8);
+      matches = drivers.filter((d) => matchesDriverSearch(d.label.toLowerCase(), q)).slice(0, 8);
       if (matches.length === 0) return closeMenu();
       mentionStart = at;
       highlighted = 0;

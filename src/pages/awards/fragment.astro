@@ -25,7 +25,7 @@ import { awardedSeasons, resolveAwardsQuery } from '../../lib/awardsQuery';
 import {
   EMPTY_SEASON_NUMBER_BOOK,
   loadSeasonNumberBook,
-  shownCarNumber,
+  shownCarNumberText,
   type SeasonNumberBook,
 } from '../../lib/seasonCarNumbers';
 
@@ -44,7 +44,8 @@ interface DriverDisplay {
   driverName: string;
   /** drivers_shown.is_hidden (U4): no profile link. */
   driverHidden?: boolean;
-  carNumber: number | null;
+  /** As typed for that season. */
+  carNumber: string | null;
   nationality1: string | null;
   nationality2: string | null;
   races: { href: string; label: string }[];
@@ -79,7 +80,7 @@ function driverDisplay(driver: DriverBasic, seasonId: string, races: AwardRaceRe
     driverId: driver.id,
     driverName: displayDriverName(driver.name),
     driverHidden: driver.is_hidden,
-    carNumber: shownCarNumber(driver, seasonId, seasonNumbers, true),
+    carNumber: shownCarNumberText(driver, seasonId, seasonNumbers, true),
     nationality1: driver.nationality_1,
     nationality2: driver.nationality_2,
     races: races.map(raceLink),

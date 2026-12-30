@@ -44,6 +44,8 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 </Layout>
 
 <script>
+  import { matchesDriverSearch } from '../lib/carNumber';
+
   // "Active" is a quick filter, not a literal driver_statuses.name match —
   // it covers Active, Veteran, and New (everyone who isn't Inactive).
   const ACTIVE_STATUSES = ['Active', 'Veteran', 'New'];
@@ -121,7 +123,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 
     function searchMatches(row: HTMLElement) {
       if (!state.search) return true;
-      return (row.dataset.search ?? '').includes(state.search);
+      return matchesDriverSearch(row.dataset.search ?? '', state.search);
     }
 
     function applyFilters() {

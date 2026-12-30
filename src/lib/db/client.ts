@@ -171,6 +171,7 @@ export async function restGetAll<T>(env: SupabaseEnv, path: string, pageSize = 1
 export interface Driver {
   id: string;
   car_number: number | null;
+  car_number_text?: string | null;
   name: string;
   is_rookie: boolean;
   car: string | null;
@@ -234,6 +235,7 @@ export function getDrivers(env: SupabaseEnv, { aiOnly = false }: { aiOnly?: bool
 export interface DriverProfile {
   id: string;
   car_number: number | null;
+  car_number_text?: string | null;
   name: string;
   is_rookie: boolean;
   car: string | null;

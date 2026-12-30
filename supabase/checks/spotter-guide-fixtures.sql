@@ -95,7 +95,7 @@ update public.liveries set created_at = now() - interval '1 day' where id = '540
 
 -- 'number|car' of each picture still to make, and the first livery's fingerprint and picture file.
 create function spotter_fixture.jobs() returns text language sql as
-  $$ select coalesce(string_agg(car_number || '|' || car_name, ', ' order by car_number), 'none') from public.spotter_render_jobs() $$;
+  $$ select coalesce(string_agg(car_number || '|' || car_name, ', ' order by car_number::integer), 'none') from public.spotter_render_jobs() $$;
 create function spotter_fixture.fp() returns text language sql as
   $$ select fingerprint from private.spotter_wanted where livery_id = '54000000-0000-4000-8000-000000000001' $$;
 create function spotter_fixture.make() returns boolean language plpgsql as $$
@@ -199,6 +199,20 @@ begin
   perform spotter_fixture.expect('S06 no longer active: the newest stands in', spotter_fixture.shown(), 'none');
   perform spotter_fixture.expect('S06 the newest is wanted', spotter_fixture.jobs(), '71|Honda Civic Type R TCR');
   raise notice 'ok S06 a change takes the old picture down at once';
+end $$;
+rollback to savepoint fixture;
+
+-- The picture shows the number as typed, so another form of the same number is another picture.
+do $$
+begin
+  perform spotter_fixture.make();
+  update public.drivers set car_number_text = '071' where id = '52000000-0000-4000-8000-000000000001';
+  perform spotter_fixture.expect('S06 typed form changed', spotter_fixture.shown(), 'none');
+  perform spotter_fixture.expect('S06 the job gives the typed form', spotter_fixture.jobs(), '071|Audi RS3 LMS Gen2 TCR');
+  perform spotter_fixture.make();
+  perform spotter_fixture.expect('S06 the page gets both', spotter_fixture.text_as('anon',
+    'select car_number || ''/'' || car_number_text from public.spotter_renders_shown'), '71/071');
+  raise notice 'ok S06 the typed form of a number';
 end $$;
 rollback to savepoint fixture;
 

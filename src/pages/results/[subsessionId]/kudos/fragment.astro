@@ -2,6 +2,7 @@
 export const prerender = false;
 import LoadError from '../../../../components/LoadError.astro';
 import { markUncacheable } from '../../../../lib/security';
+import { withCarNumber } from '../../../../lib/carNumber';
 
 import KudosDialog from '../../../../components/KudosDialog.astro';
 import DriverLink from '../../../../components/DriverLink.astro';
@@ -185,7 +186,7 @@ function carsFor(k: Kudos): { id: string | null; hidden: boolean; label: string 
     .map((d) => ({
       id: d ? d.id : null,
       hidden: d?.is_hidden === true,
-      label: d ? `${d.car_number !== null ? `#${d.car_number} ` : ''}${d.name}` : 'Unknown driver',
+      label: d ? withCarNumber(d, d.name) : 'Unknown driver',
     }));
 }
 /** "youtube.com" — just the host, for the clip link's label. */

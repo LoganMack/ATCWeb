@@ -31,14 +31,16 @@ interface JobRow {
   livery_id: string;
   file_path: string;
   car_name: string;
-  car_number: number;
+  /** As typed, so 04 is drawn as 04. */
+  car_number: string;
   fingerprint: string;
 }
 
 export interface SpotterJob {
   livery_id: string;
   car_name: string;
-  car_number: number;
+  /** As typed, so 04 is drawn as 04. */
+  car_number: string;
   fingerprint: string;
   /** The gzipped .tga, for 30 minutes. */
   paint_url: string;

@@ -3,6 +3,8 @@
  * and writes through src/lib/db/drivers.ts; everything it decides is here so it can be tested without a
  * request.
  */
+import { carNumberText, parseCarNumber } from '../carNumber';
+
 /** `${driverId}:${seasonId}`, the key participation sets and override maps use. */
 export function participationKey(driverId: string, seasonId: string): string {
   return `${driverId}:${seasonId}`;
@@ -118,6 +120,9 @@ export interface SectionChange {
   target: number | null;
   /** The value the admin typed, when they typed one (not Reset or emptied): what the clash check tests. */
   typed: number | null;
+  /** Numbers only: `original` and `target` as typed. Two forms of one number are different overrides (BR2.4). */
+  originalText?: string | null;
+  targetText?: string | null;
 }
 
 export interface RowError {
@@ -130,6 +135,8 @@ export type SectionPlan = { ok: true; changes: SectionChange[] } | { ok: false; 
 export interface SectionPlanContext {
   /** The driver's primary class id, or primary (current) car number. */
   primary: number | null;
+  /** The primary car number as typed; left out, its plain form. */
+  primaryText?: string | null;
   seasonName: (seasonId: string) => string;
   /** Class sections: the class ids that season ran. */
   allowedClassIds?: (seasonId: string) => ReadonlySet<number>;
@@ -144,7 +151,7 @@ function parseStored(raw: string): number | null {
 /**
  * Posted rows to the change set (BR3.1, BR3.2): Reset, an emptied number, or the primary value all mean "no
  * override"; a row whose result equals the state it was rendered with is left out. An empty change set is
- * the "Nothing changed." case (BR3.6).
+ * the "Nothing changed." case (BR3.6). Numbers compare as typed, so 04 is an override for a driver who shows 4.
  */
 export function planSectionSave(
   kind: SectionKind,
@@ -153,20 +160,36 @@ export function planSectionSave(
 ): SectionPlan {
   const changes: SectionChange[] = [];
   const errors: RowError[] = [];
+  const primaryText = carNumberText({ car_number: ctx.primary, car_number_text: ctx.primaryText });
   for (const row of rows) {
     const original = parseStored(row.original);
-    let typed: number | null = null;
-    if (!row.reset && row.value !== '') {
-      const n = Number(row.value);
-      const season = ctx.seasonName(row.seasonId);
-      if (kind === 'number' && (!Number.isInteger(n) || n < 0)) {
-        errors.push({ seasonId: row.seasonId, message: `Not saved. ${season}: enter a whole car number.` });
+    const season = ctx.seasonName(row.seasonId);
+    const typedValue = !row.reset && row.value !== '';
+    if (kind === 'number') {
+      const car = typedValue ? parseCarNumber(row.value) : null;
+      if (typedValue && !car) {
+        const message = `Not saved. ${season}: enter a car number from 0 to 999.`;
+        errors.push({ seasonId: row.seasonId, message });
         continue;
       }
-      if (
-        kind === 'class' &&
-        !(Number.isInteger(n) && (ctx.allowedClassIds?.(row.seasonId).has(n) ?? true))
-      ) {
+      const target = car && car.text !== primaryText ? car : null;
+      const originalText = original === null ? null : row.original;
+      const targetText = target?.text ?? null;
+      if (targetText !== originalText)
+        changes.push({
+          seasonId: row.seasonId,
+          original,
+          target: target?.number ?? null,
+          typed: car?.number ?? null,
+          originalText,
+          targetText,
+        });
+      continue;
+    }
+    let typed: number | null = null;
+    if (typedValue) {
+      const n = Number(row.value);
+      if (!(Number.isInteger(n) && (ctx.allowedClassIds?.(row.seasonId).has(n) ?? true))) {
         errors.push({
           seasonId: row.seasonId,
           message: `Not saved. ${season}: that class didn't run that season.`,
@@ -183,15 +206,16 @@ export function planSectionSave(
 
 /**
  * Rows another admin changed since the page was rendered (BR3.3): the stored override no longer equals the
- * original the page posted. Any hit refuses the whole section.
+ * original the page posted. Any hit refuses the whole section. Stored numbers are given as typed.
  */
 export function detectConcurrentChanges(
   changes: readonly SectionChange[],
-  storedBySeasonId: ReadonlyMap<string, number>,
+  storedBySeasonId: ReadonlyMap<string, number | string>,
   seasonName: (seasonId: string) => string,
 ): RowError[] {
+  const text = (value: number | string | null | undefined) => (value == null ? null : String(value));
   return changes
-    .filter((c) => (storedBySeasonId.get(c.seasonId) ?? null) !== c.original)
+    .filter((c) => text(storedBySeasonId.get(c.seasonId)) !== text(c.originalText ?? c.original))
     .map((c) => ({
       seasonId: c.seasonId,
       message: `${seasonName(c.seasonId)} was changed by someone else since you opened this page; it now shows their value.`,
@@ -239,23 +263,25 @@ export function findNumberClashes(changes: readonly SectionChange[], ctx: Number
           ctx.eligibility,
         ) === change.typed,
     );
-    if (holder) clashes.push(numberClash(change.seasonId, change.typed, holder.name, ctx.seasonName));
+    if (holder) clashes.push(numberClash(change, change.typed, holder.name, ctx.seasonName));
   }
   return clashes;
 }
 
 /** The BR3.4 message, also used when the database's unique constraint refuses a write (BR3.5). */
 export function numberClash(
-  seasonId: string,
+  change: Pick<SectionChange, 'seasonId' | 'targetText'>,
   number: number,
   holderName: string,
   seasonName: (seasonId: string) => string,
 ): NumberClash {
+  const { seasonId } = change;
+  const shown = change.targetText ?? String(number);
   return {
     seasonId,
     number,
     holderName,
-    message: `Not saved. ${seasonName(seasonId)}: #${number} is already used by ${holderName} in that season.`,
+    message: `Not saved. ${seasonName(seasonId)}: #${shown} is already used by ${holderName} in that season.`,
   };
 }
 
@@ -297,10 +323,12 @@ export function sectionLogLabel(
   driverName: string,
   changes: readonly SectionChange[],
   seasonName: (id: string) => string,
-  valueText: (value: number) => string,
+  className: (classId: number) => string = String,
 ): string {
+  const valueText = (c: SectionChange, target: number) =>
+    kind === 'class' ? className(target) : `#${c.targetText ?? target}`;
   const parts = changes.map(
-    (c) => `${seasonName(c.seasonId)} ${c.target === null ? 'reset' : valueText(c.target)}`,
+    (c) => `${seasonName(c.seasonId)} ${c.target === null ? 'reset' : valueText(c, c.target)}`,
   );
   return `${driverName}: season ${kind === 'class' ? 'classes' : 'numbers'} (${parts.join(', ')})`;
 }

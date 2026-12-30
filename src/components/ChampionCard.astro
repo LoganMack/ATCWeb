@@ -5,6 +5,7 @@ import type { DriverSeasonExtras } from '../lib/results/seasonCarTeam';
 import { pctOf } from '../lib/results/format';
 import type { ChampionPhoto } from '../lib/db/photos';
 import { displayDriverName } from '../lib/db/circuits';
+import { carNumberLabel } from '../lib/carNumber';
 import { resizedImageUrl } from '../lib/db/drivers';
 import StatBlock from './StatBlock.astro';
 import CarLogos from './CarLogos.astro';
@@ -60,7 +61,7 @@ function raceWord(n: number): string {
         </p>
         <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <h3 class="font-display text-2xl leading-none sm:text-3xl">
-            <DriverLink id={d.driver.id} hidden={d.driver.is_hidden}>{driverName}</DriverLink> {d.driver.car_number !== null && <span class="text-white/40">#{d.driver.car_number}</span>}
+            <DriverLink id={d.driver.id} hidden={d.driver.is_hidden}>{driverName}</DriverLink> {d.driver.car_number !== null && <span class="text-white/40">{carNumberLabel(d.driver)}</span>}
           </h3>
           {/* Flag, car and team logos: inline after the name at sm+, on their own line beneath it on mobile (Logan). */}
           <div class="flex basis-full flex-wrap items-center gap-2 sm:basis-auto">

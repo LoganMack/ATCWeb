@@ -12,9 +12,10 @@ import { driversSelect } from './results/rows';
 import {
   loadSeasonNumberBook,
   loadSeasonNumberBookFor,
-  shownCarNumber,
+  shownCarNumberText,
   type SeasonNumberBook,
 } from './seasonCarNumbers';
+import { parseCarNumber, sameCarNumber } from './carNumber';
 
 /** One row of incident_submissions(), as PostgREST returns it. */
 export interface IncidentSubmissionDbRow {
@@ -82,9 +83,9 @@ function sessionOrder(key: string): [number, number] {
   return [3, 0];
 }
 
-/** Car numbers compare as text: '04' and '4' are different cars. */
+/** The viewer's own car: '04' and '4' are one number (BR2.1). */
 function sameCar(a: string, b: string | null | undefined): boolean {
-  return b !== null && b !== undefined && a.trim() !== '' && a.trim() === String(b).trim();
+  return b !== null && b !== undefined && a.trim() !== '' && sameCarNumber(a, b);
 }
 
 /**
@@ -152,16 +153,14 @@ export async function getViewerCarNumber(
   if (!driverId) return null;
   try {
     const [rows, book] = await Promise.all([
-      restGet<{ car_number: number | string | null }[]>(
+      restGet<{ car_number: number | null; car_number_text?: string | null }[]>(
         env,
-        `drivers_shown?select=car_number&id=eq.${encodeURIComponent(driverId)}`,
+        `drivers_shown?select=car_number,car_number_text&id=eq.${encodeURIComponent(driverId)}`,
       ),
       loadSeasonNumberBookFor(env, seasonId),
     ]);
-    const car = rows[0]?.car_number;
-    const primary = car === null || car === undefined ? null : Number(car);
-    const shown = shownCarNumber({ id: driverId, car_number: primary }, seasonId, book, true);
-    return shown === null ? null : String(shown);
+    const primary = rows[0] ?? { car_number: null };
+    return shownCarNumberText({ ...primary, id: driverId }, seasonId, book, true);
   } catch (err) {
     console.error('Failed to read the viewer’s car number:', err instanceof Error ? err.message : 'unknown');
     return null;
@@ -171,19 +170,22 @@ export async function getViewerCarNumber(
 /**
  * One report's involved cars as the database lists them (primary numbers, unique per driver) in each
  * driver's number for the round's season, sorted by it. Everyone a report names took part in the round
- * (BR2.1). A car with no matching driver keeps the number given.
+ * (BR2.1). A car with no matching driver keeps the number given. The map is keyed by the plain number, which
+ * is unique per driver however it was typed.
  */
 export function seasonInvolvedCars(
   cars: readonly string[],
-  driverByPrimary: ReadonlyMap<string, { id: string; car_number: number | null }>,
+  driverByPrimary: ReadonlyMap<
+    string,
+    { id: string; car_number: number | null; car_number_text?: string | null }
+  >,
   seasonId: string,
   book: SeasonNumberBook,
 ): string[] {
   return cars
     .map((car) => {
-      const driver = driverByPrimary.get(car.trim());
-      const shown = driver ? shownCarNumber(driver, seasonId, book, true) : null;
-      return shown === null ? car : String(shown);
+      const driver = driverByPrimary.get(String(parseCarNumber(car)?.number ?? car.trim()));
+      return (driver && shownCarNumberText(driver, seasonId, book, true)) ?? car;
     })
     .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
 }

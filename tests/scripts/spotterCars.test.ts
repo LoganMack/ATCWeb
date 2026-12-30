@@ -25,6 +25,11 @@ describe('renderUrl', () => {
     expect(url.searchParams.get('carCustPaint')).toBe('C:\\a b\\car.tga');
   });
 
+  it('draws the number as typed (driver-profile-redesign BR5.1)', () => {
+    const url = new URL(renderUrl({ carName: 'Audi RS3 LMS Gen2 TCR', number: '04' }));
+    expect(url.searchParams.get('number')).toBe('04');
+  });
+
   it('refuses an unknown car', () => {
     expect(() => renderUrl({ carName: 'Tractor', number: 1 })).toThrow('Unknown car');
   });

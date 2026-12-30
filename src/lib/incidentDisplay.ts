@@ -2,6 +2,7 @@
  * Labels for the incident tables, shared by History → Incidents and the Event Briefing's Past Incidents,
  * which use the same table and details popup.
  */
+import { carNumberLabel, withCarNumber } from './carNumber';
 import { displayDriverName, shortDriverName, formatDateShort } from './db/circuits';
 import type { IncidentRow } from './incidents';
 import { displayTrackName } from './versionTags';
@@ -19,7 +20,7 @@ export function roundLabel(row: IncidentRow): string {
 /** Driver column, collapsed to just the car number (or a short name when there's no number on file, or "RI" for a driverless Racing Incident entry) — the full name is revealed on hover instead (see that cell's `title` attribute), per Logan: "hide the driver name and only display the number." */
 export function driverNumberLabel(row: IncidentRow): string {
   if (!row.driver) return 'RI';
-  return row.driver.car_number !== null ? `#${row.driver.car_number}` : shortDriverName(row.driver.name);
+  return carNumberLabel(row.driver) ?? shortDriverName(row.driver.name);
 }
 
 /** Track names longer than this are cut short with an ellipsis in the All Incidents table (the full name shows on hover). */
@@ -30,9 +31,7 @@ export function shortTrackName(name: string): string {
 
 export function involvedLabel(row: IncidentRow): string {
   if (row.involvedDrivers.length === 0) return '—';
-  return row.involvedDrivers
-    .map((d) => (d.car_number !== null ? `#${d.car_number}` : shortDriverName(d.name)))
-    .join(', ');
+  return row.involvedDrivers.map((d) => carNumberLabel(d) ?? shortDriverName(d.name)).join(', ');
 }
 
 /** Everything the click-to-open "Incident Details" popup shows, keyed by incident id and embedded once as JSON (the same incident can appear in several tables, so it isn't repeated per row). */
@@ -41,7 +40,7 @@ export function incidentSummary(row: IncidentRow) {
     driver:
       row.driver === null
         ? 'Racing Incident (no driver at fault)'
-        : `${row.driver.car_number !== null ? `#${row.driver.car_number} ` : ''}${displayDriverName(row.driver.name)}`,
+        : withCarNumber(row.driver, displayDriverName(row.driver.name)),
     season: row.seasonLabel ?? '—',
     round: roundLabel(row),
     track: displayTrackName(row.trackName),
@@ -53,9 +52,7 @@ export function incidentSummary(row: IncidentRow) {
         : `#${row.incidentNumber}`
       : '—',
     lap: row.lap,
-    involved: row.involvedDrivers.map(
-      (d) => `${d.car_number !== null ? `#${d.car_number} ` : ''}${shortDriverName(d.name)}`,
-    ),
+    involved: row.involvedDrivers.map((d) => withCarNumber(d, shortDriverName(d.name))),
     description: row.description,
     offenses: row.offenseNames,
     isWarning: row.isWarning,

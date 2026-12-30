@@ -97,7 +97,7 @@ describe('kudos reads', () => {
     await getKudosForSubsessions(ENV, [1, 2, 2]);
     expect(urls).toHaveLength(1);
     expect(urls[0]).toContain('subsession_id=in.(1,2)');
-    expect(urls[0]).toContain('drivers:drivers_shown(id,name,car_number,is_hidden)');
+    expect(urls[0]).toContain('drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)');
   });
 
   it('surfaces a failed read as a throw', async () => {

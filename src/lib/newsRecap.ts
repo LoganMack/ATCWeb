@@ -7,6 +7,7 @@
  */
 
 import { restGet, type SupabaseEnv } from './db/client';
+import { carNumberText } from './carNumber';
 import { getDriverClasses } from './db/lookups';
 import {
   getCircuits,
@@ -127,7 +128,9 @@ export interface RecapTeamDriverEntry {
   driverName: string;
   /** drivers_shown.is_hidden (U4): render no profile link. */
   driverHidden?: boolean;
+  /** For sorting; `carNumberText` is what shows. */
   carNumber: number | null;
+  carNumberText: string | null;
   points: number;
   nationality1: string | null;
   nationality2: string | null;
@@ -361,6 +364,7 @@ export async function computeRoundRecap(env: SupabaseEnv, subsessionId: number):
       driverName: row.driver.name,
       driverHidden: row.driver.is_hidden,
       carNumber: row.driver.car_number,
+      carNumberText: carNumberText(row.driver),
       points,
       nationality1: row.driver.nationality_1,
       nationality2: row.driver.nationality_2,
