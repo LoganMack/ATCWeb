@@ -1,6 +1,7 @@
 import { restGet, restGetAll, type SupabaseEnv } from '../db/client';
 import { getExhibitionRoundIds, getTestRoundIds } from '../db/rounds';
 import { getCarLogos } from '../db/assets';
+import { layoutLabel as onlyLayoutLabel } from '../polls/layoutChoices';
 import { getSeasons, type Season } from '../db/seasons';
 import { getDriverClasses } from '../db/lookups';
 import { getCircuits, getAllCircuitLayouts, type Circuit, type CircuitLayout } from '../db/circuits';
@@ -43,7 +44,7 @@ export interface DriverRaceHistoryRow {
   season: Season | null;
   /** Shown name (displayTrackName): this model feeds public pages only. Car and layout names below are shown names too. */
   trackName: string;
-  /** trackName plus this round's specific circuit_layouts configuration (curated_rounds.layout — e.g. "Autodromo Nazionale Monza — Junior" vs plain "Autodromo Nazionale Monza" when a track has only one configuration or the round's layout column is unset). Distinct from trackName alone: many tracks run several materially different configurations (oval vs road course, "Grand Prix" vs "National", etc.) under the exact same track_name — see resolveLayout's own doc comment. Used by the Splits card's Layout split so those don't get lumped into one row. */
+  /** trackName plus this round's specific circuit_layouts configuration (curated_rounds.layout — e.g. "Autodromo Nazionale Monza — Junior" vs plain "Autodromo Nazionale Monza" when its only configuration is unnamed or the layout is unknown). Distinct from trackName alone: many tracks run several materially different configurations (oval vs road course, "Grand Prix" vs "National", etc.) under the exact same track_name — see resolveLayout's own doc comment. Used by the Splits card's Layout split so those don't get lumped into one row. */
   layoutLabel: string;
   /** ISO timestamp — raw curated_rounds.start_time, for sorting/formatting by the caller. Empty string under the same "missing round row" condition as `season`. */
   startTime: string;
@@ -322,9 +323,16 @@ export async function getDriverRaceHistory(
     // A display label (and the Layout split's group key), so it drops the [Legacy]/[Retired] tag.
     const rawLayoutText = roundLayouts.get(subsessionId);
     const shownTrack = trackName ? displayTrackName(trackName) : '—';
+    // A circuit's only layout names itself: older rounds left the column blank, newer ones say "N/A".
+    const isOnlyLayout =
+      layout !== null && circuitLayouts.filter((l) => l.circuit_id === layout.circuit_id).length === 1;
     layoutLabelBySubsession.set(
       subsessionId,
-      rawLayoutText ? `${shownTrack} — ${displayTrackName(rawLayoutText)}` : shownTrack,
+      isOnlyLayout
+        ? onlyLayoutLabel(shownTrack, displayTrackName(layout.name), true)
+        : rawLayoutText
+          ? `${shownTrack} — ${displayTrackName(rawLayoutText)}`
+          : shownTrack,
     );
   }
 

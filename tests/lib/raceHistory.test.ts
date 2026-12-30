@@ -230,6 +230,11 @@ describe('getDriverRaceHistory wet and category fields', () => {
     },
   ];
 
+  let roundLayouts: Record<number, string> = {};
+  afterEach(() => {
+    roundLayouts = {};
+  });
+
   interface Call {
     table: string;
     select: string;
@@ -241,7 +246,10 @@ describe('getDriverRaceHistory wet and category fields', () => {
     if (table === 'curated_race_results_shown') return RACES.map(rawResult);
     if (table === 'curated_rounds' && select === ROUND_WET_FLAGS_SELECT) return wetRows;
     if (table === 'curated_rounds' && select === 'subsession_id,layout')
-      return Object.keys(TRACKS).map((s) => ({ subsession_id: Number(s), layout: null }));
+      return Object.keys(TRACKS).map((s) => ({
+        subsession_id: Number(s),
+        layout: roundLayouts[Number(s)] ?? null,
+      }));
     if (table === 'curated_rounds') return rounds;
     if (table === 'circuits') return circuits;
     if (table === 'circuit_layouts_shown') return layouts;
@@ -276,6 +284,30 @@ describe('getDriverRaceHistory wet and category fields', () => {
     expect(rows['200:1'].layoutCategory).toBeNull();
     expect(rows['300:1'].layoutCategory).toBeNull();
     expect(rows['400:1'].layoutCategory).toBeNull();
+  });
+
+  it('labels a one-layout circuit the same whether or not the round stored its layout', async () => {
+    const [oval, dirt] = [layouts[0], layouts[2]];
+    oval.name = 'N/A';
+    layouts.push({ ...dirt, id: 'l-dirt-2', name: 'Short' });
+    const labels = async () => {
+      stubFetch();
+      const rows = bySubRace(await getDriverRaceHistory(env, DRIVER, CUST));
+      return [100, 200, 300, 400].map((sub) => rows[`${sub}:1`].layoutLabel);
+    };
+    try {
+      expect(await labels()).toEqual(['Oval Speedway', 'Road Park — Full', 'Dirt Bowl', 'Nowhere Ring']);
+      roundLayouts = { 100: 'N/A', 200: 'Full', 300: 'Short', 400: 'Short' };
+      expect(await labels()).toEqual([
+        'Oval Speedway',
+        'Road Park — Full',
+        'Dirt Bowl — Short',
+        'Nowhere Ring — Short',
+      ]);
+    } finally {
+      oval.name = 'Full';
+      layouts.pop();
+    }
   });
 
   it('marks only the race whose own flag is set, and a round with no event Dry (BR1.2, BR1.3)', async () => {

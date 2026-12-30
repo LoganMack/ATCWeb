@@ -55,7 +55,6 @@ function fillDetails(root: Element | null, tile: HTMLElement): void {
   const d = tile.dataset;
   text('number', d.number ?? '');
   text('name', d.name ?? '');
-  text('note', d.note ?? '');
   text('team', d.team || 'No team');
   text('car', d.car || 'Not raced yet');
   const image = part<HTMLImageElement>('image');
