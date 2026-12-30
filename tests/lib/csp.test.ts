@@ -4,7 +4,7 @@
  * (or, for default-src, much more). Its tight directives stay in place.
  */
 import { describe, expect, it } from 'vitest';
-import { TURNSTILE_ORIGIN, contentSecurityPolicy, isBotCheckPath, newCspNonce } from '../../src/lib/csp';
+import { TURNSTILE_ORIGIN, contentSecurityPolicy, newCspNonce } from '../../src/lib/csp';
 
 const directives = (policy: string) => policy.split(';').map((d) => d.trim().split(/\s+/)[0]);
 
@@ -57,31 +57,14 @@ describe('the Turnstile origin (sign-up abuse BR1.6)', () => {
     expect(directives(withTurnstile)).toEqual(directives(contentSecurityPolicy('abc')));
   });
 
-  it('marks the sign-up, sign-in, reset, profile and Broadcaster pages as bot-check pages', () => {
-    for (const path of [
-      '/signup',
-      '/login',
-      '/forgot-password',
-      '/broadcaster',
-      '/drivers/abc-123',
-      '/Signup/',
-      '//login',
-    ]) {
-      expect(isBotCheckPath(path), path).toBe(true);
-    }
-  });
-
-  it('leaves every other page without it', () => {
-    for (const path of [
-      '/',
-      '/standings',
-      '/drivers',
-      '/drivers/abc/fragment',
-      '/admin',
-      '/signup/extra',
-      '/reset-password',
-    ]) {
-      expect(isBotCheckPath(path), path).toBe(false);
-    }
+  it('is allowed on every page, because the client router keeps the first page’s policy', () => {
+    const middleware = import.meta.glob('/src/middleware.ts', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    expect(middleware['/src/middleware.ts']).toContain(
+      "const allowTurnstile = botCheckSiteKey(context.locals) !== '';",
+    );
   });
 });

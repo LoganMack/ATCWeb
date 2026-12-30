@@ -4,7 +4,7 @@
 // place and never touch held changes. Nothing runs until the page has a profile form (NFR3.2).
 
 import type { InPlaceResult } from '../lib/driverAccount';
-import { resetBotChecks } from './botCheck';
+import { mountBotCheck, resetBotChecks } from './botCheck';
 
 /** What Save Profile holds: the bio, whether a photo is picked, and each checkbox by name. */
 export interface HeldValues {
@@ -180,11 +180,11 @@ function setEditing(form: HTMLFormElement, editing: boolean): void {
     updateBioCount(form);
   }
   updateUnsaved(form);
-  // My Account is the view editing happens in; src/scripts/driverProfile.ts shows it and leaves it.
+  // Editing happens in the driver's own views; src/scripts/driverProfile.ts shows them and leaves them.
   document.dispatchEvent(new CustomEvent(PROFILE_EDITING_EVENT, { detail: { editing } }));
 }
 
-/** Opens editing, for the profile's own My Account entry. */
+/** Opens editing, for the driver's own views. */
 export function startEditing(): void {
   const form = profileForm();
   if (form && form.dataset.editing !== 'true') setEditing(form, true);
@@ -279,13 +279,14 @@ function onPhotoChange(form: HTMLFormElement, input: HTMLInputElement): void {
 }
 
 function showInPlaceResult(form: HTMLFormElement, intent: string, result: InPlaceResult): void {
-  const status = form.querySelector<HTMLElement>(`[data-in-place-status="${intent}"]`);
-  if (status) {
+  // Reset Password has a status in its popup and one on the page, where a success is read once it closes.
+  form.querySelectorAll<HTMLElement>(`[data-in-place-status="${intent}"]`).forEach((status) => {
     status.textContent = result.message;
     status.classList.toggle('text-brand-pink', !result.ok);
     status.classList.toggle('text-white/70', result.ok);
-  }
+  });
   const section = form.querySelector<HTMLElement>(`[data-in-place="${intent}"]`);
+  if (result.ok) section?.closest('dialog')?.close();
   const field = result.field ? section?.querySelector<HTMLInputElement>(`[name="${result.field}"]`) : null;
   section?.querySelectorAll('input').forEach((input) => input.removeAttribute('aria-invalid'));
   if (field) {
@@ -294,6 +295,16 @@ function showInPlaceResult(form: HTMLFormElement, intent: string, result: InPlac
   } else if (result.ok) {
     section?.querySelectorAll('input').forEach((input) => (input.value = ''));
   }
+}
+
+function openResetPassword(form: HTMLFormElement): void {
+  const dialog = form.querySelector<HTMLDialogElement>('dialog[data-reset-password-dialog]');
+  if (!dialog) return;
+  form
+    .querySelectorAll('[data-in-place-status="reset-password"]')
+    .forEach((status) => (status.textContent = ''));
+  dialog.showModal();
+  mountBotCheck(dialog);
 }
 
 async function runInPlace(form: HTMLFormElement, button: HTMLButtonElement): Promise<void> {
@@ -339,6 +350,14 @@ function onClick(e: MouseEvent): void {
   if (target.closest('[data-profile-discard]')) {
     dialog?.close();
     discard(form);
+    return;
+  }
+  if (target.closest('[data-reset-password-open]')) {
+    openResetPassword(form);
+    return;
+  }
+  if (target.closest('[data-reset-password-cancel]')) {
+    target.closest('dialog')?.close();
     return;
   }
   const headerSave = editToggle();
@@ -388,10 +407,14 @@ function onBeforeUnload(e: BeforeUnloadEvent): void {
 
 /** Per page: a failed save (or a no-JavaScript email action) comes back in editing mode. */
 function initPage(): void {
+  const form = profileForm();
+  // Each fragment that loads sends astro:page-load again; starting over would forget the saved values and
+  // with them any unsaved change.
+  if (form?.dataset.profileEditingReady === 'true') return;
   submitting = false;
   initialValues = null;
-  const form = profileForm();
   if (!form) return;
+  form.dataset.profileEditingReady = 'true';
   const dialog = discardDialog(form);
   if (dialog && dialog.dataset.profileDialogBound !== 'true') {
     dialog.dataset.profileDialogBound = 'true';

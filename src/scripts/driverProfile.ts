@@ -2,7 +2,9 @@
 // src/pages/drivers/[id].astro only. View and Count switch what is already on the page; Season fetches the
 // main fragment again. Scripts inside a fragment never run, so everything listens from here.
 import {
+  DEFAULT_ACCOUNT_VIEW,
   DEFAULT_PROFILE_VIEW,
+  isAccountView,
   resolveProfileCount,
   resolveProfileView,
   type ProfileCount,
@@ -19,12 +21,14 @@ export interface ProfileState {
   season: number | null;
 }
 
-/** The address of a state. Defaults and My Account stay out of it; other parameters are kept. */
+/** The address of a state. Defaults stay out of it, and `view` replaces a link's `edit` and `tab`; the rest is kept. */
 export function profileQuery(search: string, state: ProfileState): string {
   const params = new URLSearchParams(search);
   const set = (name: string, value: string | null) =>
     value === null ? params.delete(name) : params.set(name, value);
-  if (state.view !== 'account') set('view', state.view === DEFAULT_PROFILE_VIEW ? null : state.view);
+  set('edit', null);
+  set('tab', null);
+  set('view', state.view === DEFAULT_PROFILE_VIEW ? null : state.view);
   set('count', state.count === 'overall' ? null : state.count);
   set('season', state.season === null ? null : String(state.season));
   const query = params.toString();
@@ -37,8 +41,9 @@ const AWARDS_ERROR =
   '<section data-driver-panel="awards" class="hidden min-w-0 rounded-xl border border-white/10 bg-brand-ink p-4 sm:p-6"><h2 class="mb-4 font-display text-2xl leading-none">Awards</h2><p class="text-sm text-white/60">Couldn’t load this driver’s awards right now — try refreshing the page.</p></section>';
 
 let state: ProfileState = { view: DEFAULT_PROFILE_VIEW, count: 'overall', season: null };
-/** Where leaving My Account goes back to. */
+/** Where leaving the driver's own views goes back to, and which of them editing opens. */
 let publicView: ProfileViewKey = DEFAULT_PROFILE_VIEW;
+let accountView: ProfileViewKey = DEFAULT_ACCOUNT_VIEW;
 let breakdown: string | null = null;
 let seasonRequest = 0;
 
@@ -130,8 +135,9 @@ function render(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>('[data-driver-panel]').forEach((panel) => {
     panel.classList.toggle('hidden', panel.dataset.driverPanel !== view);
   });
-  // My Account is private housekeeping: the totals step aside for it.
-  root.querySelector('[data-driver-results]')?.classList.toggle('hidden', view === 'account');
+  // The driver's own views are private housekeeping: the totals step aside for them.
+  root.querySelector('[data-driver-results]')?.classList.toggle('hidden', isAccountView(view));
+  root.querySelector('[data-account-views]')?.classList.toggle('hidden', !isAccountView(view));
   root.querySelector('[data-driver-awards]')?.classList.toggle('hidden', view !== 'awards');
   fillAwardSlots(root);
   filterAwards(root);
@@ -140,7 +146,8 @@ function render(root: HTMLElement): void {
 }
 
 function commit(root: HTMLElement): void {
-  if (state.view !== 'account') publicView = state.view;
+  if (isAccountView(state.view)) accountView = state.view;
+  else publicView = state.view;
   const { pathname, search, hash } = window.location;
   const query = profileQuery(search, state);
   if (query !== search) window.history.replaceState(window.history.state, '', pathname + query + hash);
@@ -180,10 +187,10 @@ function setSeason(root: HTMLElement, season: number | null): void {
   void loadResults(root);
 }
 
-/** Leaves My Account for a public view first; unsaved changes ask, and `then` waits for the answer. */
+/** Leaves the driver's own views for a public one first; unsaved changes ask, and `then` waits for the answer. */
 let afterLeaving: (() => void) | null = null;
 function onPublicView(then: () => void): void {
-  if (state.view !== 'account') {
+  if (!isAccountView(state.view)) {
     then();
     return;
   }
@@ -193,36 +200,34 @@ function onPublicView(then: () => void): void {
 
 function showView(root: HTMLElement, key: string | undefined): void {
   if (key === state.view) return;
-  if (key === 'account') {
-    startEditing();
+  const next = resolveProfileView(key, { season: state.season, isOwner: isOwner(root) });
+  if (!isAccountView(next)) {
+    onPublicView(() => {
+      state.view = next;
+      commit(root);
+    });
     return;
   }
-  onPublicView(() => {
-    state.view = resolveProfileView(key, { season: state.season, isOwner: isOwner(root) });
+  // From one of the driver's own views to another, editing goes on and unsaved changes are kept.
+  const editing = isAccountView(state.view);
+  accountView = next;
+  if (editing) {
+    state.view = next;
     commit(root);
-  });
+  } else startEditing();
 }
 
-/** A link or a no-JavaScript action that names a My Account section lands on it, once. */
-function scrollToOpenSection(root: HTMLElement): void {
-  const section = root.dataset.openSection;
-  if (!section || state.view !== 'account') return;
-  delete root.dataset.openSection;
-  root.querySelector(`[data-account-section="${section}"]`)?.scrollIntoView({ behavior: 'instant' });
-}
-
-/** My Account and editing are one thing, so the nav's Edit, Save and Cancel buttons move the view too. */
+/** The driver's own views and editing are one thing, so the nav's Edit, Save and Cancel buttons move the view too. */
 function onEditing(e: Event): void {
   const root = profileRoot();
   if (!root || root.dataset.profileReady !== 'true') return;
   const { editing } = (e as CustomEvent<{ editing: boolean }>).detail;
-  state.view = editing ? 'account' : publicView;
+  state.view = editing ? accountView : publicView;
   const then = afterLeaving;
   afterLeaving = null;
   // After a discard the form's own reset has put the dropdowns back too, so render even with no change.
   if (!editing && then) then();
   else commit(root);
-  scrollToOpenSection(root);
 }
 
 function onClick(e: MouseEvent): void {
@@ -293,21 +298,28 @@ export function initDriverProfile(): void {
   const params = new URLSearchParams(window.location.search);
   const season = root.dataset.season ? Number(root.dataset.season) : null;
   state = {
-    view: resolveProfileView(params.get('view'), { season, isOwner: isOwner(root) }),
+    view: resolveProfileView(params.get('view') ?? root.dataset.openView, { season, isOwner: isOwner(root) }),
     count: resolveProfileCount(params.get('count')),
     season,
   };
-  publicView = state.view === 'account' ? DEFAULT_PROFILE_VIEW : state.view;
+  const opensAccount = isAccountView(state.view);
+  publicView = opensAccount ? DEFAULT_PROFILE_VIEW : state.view;
+  accountView = opensAccount ? state.view : DEFAULT_ACCOUNT_VIEW;
   breakdown = null;
   afterLeaving = null;
   const editing = root.closest<HTMLElement>('form[data-profile-form]')?.dataset.editing === 'true';
-  if (editing) state.view = 'account';
-  else if (state.view === 'account') {
+  if (editing) {
+    state.view = accountView;
+    commit(root);
+  } else if (opensAccount) {
     state.view = publicView;
     startEditing();
   }
   render(root);
-  scrollToOpenSection(root);
+  // A link or a no-JavaScript action that names one of the driver's own views lands on it.
+  if (root.dataset.openView && root.dataset.openView === state.view) {
+    root.querySelector(`[data-driver-panel="${state.view}"]`)?.scrollIntoView({ behavior: 'instant' });
+  }
   void loadResults(root);
   void loadAwards(root);
 }

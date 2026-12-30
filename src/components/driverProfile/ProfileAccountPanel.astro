@@ -1,31 +1,30 @@
 ---
-// My Account: the driver's own private sections as stacked cards, Liveries first. Rendered only for the driver
-// themselves, inside the profile form, so the five checkboxes are saved by Save Profile with the photo and
-// bio; the email buttons act at once, in place (src/scripts/profileEditing.ts). Showing it is what puts the
-// profile in editing mode (src/scripts/driverProfile.ts).
+// The driver's own private views (ownerOnly in src/lib/driverPage/views.ts), one card each. Rendered only for
+// the driver themselves, inside the profile form, so the five checkboxes are saved by Save Profile with the
+// photo and bio; the email buttons act at once, in place (src/scripts/profileEditing.ts). Showing any of them
+// is what puts the profile in editing mode (src/scripts/driverProfile.ts).
 import type { AccountSettingColumn, AccountSettings, InPlaceResult } from '../../lib/driverAccount';
 import type { IncidentManagementView } from '../../lib/incidents';
 import IncidentManagementPanel from '../IncidentManagementPanel.astro';
 import InterviewsPanel from '../InterviewsPanel.astro';
 import LiveriesPanel from '../LiveriesPanel.astro';
 import BotCheck from '../BotCheck.astro';
+import { profileViewTitle, type ProfileViewKey } from '../../lib/driverPage/views';
 import type { MyInterviewRow } from '../../lib/raceInterviews';
 import type { LiveriesPanelData } from '../../lib/liveries';
 
 interface Props {
-  /** The Liveries section (league drivers only): the panel data (null when it couldn't be loaded) and a notice. */
+  /** The Liveries view: the panel data (null when it couldn't be loaded) and a notice. */
   liveries: {
     data: LiveriesPanelData | null;
     notice: { ok: boolean; message: string } | null;
-    /** Whether the account is linked to a driver; the section is shown only then (FR5.1). */
-    linked: boolean;
   };
-  /** The Interviews section: the list (null when it couldn't be loaded) and a no-JavaScript result. */
+  /** The Interview Management view: the list (null when it couldn't be loaded) and a no-JavaScript result. */
   interviews: {
     rows: MyInterviewRow[] | null;
     notice: { ok: boolean; message: string } | null;
   };
-  /** The Incident Management section: the list (null when it couldn't be loaded) and a no-JavaScript result. */
+  /** The Incident Management view: the list (null when it couldn't be loaded) and a no-JavaScript result. */
   incidents: {
     view: IncidentManagementView | null;
     viewableIds: string[];
@@ -89,14 +88,16 @@ const NOTIFICATIONS: Setting[] = [
   { name: 'notify_event_reminders', label: 'Event Reminders', help: "12 hours before an event's first session starts." },
 ];
 
-const cardClass = 'min-w-0 scroll-mt-24 rounded-xl border border-white/10 bg-brand-ink p-4 sm:p-6';
+const cardClass = 'hidden min-w-0 scroll-mt-24 rounded-xl border border-white/10 bg-brand-ink p-4 sm:p-6';
+const panel = (view: ProfileViewKey) => ({ 'data-driver-panel': view, 'data-testid': `profile-view-${view}` });
+const titleClass = 'mb-4 font-display text-2xl leading-none';
 const inputClass =
   'rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary';
 const noticeClass = (notice: InPlaceResult | null) =>
   `text-sm ${notice && !notice.ok ? 'text-brand-pink' : 'text-white/70'}`;
 ---
 
-<div data-driver-panel="account" class="hidden" data-testid="profile-view-account">
+<div data-account-views class="hidden">
   <div class="flex flex-col gap-6">
     <p class="sr-only" aria-live="polite" data-profile-live></p>
     {saveError && (
@@ -105,16 +106,14 @@ const noticeClass = (notice: InPlaceResult | null) =>
       </p>
     )}
 
-    {liveries.linked && (
-      <section class={cardClass} data-account-section="liveries">
-        <h2 class="mb-4 font-display text-2xl leading-none">Liveries</h2>
-        <LiveriesPanel data={liveries.data} notice={liveries.notice} />
-      </section>
-    )}
+    <section class={cardClass} {...panel('liveries')}>
+      <h2 class={titleClass}>{profileViewTitle('liveries')}</h2>
+      <LiveriesPanel data={liveries.data} notice={liveries.notice} />
+    </section>
 
-    <section class={`${cardClass} flex flex-col gap-6`} data-account-section="privacy">
-      <h2 class="font-display text-2xl leading-none">Profile &amp; Privacy</h2>
-      <div class="grid gap-6 lg:grid-cols-2" data-testid="profile-account-columns">
+    <section class={cardClass} {...panel('account')}>
+      <h2 class={titleClass}>{profileViewTitle('account')}</h2>
+      <div class="mb-6 grid gap-6 lg:grid-cols-2" data-testid="profile-account-columns">
       <section class="flex min-w-0 flex-col gap-2">
         <h3 class="font-display text-xl">Email</h3>
         <p class="text-sm text-white/70">{email ?? 'This account has no email address.'}</p>
@@ -145,7 +144,7 @@ const noticeClass = (notice: InPlaceResult | null) =>
             data-in-place-intent="change-email"
             data-testid="profile-change-email"
           >
-            Send confirmation link
+            Submit
           </button>
         </div>
         <p class="text-xs text-white/40">ⓘ We'll email a link to the new address. Your email changes once you click it.</p>
@@ -154,21 +153,10 @@ const noticeClass = (notice: InPlaceResult | null) =>
 
       <section class="flex min-w-0 flex-col gap-2">
         <h3 class="font-display text-xl">Password</h3>
-        <div data-in-place="reset-password" class="flex flex-col items-start gap-2">
-          {/* Inside the in-place section, so the widget's token is posted with the button (WF4). */}
-          <BotCheck siteKey={botCheckSiteKey} action="reset" />
-          <button
-            type="submit"
-            name="intent"
-            value="reset-password"
-            formnovalidate
-            class="btn btn-neutral"
-            data-in-place-intent="reset-password"
-            data-testid="profile-reset-password"
-          >
-            Send password reset email
-          </button>
-        </div>
+        <p class="text-sm text-white/70">We'll email you a link to choose a new password.</p>
+        <button type="button" class="btn btn-neutral self-start" data-reset-password-open data-testid="profile-reset-password">
+          Reset Password
+        </button>
         <p data-in-place-status="reset-password" role="status" class={noticeClass(passwordNotice)}>{passwordNotice?.message}</p>
       </section>
       </div>
@@ -209,8 +197,9 @@ const noticeClass = (notice: InPlaceResult | null) =>
       </section>
     </section>
 
-    <section class={`${cardClass} flex flex-col gap-3`} data-account-section="notifications">
-      <h2 class="font-display text-2xl leading-none">Email Notifications</h2>
+    <section class={cardClass} {...panel('notifications')}>
+      <h2 class={titleClass}>{profileViewTitle('notifications')}</h2>
+      <div class="flex flex-col gap-3">
       {!settingsLoaded && (
         <p role="alert" class="text-sm text-brand-pink">Couldn't load your settings. Try refreshing the page.</p>
       )}
@@ -232,19 +221,21 @@ const noticeClass = (notice: InPlaceResult | null) =>
           </div>
         </div>
       ))}
+      </div>
     </section>
 
-    <section class={cardClass} data-account-section="incidents">
-      <h2 class="mb-4 font-display text-2xl leading-none">Incident Management</h2>
+    <section class={cardClass} {...panel('incident-management')}>
+      <h2 class={titleClass}>{profileViewTitle('incident-management')}</h2>
       <IncidentManagementPanel view={incidents.view} viewableIds={incidents.viewableIds} notice={incidents.notice} />
     </section>
 
-    <section class={cardClass} data-account-section="interviews">
-      <h2 class="mb-4 font-display text-2xl leading-none">Interviews</h2>
+    <section class={cardClass} {...panel('interview-management')}>
+      <h2 class={titleClass}>{profileViewTitle('interview-management')}</h2>
       <InterviewsPanel rows={interviews.rows} notice={interviews.notice} />
     </section>
 
-    <!-- The settings are a long scroll from the nav's Save Profile, so unsaved changes bring their own. -->
+    <!-- Unsaved changes are kept from one of these views to the next, so the reminder and its own Save Profile
+         show on all of them. -->
     <div data-profile-unsaved class="sticky bottom-4 z-20 hidden">
       <div class="flex items-center justify-between gap-3 rounded-xl border border-brand-gold/40 bg-brand-ink p-3 shadow-lg">
         <span class="text-sm font-semibold text-brand-gold">Unsaved changes</span>
@@ -252,6 +243,26 @@ const noticeClass = (notice: InPlaceResult | null) =>
       </div>
     </div>
   </div>
+
+  <!-- Reset Password asks first, and the bot check loads only when this opens (data-bot-check-lazy). -->
+  <dialog
+    data-reset-password-dialog
+    aria-labelledby="reset-password-title"
+    class="w-full max-w-md rounded-xl border border-white/10 bg-brand-ink p-0 text-white backdrop:bg-black/60"
+    data-testid="profile-reset-password-dialog"
+  >
+    {/* The whole in-place section, so the widget's token is posted with the button (WF4). */}
+    <div class="flex flex-col gap-4 p-5" data-in-place="reset-password">
+      <h2 id="reset-password-title" class="font-display text-2xl">Reset your password?</h2>
+      <p class="text-sm text-white/70">We'll email a link to {email ?? 'your email address'}. Your password stays the same until you use it.</p>
+      <BotCheck siteKey={botCheckSiteKey} action="reset" lazy />
+      <p data-in-place-status="reset-password" role="status" class="text-sm text-white/70"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-neutral" data-reset-password-cancel data-testid="profile-reset-password-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" data-in-place-intent="reset-password" data-testid="profile-reset-password-send">Send Email</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog
     data-profile-discard-dialog

@@ -20,16 +20,6 @@ const CLOUDFLARE_INSIGHTS_ORIGIN = 'https://static.cloudflareinsights.com';
 /** Cloudflare Turnstile, the bot check on the sign-up, sign-in and password reset forms. */
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
-/** The pages that can show the bot check (BR1.6), plus any /drivers/<id> page, whose owner tab has one. */
-const BOT_CHECK_PAGES = ['/signup', '/login', '/forgot-password', '/broadcaster'];
-
-/** True when this request path is one of the bot-check pages. */
-export function isBotCheckPath(pathname: string): boolean {
-  let path = pathname.toLowerCase().replace(/\/{2,}/g, '/');
-  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
-  return BOT_CHECK_PAGES.includes(path) || /^\/drivers\/[^/]+$/.test(path);
-}
-
 /**
  * The full response CSP. No 'unsafe-inline' or 'unsafe-eval'. Our own scripts
  * never use the nonce; it exists for Cloudflare's Bot Fight Mode snippet,
@@ -37,8 +27,9 @@ export function isBotCheckPath(pathname: string): boolean {
  * and copies the nonce from this header. Use a fresh one on every response,
  * cache hits included, or a cached page would publish a reusable nonce.
  */
-// `turnstile` adds the Turnstile script origin; the middleware sets it only on the bot-check pages and only
-// when a site key is set. Its frame needs nothing more, since no frame-src is set.
+// `turnstile` adds the Turnstile script origin; the middleware sets it whenever a site key is set. It must be on
+// every page, not only those with a bot check: the client router keeps the first page's policy, so a check
+// reached by a link was blocked. Its frame needs nothing more, since no frame-src is set.
 export function contentSecurityPolicy(nonce: string, options: { turnstile?: boolean } = {}): string {
   const turnstile = options.turnstile ? ` ${TURNSTILE_ORIGIN}` : '';
   return [
