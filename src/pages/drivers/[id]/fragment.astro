@@ -80,7 +80,7 @@ if (loadError) markUncacheable(Astro);
       {seasons.map((s) => <option value={s.number} class="bg-brand-ink text-white">{s.name}</option>)}
     </template>
     <ProfileTotals data={data} season={season} />
-    {!season && <SeasonsView rows={data.seasonRows} careerMoves={data.careerMoves} classMoves={data.classMoves} />}
+    {!season && <SeasonsView rows={data.seasonRows} />}
     <RacesView races={data.races} context={season?.name ?? ''} raceCountBySubsession={raceCountBySubsession} oneSeason={season !== null} />
     <SplitsView splitGroupsOverall={splitGroupsOverall} splitGroupsClass={splitGroupsClass} />
     <BestLapsView rows={layoutBests} classFilter={bestsClassFilter(data.races)} />

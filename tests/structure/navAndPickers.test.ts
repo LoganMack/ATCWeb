@@ -425,6 +425,17 @@ describe('class filters (FR3, BR3.1, BR3.7, BR3.8)', () => {
     }
   });
 
+  it('keeps the Seasons table from scrolling sideways, with no awards and moves column', () => {
+    const seasons = view('SeasonsView');
+    expect(seasons).not.toMatch(/MoveTags|data-award-slot/);
+    expect(seasons).toContain('overflow-y-auto overflow-x-hidden');
+    // Phones drop these.
+    for (const key of ['cars', 'teams', 'laps', 'lapsLed', 'cpi']) {
+      expect(seasons, key).toMatch(new RegExp(`<th class=[^>]*\\$\\{wide\\}[^>]*data-sort-key="${key}"`));
+      expect(seasons, key).toMatch(new RegExp(`<td class=[^>]*\\$\\{wide\\}[^>]*data-col="${key}"`));
+    }
+  });
+
   it('gives Best Laps an Overall / Gamma / Delta toggle over three tables, Overall first (BR2.3, BR2.4)', () => {
     const bests = view('BestLapsView');
     const toggle = bests.slice(bests.indexOf('data-bests-toggle'));
