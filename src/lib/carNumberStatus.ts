@@ -6,7 +6,7 @@
 export interface CarNumberStatus {
   number: number;
   taken: boolean;
-  /** "#n is available" or "#n is taken". */
+  /** "#n is available" or "#n is taken", with the number as typed. */
   message: string;
 }
 
@@ -16,5 +16,5 @@ export function carNumberStatus(raw: string, taken: readonly number[]): CarNumbe
   if (!/^\d{1,3}$/.test(text)) return null;
   const number = Number(text);
   const isTaken = taken.includes(number);
-  return { number, taken: isTaken, message: `#${number} is ${isTaken ? 'taken' : 'available'}` };
+  return { number, taken: isTaken, message: `#${text} is ${isTaken ? 'taken' : 'available'}` };
 }

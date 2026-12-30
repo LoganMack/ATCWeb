@@ -15,6 +15,7 @@ import { formatDate } from '../../../lib/db/circuits';
 import { getOfficialRoundStartTimes } from '../../../lib/results/rounds';
 import { PROBATION_DAYS_KEY, PROBATION_ROUNDS_KEY, INACTIVITY_DAYS_KEY, INACTIVITY_ROUNDS_KEY, siteSettingInt } from '../../../lib/siteSettings';
 import { requireAdmin } from '../../../lib/auth';
+import { carNumberLabel } from '../../../lib/carNumber';
 
 const admin = requireAdmin(Astro);
 if (admin instanceof Response) return admin;
@@ -205,7 +206,7 @@ function tooltipFor(driver: (typeof drivers)[number]): string | undefined {
         {drivers.map((driver) => (
           <tr class="border-b border-white/5 text-sm transition hover:bg-white/[0.03]">
             <td class="py-3 pl-6 pr-2 font-display text-xl text-white/60" data-col="number" data-sort-value={driver.car_number ?? Number.MAX_SAFE_INTEGER}>
-              {driver.car_number !== null ? `#${driver.car_number}` : '—'}
+              {carNumberLabel(driver) ?? '—'}
             </td>
             <td class="py-3 pr-3 font-semibold" data-col="name">{driver.name}</td>
             <td class="py-3 pr-3 text-white/60" data-col="team">{driver.teams?.name ?? '—'}</td>

@@ -151,9 +151,9 @@ insert into public.drivers (id, name, car_number, status_id, class_id, is_ai, ir
 select v.id::uuid, v.name, v.car, (select id from public.driver_statuses where name = 'Active'),
        (select id from public.driver_classes where name = v.class), false, v.cust
 from (values
-  ('99999999-0000-0000-0000-000000009171', 'Zs Alpha One', 9171, 'Alpha', 991700001),
-  ('99999999-0000-0000-0000-000000009172', 'Zs Alpha Two', 9172, 'Alpha', 991700002),
-  ('99999999-0000-0000-0000-000000009173', 'Zs Gamma One', 9173, 'Gamma', 991700011)
+  ('99999999-0000-0000-0000-000000009171', 'Zs Alpha One', 171, 'Alpha', 991700001),
+  ('99999999-0000-0000-0000-000000009172', 'Zs Alpha Two', 172, 'Alpha', 991700002),
+  ('99999999-0000-0000-0000-000000009173', 'Zs Gamma One', 173,'Gamma', 991700011)
 ) v (id, name, car, class, cust);
 
 insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values

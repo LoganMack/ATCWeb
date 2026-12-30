@@ -13,6 +13,7 @@ import {
 import type { Penalty } from '../../src/lib/db/penalties';
 import type { DriverBasic, RoundSummary } from '../../src/lib/results/rows';
 import { participationKey } from '../../src/lib/admin/driverSeasonEdit';
+import { carNumberLabel } from '../../src/lib/carNumber';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -87,8 +88,8 @@ const numbering: IncidentSeasonNumbering = {
     { id: 's10', number: 10 },
   ],
   book: new Map([
-    [participationKey('smith', 's3'), 14],
-    [participationKey('jones', 's3'), 44],
+    [participationKey('smith', 's3'), { car_number: 14 }],
+    [participationKey('jones', 's3'), { car_number: 44 }],
   ]),
 };
 
@@ -108,6 +109,13 @@ describe('incident rows with season numbers (BR3.1)', () => {
   it('gives every involved driver their own season number', () => {
     const [row] = build([penalty('p1', 100, null, ['smith', 'jones', 'brown'])]);
     expect(row.involvedDrivers.map((d) => d.car_number)).toEqual([14, 44, null]);
+  });
+
+  it("shows the season number's own form, as typed (driver-profile-redesign BR3.1)", () => {
+    const book = new Map([[participationKey('smith', 's3'), { car_number: 1, car_number_text: '01' }]]);
+    const [row] = build([penalty('p1', 100, 'smith', ['smith'])], { ...numbering, book });
+    expect(carNumberLabel(row.driver)).toBe('#01');
+    expect(row.involvedDrivers.map(carNumberLabel)).toEqual(['#01']);
   });
 
   it('falls back to the current number when no number was saved for that season', () => {

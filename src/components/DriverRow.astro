@@ -5,6 +5,7 @@ import { classTagFull } from '../lib/classColors';
 import TeamLogo from './TeamLogo.astro';
 import DriverFlag from './DriverFlag.astro';
 import { driverHref } from '../lib/privacy';
+import { carNumberLabel } from '../lib/carNumber';
 
 interface Props {
   driver: Driver;
@@ -22,7 +23,7 @@ const statusName = driver.driver_statuses?.name ?? '';
 // Name + number + team, lowercased, for the roster search box (see
 // roster.astro's initRosterFilters) — same data-attribute-driven
 // client-side filter pattern as data-class/data-status above.
-const searchText = [displayDriverName(driver.name), driver.car_number !== null ? `#${driver.car_number}` : '', driver.teams?.name ?? '']
+const searchText = [displayDriverName(driver.name), carNumberLabel(driver) ?? '', driver.teams?.name ?? '']
   .join(' ')
   .toLowerCase();
 // Lowercased ISO codes for the roster's nationality filter, which matches either nationality.
@@ -53,7 +54,7 @@ const href = driverHref(driver);
     data-col="number"
     data-sort-value={driver.car_number ?? Number.MAX_SAFE_INTEGER}
   >
-    {driver.car_number !== null ? `#${driver.car_number}` : '—'}
+    {carNumberLabel(driver) ?? '—'}
   </td>
   <td class="py-2.5 pr-3" data-col="name">
     <div class="flex items-center gap-2">

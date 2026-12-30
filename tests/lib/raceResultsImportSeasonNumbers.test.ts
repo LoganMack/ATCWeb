@@ -92,6 +92,11 @@ describe('importPracticeResultsCsv with season numbers', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it('matches a number written with leading zeroes to the same car (driver-profile-redesign FR2.6)', async () => {
+    const outcome = await importPracticeResultsCsv(env, 'token', [HEADER, csv('070')]);
+    expect(outcome).toEqual({ imported: 1, skipped: 0 });
+  });
+
   it('reads participation once, for the upload’s season only, and skips a driver who did not race it', async () => {
     const outcome = await importPracticeResultsCsv(env, 'token', [HEADER, csv('70'), csv('12')]);
     expect(getSeasonParticipants).toHaveBeenCalledTimes(1);

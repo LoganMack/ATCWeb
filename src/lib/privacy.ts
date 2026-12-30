@@ -5,6 +5,7 @@
  * says so with is_hidden and profile_private; these helpers only turn those flags into links and badges,
  * so no page decides from the name itself.
  */
+import { carNumberLabel, type NumberedCar } from './carNumber';
 
 /** The name the masked views return for a driver hidden from this caller. */
 export const HIDDEN_DRIVER_NAME = 'Hidden Driver';
@@ -40,10 +41,11 @@ export function driverPhoto(row: ({ photo_url?: string | null } & DriverPrivacyF
  * a letter for a hidden driver (Q7 A); a hidden driver with no number gets an empty badge.
  */
 export function driverInitialBadge(
-  row: ({ car_number?: number | null; name?: string | null } & DriverPrivacyFlags) | null | undefined,
+  row: (NumberedCar & { name?: string | null } & DriverPrivacyFlags) | null | undefined,
 ): string {
   if (!row) return '';
-  if (row.car_number !== null && row.car_number !== undefined) return `#${row.car_number}`;
+  const number = carNumberLabel(row);
+  if (number !== null) return number;
   if (isDriverHidden(row)) return '';
   return (row.name ?? '').trim().charAt(0);
 }

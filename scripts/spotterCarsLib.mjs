@@ -17,7 +17,8 @@ export const CROP = { left: 44, top: 36, width: 440, height: 184 };
 
 /**
  * The address that makes iRacing draw a car. Without `paintPath` it wears iRacing's own plain paint.
- * @param {{ carName: string, number: number | null, paintPath?: string, colours?: string, pattern?: number }} car
+ * `number` is drawn as given, so '04' keeps its zero.
+ * @param {{ carName: string, number: string | number | null, paintPath?: string, colours?: string, pattern?: number }} car
  */
 export function renderUrl({ carName, number, paintPath, colours = 'ffffff,000000,000000', pattern = 0 }) {
   const folder = CAR_FOLDERS[carName];

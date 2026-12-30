@@ -3,6 +3,8 @@
  * Teams open a car in a popup; Numbers shows it beside the numbers. The view and season are kept in the address
  * (?view=, ?season=), so they can be shared; another season is fetched in place, keeping the other filters. Imported by spotter-guide.astro only.
  */
+import { carNumberStartsWith } from '../lib/carNumber';
+
 export const SPOTTER_VIEWS = ['cards', 'teams', 'numbers'] as const;
 export type SpotterView = (typeof SPOTTER_VIEWS)[number];
 
@@ -19,7 +21,7 @@ export interface TileData {
   teamId?: string;
 }
 
-/** Digits (with or without "#") match the start of the number; anything else, part of the driver or team. */
+/** Digits (with or without "#") match the start of the number, whatever its zeroes; anything else, part of the driver or team. */
 export function tileMatches(
   tile: TileData,
   filters: { search: string; class: string; car: string },
@@ -28,7 +30,7 @@ export function tileMatches(
   if (filters.car !== 'All' && tile.car !== filters.car) return false;
   const term = filters.search.trim().toLowerCase();
   const digits = /^#?(\d+)$/.exec(term);
-  if (digits) return (tile.number ?? '').startsWith(digits[1]);
+  if (digits) return carNumberStartsWith(tile.number ?? '', digits[1]);
   return `${tile.name ?? ''}\n${tile.team ?? ''}`.toLowerCase().includes(term);
 }
 

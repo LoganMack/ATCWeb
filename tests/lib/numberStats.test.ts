@@ -14,6 +14,7 @@ import {
 import type { DriverBasic } from '../../src/lib/results/rows';
 import type { Season } from '../../src/lib/db/seasons';
 import { participationKey } from '../../src/lib/admin/driverSeasonEdit';
+import { numberRowMatches } from '../../src/scripts/numberStatsSearch';
 
 const ALPHA = 1;
 const GAMMA = 2;
@@ -93,8 +94,8 @@ const smith = driver('smith', 'John Smith', 7);
 const jones = driver('jones', 'Amy Jones', 21);
 const brown = driver('brown', 'Ann Brown', null);
 const book = new Map([
-  [participationKey('smith', 's8'), 14],
-  [participationKey('jones', 's9'), 7],
+  [participationKey('smith', 's8'), { car_number: 14 }],
+  [participationKey('jones', 's9'), { car_number: 7 }],
 ]);
 const careers = [
   {
@@ -190,6 +191,27 @@ describe('buildNumberCareerStats', () => {
     const overall = buildNumberCareerStats(careers, book, OVERALL_FILTER).find((n) => n.carNumber === 7)!;
     expect(overall.wins).toBe(1 + 0 + 1);
     expect(overall.championships).toBe(1);
+  });
+
+  it('shows the form every season shares, or the plain number when they differ (driver-profile-redesign BR3.1)', () => {
+    const lee = { ...driver('lee', 'Lee Park', 4), car_number_text: '04' };
+    const kim = { ...driver('kim', 'Kim Cole', 30), car_number_text: '30' };
+    const shared = [{ driver: lee, seasons: [row(S9, ALPHA), row(S10, ALPHA)] }];
+    const [only] = buildNumberCareerStats(shared, new Map(), COMBINED_FILTER);
+    expect([only.carNumber, only.carNumberText]).toEqual([4, '04']);
+
+    const mixedBook = new Map([[participationKey('kim', 's9'), { car_number: 4, car_number_text: '4' }]]);
+    const mixed = buildNumberCareerStats(
+      [...shared, { driver: kim, seasons: [row(S9, GAMMA)] }],
+      mixedBook,
+      COMBINED_FILTER,
+    );
+    // One row for 4 and 04, not two.
+    expect(mixed.map((n) => [n.carNumber, n.carNumberText, n.lines.length])).toEqual([[4, '4', 3]]);
+    for (const typed of ['4', '04', '#004']) {
+      expect(numberRowMatches(only.searchText, typed), typed).toBe(true);
+      expect(numberRowMatches(mixed[0].searchText, typed), typed).toBe(true);
+    }
   });
 
   it('leaves off a driver season with no number at all (BR4.1)', () => {

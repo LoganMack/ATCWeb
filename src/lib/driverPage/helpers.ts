@@ -1,3 +1,4 @@
+import { withCarNumber } from '../carNumber';
 import { shortDriverName } from '../db/circuits';
 import { LAYOUT_CATEGORY_LABELS, LAYOUT_CATEGORY_ORDER } from '../circuitCategory';
 import type { IncidentRow } from '../incidents';
@@ -48,9 +49,7 @@ export function signedNum(n: number): string {
 /** Who actually got penalized on this incident — "RI" (Racing Incident) when nobody was at fault. Bolded/brighter when it's THIS profile's own driver (the common case, since most of a driver's own incidents are ones they were penalized on), dimmer when it's someone else and this driver is only tagged as involved. */
 export function incidentDriverLabel(row: IncidentRow): string {
   if (!row.driver) return 'RI';
-  return row.driver.car_number !== null
-    ? `#${row.driver.car_number} ${shortDriverName(row.driver.name)}`
-    : shortDriverName(row.driver.name);
+  return withCarNumber(row.driver, shortDriverName(row.driver.name));
 }
 
 // --- Splits: race history regrouped by Month, Round bucket, Car, Team, Layout, Weather and Track Type, with no

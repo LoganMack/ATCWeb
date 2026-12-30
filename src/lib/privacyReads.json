@@ -1,13 +1,13 @@
 {
   "driverList": {
     "path": "drivers_shown",
-    "select": "id,car_number,name,is_rookie,car,appearances,starts,seasons_count,penalty_points,penalty_points_max,sign_up_date,on_probation,probation_started_at,nationality_1,nationality_2,is_hidden,driver_statuses(name),driver_classes(name),teams!drivers_team_id_fkey(name,primary_color_hex,logo_url)",
+    "select": "id,car_number,car_number_text,name,is_rookie,car,appearances,starts,seasons_count,penalty_points,penalty_points_max,sign_up_date,on_probation,probation_started_at,nationality_1,nationality_2,is_hidden,driver_statuses(name),driver_classes(name),teams!drivers_team_id_fkey(name,primary_color_hex,logo_url)",
     "embeds": ["driver_statuses", "driver_classes", "teams"],
     "callers": ["anon", "admin"]
   },
   "driverProfile": {
     "path": "drivers_shown",
-    "select": "id,car_number,name,is_rookie,car,bio,photo_url,is_hall_of_fame,sign_up_date,on_probation,probation_started_at,nationality_1,nationality_2,is_hidden,profile_private,driver_statuses(name),driver_classes(name),teams!drivers_team_id_fkey(id,name,primary_color_hex,logo_url)",
+    "select": "id,car_number,car_number_text,name,is_rookie,car,bio,photo_url,is_hall_of_fame,sign_up_date,on_probation,probation_started_at,nationality_1,nationality_2,is_hidden,profile_private,driver_statuses(name),driver_classes(name),teams!drivers_team_id_fkey(id,name,primary_color_hex,logo_url)",
     "embeds": ["driver_statuses", "driver_classes", "teams"],
     "callers": ["anon", "admin"]
   },
@@ -25,13 +25,13 @@
   },
   "newsPostDrivers": {
     "path": "news_post_drivers",
-    "select": "post_id,drivers:drivers_shown(id,name,car_number,is_hidden)",
+    "select": "post_id,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)",
     "embeds": ["drivers"],
     "callers": ["anon", "admin"]
   },
   "meetupDrivers": {
     "path": "media_meetup_drivers",
-    "select": "meetup_id,driver_id,drivers:drivers_shown(name,car_number,is_hidden)",
+    "select": "meetup_id,driver_id,drivers:drivers_shown(name,car_number,car_number_text,is_hidden)",
     "embeds": ["drivers"],
     "callers": ["anon", "admin"]
   },
@@ -43,19 +43,19 @@
   },
   "kudosInvolving": {
     "path": "kudos_shown",
-    "select": "*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden)),involved_match:kudos_drivers!inner(driver_id,is_giver)",
+    "select": "*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)),involved_match:kudos_drivers!inner(driver_id,is_giver)",
     "embeds": ["kudos_drivers", "involved_match"],
     "callers": ["anon", "admin"]
   },
   "kudosFeed": {
     "path": "kudos_shown",
-    "select": "*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,is_hidden))",
+    "select": "*,kudos_drivers(driver_id,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden))",
     "embeds": ["kudos_drivers"],
     "callers": ["anon", "admin"]
   },
   "interviewsShown": {
     "path": "race_interviews_shown",
-    "select": "id,subsession_id,driver_id,duration_seconds,created_at,drivers:drivers_shown(id,name,car_number,is_hidden)",
+    "select": "id,subsession_id,driver_id,duration_seconds,created_at,drivers:drivers_shown(id,name,car_number,car_number_text,is_hidden)",
     "embeds": ["drivers"],
     "callers": ["member", "admin"]
   },
@@ -79,7 +79,7 @@
   },
   "lineupDrivers": {
     "path": "drivers_shown",
-    "select": "id,name,car_number,is_hidden",
+    "select": "id,name,car_number,car_number_text,is_hidden",
     "embeds": [],
     "callers": ["anon", "admin"]
   },

@@ -18,6 +18,7 @@ import {
 import { leaderDriversForSeason } from '../../src/lib/home/seasonLeadersPayload';
 import { withInterviewSeasonNumbers, type MemberInterview } from '../../src/lib/interviewsFeed';
 import {
+  seasonNumberBook,
   shownCarNumber,
   withChampionSeasonNumbers,
   withSeasonNumbers,
@@ -52,9 +53,7 @@ const seasonRows = [
   { driver_id: 'c', season_id: 's16', car_number: 3 },
   { driver_id: 'a', season_id: 's18', car_number: 21 },
 ];
-const book: SeasonNumberBook = new Map(
-  seasonRows.map((r) => [`${r.driver_id}:${r.season_id}`, r.car_number]),
-);
+const book: SeasonNumberBook = seasonNumberBook(seasonRows);
 
 function score(driverId: string, position: number) {
   return {

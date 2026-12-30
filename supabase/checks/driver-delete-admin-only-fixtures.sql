@@ -101,12 +101,12 @@ insert into public.drivers (id, name, car_number, status_id, class_id, is_ai)
 select v.id::uuid, v.name, v.car, (select id from public.driver_statuses where name = 'Active'),
        (select id from public.driver_classes where name = 'Alpha'), false
 from (values
-  ('99999999-0000-0000-0000-000000009801', 'Vic Veteran', 9801),
-  ('99999999-0000-0000-0000-000000009802', 'Ed Exhibition', 9802),
-  ('99999999-0000-0000-0000-000000009803', 'Tim Two', 9803),
-  ('99999999-0000-0000-0000-000000009804', 'Cup Carl', 9804),
-  ('99999999-0000-0000-0000-000000009805', 'Lou Later', 9805),
-  ('99999999-0000-0000-0000-000000009806', 'Del Delete', 9806)
+  ('99999999-0000-0000-0000-000000009801', 'Vic Veteran', 801),
+  ('99999999-0000-0000-0000-000000009802', 'Ed Exhibition', 802),
+  ('99999999-0000-0000-0000-000000009803', 'Tim Two', 803),
+  ('99999999-0000-0000-0000-000000009804', 'Cup Carl', 804),
+  ('99999999-0000-0000-0000-000000009805', 'Lou Later', 805),
+  ('99999999-0000-0000-0000-000000009806', 'Del Delete', 806)
 ) v (id, name, car);
 
 insert into public.curated_rounds (subsession_id, start_time, track_name, season_id, round_number)

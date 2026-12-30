@@ -10,6 +10,7 @@ import { getAllRounds } from '../../../lib/results/rounds';
 import { getRaceInterviews, signInterviewUrl, deleteRaceInterview, type RaceInterview } from '../../../lib/raceInterviews';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
 import { requireAdmin } from '../../../lib/auth';
+import { carNumberLabel } from '../../../lib/carNumber';
 
 const admin = requireAdmin(Astro);
 if (admin instanceof Response) return admin;
@@ -102,7 +103,7 @@ function afterRace(iso: string, raceStart: string | undefined): string | null {
           <div class="flex flex-col gap-3 rounded-lg bg-brand-ink p-4 text-sm ring-1 ring-white/10 sm:flex-row sm:items-center">
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                {i.driver?.car_number != null && <span class="text-xs text-white/30">#{i.driver.car_number}</span>}
+                {i.driver?.car_number != null && <span class="text-xs text-white/30">{carNumberLabel(i.driver)}</span>}
                 <span class="font-semibold text-white/90">{i.driver?.name ?? 'Unknown driver'}</span>
                 <span class="rounded-md bg-brand-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-primary tabular-nums">
                   {formatDuration(i.duration_seconds)}

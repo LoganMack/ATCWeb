@@ -50,7 +50,7 @@ Request:
   "discord_user_id": "123456789012345678",
   "discord_username": "janedoe",
   "name": "Jane Doe",
-  "numbers": [1, 2, 3],
+  "numbers": ["04", "2", "3"],
   "iracing_id": 123456
 }
 ```
@@ -62,7 +62,8 @@ Responses:
   "status": "pending",
   "request_id": "…",
   "assigned_number": 2,
-  "taken": [{ "number": 1, "holder": "John Smith" }],
+  "assigned_number_text": "2",
+  "taken": [{ "number": 4, "number_text": "04", "holder": "John Smith" }],
   "replaced_previous": false
 }
 ```
@@ -71,14 +72,16 @@ Responses:
 {
   "status": "all_taken",
   "taken": [
-    { "number": 1, "holder": "John Smith" },
-    { "number": 2, "holder": "…" },
-    { "number": 3, "holder": "…" }
+    { "number": 4, "number_text": "04", "holder": "John Smith" },
+    { "number": 2, "number_text": "2", "holder": "…" },
+    { "number": 3, "number_text": "3", "holder": "…" }
   ]
 }
 ```
 
-`assigned_number` is the number they'd get if approved now. It isn't reserved: it's re-checked at approval. A `400` with a message covers invalid input (no name, no valid numbers, more than 3, `discord_user_id` not sent as a string, and so on). `discord_user_id` must be a JSON string: Discord IDs are too large for JSON numbers.
+**Send each number as text, exactly as the driver typed it**, so `"04"` stays 04. A JSON number (`4`) still works and shows plain. 4, 04 and 004 are one number: whoever holds any of them holds them all.
+
+`assigned_number` is the number they'd get if approved now. It isn't reserved: it's re-checked at approval. The `_text` fields repeat the numbers as this driver typed them; show those in replies. A `400` with a message covers invalid input (no name, no valid numbers, more than 3, the same number twice in any form, a number longer than 3 digits such as `"0004"`, `discord_user_id` not sent as a string, and so on). `discord_user_id` must be a JSON string: Discord IDs are too large for JSON numbers.
 
 ### `GET /api/bot/signups/decisions`
 
@@ -107,6 +110,7 @@ New table `signup_requests`:
 | `name`                                | As submitted                                        |
 | `iracing_cust_id`                     | Optional                                            |
 | `requested_numbers`                   | Integer array, preference order, 1–3 entries        |
+| `requested_number_texts`              | The same numbers as typed, in the same order        |
 | `status`                              | `pending` / `approved` / `rejected`                 |
 | `reason`                              | Rejection reason                                    |
 | `driver_id`                           | The roster entry created or reactivated on approval |

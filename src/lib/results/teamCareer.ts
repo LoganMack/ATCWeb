@@ -7,6 +7,7 @@ import {
   type OrganizationTeamSeason,
 } from '../db/teams';
 import type { Lookup } from '../db/lookups';
+import { carNumberText } from '../carNumber';
 import { computeDriverCareerStats, type DriverCareerStats } from './careerStats';
 
 // Career team stats for the Team Stats history tab: an in-memory pivot of computeDriverCareerStats' output
@@ -18,7 +19,9 @@ export interface TeamCareerSeasonDriver {
   name: string;
   /** drivers_shown.is_hidden (U4): render no profile link. */
   hidden?: boolean;
+  /** For sorting; `carNumberText` is what shows. */
   carNumber: number | null;
+  carNumberText: string | null;
   className: string;
   starts: number;
   nationality1: string | null;
@@ -194,6 +197,7 @@ export async function computeTeamCareerStats(
         name: driverStats.driver.name,
         hidden: driverStats.driver.is_hidden,
         carNumber: driverStats.driver.car_number,
+        carNumberText: carNumberText(driverStats.driver),
         className: row.className,
         starts: row.starts,
         nationality1: driverStats.driver.nationality_1,

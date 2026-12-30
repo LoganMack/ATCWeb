@@ -106,6 +106,8 @@ export interface LayoutChoice {
 export interface DriverChoice {
   id: string;
   number: number | null;
+  /** The number as typed. */
+  number_text?: string | null;
   name: string;
 }
 

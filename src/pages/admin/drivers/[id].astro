@@ -31,6 +31,7 @@ import { getAllProfiles, isFullAdmin, requireAdmin } from '../../../lib/auth';
 import { COUNTRIES } from '../../../lib/countries';
 import { INACTIVITY_DAYS_KEY, INACTIVITY_ROUNDS_KEY, siteSettingInt } from '../../../lib/siteSettings';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
+import { carNumberText, parseCarNumber } from '../../../lib/carNumber';
 import {
   savedSectionMessage,
   seasonFieldNames,
@@ -53,6 +54,7 @@ const isNew = id === 'new';
 let error: string | null = null;
 /** The posted main-form values, shown again after a refusal so nothing typed is lost. */
 let postedMain: Partial<DriverRecord> | null = null;
+let postedNumber: string | null = null;
 
 /** One season section's state after a post: its message, the rows to ring, and the typed values to keep. */
 interface SectionView {
@@ -101,11 +103,6 @@ function readForm(form: FormData): Partial<DriverRecord> {
     // nationality_2 no flag would ever render with nationality_1 blank.
     nationality_2: form.get('nationality_1') ? String(form.get('nationality_2') ?? '').trim() || null : null,
   };
-}
-
-function readCarNumber(form: FormData): number | null {
-  const raw = String(form.get('car_number') ?? '').trim();
-  return raw ? Number(raw) : null;
 }
 
 /** Upload first, then the URL field, else keep the photo; clearing a photo isn't supported. */
@@ -221,11 +218,14 @@ if (Astro.request.method === 'POST') {
     }
   } else {
     const data = readForm(form);
-    const carNumber = readCarNumber(form);
-    postedMain = { ...data, car_number: carNumber, sign_up_date: String(form.get('sign_up_date') ?? '').trim() || null };
+    postedNumber = String(form.get('car_number') ?? '').trim();
+    const carNumber = parseCarNumber(postedNumber);
+    postedMain = { ...data, sign_up_date: String(form.get('sign_up_date') ?? '').trim() || null };
     const probationError = isNew ? null : validateProbationPair(!!data.on_probation, data.probation_started_at ?? null);
     if (!data.name) {
       error = 'Name is required.';
+    } else if (postedNumber && !carNumber) {
+      error = 'Car number must be from 0 to 999, with no more than 3 digits.';
     } else if (probationError) {
       error = probationError;
     } else if (
@@ -379,12 +379,12 @@ if (!isNew && id) {
   }
 }
 const seasonClassOverrideBySeasonId = new Map(driverSeasonClasses.map((r) => [r.season_id, r.class_id]));
-const seasonNumberOverrideBySeasonId = new Map(driverSeasonCarNumbers.map((r) => [r.season_id, r.car_number]));
+const seasonNumberOverrideBySeasonId = new Map(driverSeasonCarNumbers.map((r) => [r.season_id, carNumberText(r) ?? '']));
 
 /** A season row's shown value, Reset state and ring: the typed values after a refusal, else the stored ones. */
 function rowView(kind: SectionKind, seasonId: string) {
-  const overrides: Map<string, number> = kind === 'class' ? seasonClassOverrideBySeasonId : seasonNumberOverrideBySeasonId;
-  const primary = kind === 'class' ? (driver?.class_id ?? null) : (driver?.car_number ?? null);
+  const overrides: Map<string, number | string> = kind === 'class' ? seasonClassOverrideBySeasonId : seasonNumberOverrideBySeasonId;
+  const primary = kind === 'class' ? (driver?.class_id ?? null) : carNumberText(driver);
   const override = overrides.get(seasonId);
   const typed = sections[kind].typed?.get(seasonId);
   return {
@@ -487,7 +487,7 @@ const noSeasonsText = "No seasons to show: this driver hasn't raced yet and ther
         type="number"
         name="car_number"
         id="car_number_input"
-        value={d.car_number ?? ''}
+        value={postedNumber ?? carNumberText(d) ?? ''}
         class="rounded-md border border-white/15 bg-white/5 px-3 py-2 text-white outline-none focus:border-brand-primary"
       />
       <span id="car_number_hint" class="text-xs text-white/40"></span>

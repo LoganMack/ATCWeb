@@ -3,6 +3,7 @@
  * filters the list by name or car number and clears the pick until one is chosen; ArrowDown and ArrowUp move
  * through the shown drivers, Enter picks, Escape puts back the last pick and closes the list.
  */
+import { sameCarNumber } from '../lib/carNumber';
 
 interface Node {
   hidden: boolean;
@@ -27,11 +28,15 @@ interface ComboboxEvent {
 
 export const PICK_FROM_LIST_MESSAGE = 'Pick a driver from the list.';
 
-/** True when every word typed appears in the driver's number-and-name text (case-insensitive). */
+/**
+ * True when every word typed appears in the driver's number-and-name text (case-insensitive), or reads as the
+ * driver's number: 04 finds 4.
+ */
 export function matchesDriver(search: string, query: string): boolean {
   const words = query.toLowerCase().replace(/#/g, ' ').split(/\s+/).filter(Boolean);
   const haystack = search.toLowerCase();
-  return words.every((w) => haystack.includes(w));
+  const number = /^#?(\d+)(?=\s|$)/.exec(haystack)?.[1];
+  return words.every((w) => haystack.includes(w) || (number !== undefined && sameCarNumber(number, w)));
 }
 
 /** True when the box has text typed but no driver picked from the list. */

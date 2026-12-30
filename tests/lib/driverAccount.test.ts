@@ -128,6 +128,7 @@ describe('shapeRequestInput', () => {
       input: {
         name: 'Nico Newman',
         carNumber: 55,
+        carNumberText: '55',
         irating: 2100,
         iracingCustId: 123456,
         nationality1: 'us',
@@ -142,6 +143,13 @@ describe('shapeRequestInput', () => {
         nationality_2: 'ca',
       },
     });
+  });
+
+  it('keeps the number as typed beside the whole number (driver-profile-redesign FR1.2)', () => {
+    const shaped = shapeRequestInput({ ...validForm, car_number: ' 004 ' });
+    expect(shaped.ok && [shaped.input.carNumber, shaped.input.carNumberText]).toEqual([4, '004']);
+    expect(shaped.values.car_number).toBe('004');
+    expect(shapeRequestInput({ ...validForm, car_number: '0004' }).ok).toBe(false);
   });
 
   it('accepts the edges of each range and no nationality at all', () => {
@@ -208,6 +216,11 @@ describe('carNumberStatus', () => {
     expect(carNumberStatus('0', [])?.message).toBe('#0 is available');
   });
 
+  it('counts every form of a number as the same one, and repeats it as typed', () => {
+    expect(carNumberStatus('04', [4])).toEqual({ number: 4, taken: true, message: '#04 is taken' });
+    expect(carNumberStatus('00', [4])?.message).toBe('#00 is available');
+  });
+
   it('gives nothing until the text is a valid number', () => {
     expect(carNumberStatus('', [7])).toBeNull();
     expect(carNumberStatus('1000', [7])).toBeNull();
@@ -238,8 +251,19 @@ describe('parseLinkState', () => {
       driverId: null,
       broadcaster: false,
       broadcasterSlotTaken: false,
-      request: { status: 'pending', name: 'Nico Newman', carNumber: 55, reason: null },
+      request: {
+        status: 'pending',
+        name: 'Nico Newman',
+        carNumber: 55,
+        carNumberText: '55',
+        reason: null,
+      },
     });
+  });
+
+  it('reads the requested number as typed', () => {
+    const request = { status: 'pending', name: 'Nico', car_number: 4, car_number_text: '04', reason: null };
+    expect(parseLinkState({ request }).request).toMatchObject({ carNumber: 4, carNumberText: '04' });
   });
 
   it('reads a rejected request with its reason, and a linked account', () => {
@@ -313,7 +337,7 @@ describe('linking calls', () => {
   it('sends every sign-up field to submit_driver_signup', async () => {
     const fetchMock = vi.fn().mockResolvedValue(respond('"r-1"'));
     vi.stubGlobal('fetch', fetchMock);
-    const shaped = shapeRequestInput(validForm);
+    const shaped = shapeRequestInput({ ...validForm, car_number: '055' });
     if (!shaped.ok) throw new Error('fixture form should shape');
     await expect(submitDriverSignup(env, 'user-token', shaped.input)).resolves.toBe('r-1');
     const [url, init] = fetchMock.mock.calls[0];
@@ -321,6 +345,7 @@ describe('linking calls', () => {
     expect(JSON.parse(init.body)).toEqual({
       p_name: 'Nico Newman',
       p_car_number: 55,
+      p_car_number_text: '055',
       p_irating: 2100,
       p_iracing_cust_id: 123456,
       p_nationality_1: 'us',
@@ -337,6 +362,7 @@ describe('linking calls', () => {
     const err = await submitDriverSignup(env, 'user-token', {
       name: 'Nico Newman',
       carNumber: 55,
+      carNumberText: '55',
       irating: 2100,
       iracingCustId: 123456,
       nationality1: null,
@@ -466,6 +492,9 @@ describe('messages', () => {
       field: 'car_number',
       message: 'Car number 12 already belongs to a driver.',
     });
+    expect(requestErrorMessage({ code: 'CAR_NUMBER_TAKEN', field: null }, '04').message).toBe(
+      'Car number 04 already belongs to a driver.',
+    );
     expect(requestErrorMessage({ code: 'CAR_NUMBER_REQUESTED', field: null }, 56)).toEqual({
       field: 'car_number',
       message: 'Another driver has already asked for car number 56.',

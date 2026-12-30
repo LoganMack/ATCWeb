@@ -16,9 +16,8 @@ import {
 import { getStandingsExcludedRoundIds } from './db/rounds';
 import { getSeasons, type Season } from './db/seasons';
 import { getAllDriverSeasonCarNumbers } from './db/drivers';
-import { participationKey } from './admin/driverSeasonEdit';
 import { getAllRounds, computeDisplayRoundNumbers } from './results/rounds';
-import { shownCarNumber, type SeasonNumberBook } from './seasonCarNumbers';
+import { seasonNumberBook, withSeasonNumber, type SeasonNumberBook } from './seasonCarNumbers';
 import { driversSelect, type DriverBasic, type RoundSummary } from './results/rows';
 import { getPostedSubsessionIds } from './incidentReports';
 import { stripVersionTag } from './versionTags';
@@ -190,10 +189,7 @@ export async function loadIncidentSeasonNumbering(env: SupabaseEnv): Promise<Inc
     getSeasons(env).catch(logged('seasons')),
     getAllDriverSeasonCarNumbers(env).catch(logged('season numbers')),
   ]);
-  const book: SeasonNumberBook = new Map(
-    (numberRows ?? []).map((r) => [participationKey(r.driver_id, r.season_id), r.car_number]),
-  );
-  return { seasons: seasons ?? [], book };
+  return { seasons: seasons ?? [], book: seasonNumberBook(numberRows ?? []) };
 }
 
 /**
@@ -234,10 +230,8 @@ export function buildIncidentRows(
   const roundBySubsession = new Map(rounds.map((r) => [r.subsession_id, r]));
   const driverById = new Map(driversBasic.map((d) => [d.id, d]));
   const seasonNumberById = new Map(numbering.seasons.map((s) => [s.id, s.number]));
-  const shownDriver = (driver: DriverBasic, seasonId: string | null): DriverBasic => {
-    const number = shownCarNumber(driver, seasonId, numbering.book, true);
-    return number === driver.car_number ? driver : { ...driver, car_number: number };
-  };
+  const shownDriver = (driver: DriverBasic, seasonId: string | null): DriverBasic =>
+    withSeasonNumber(driver, seasonId, numbering.book, true);
   const offenseById = new Map(offenses.map((o) => [o.id, o]));
   // Round numbers count within each season (computeDisplayRoundNumbers numbers
   // whatever list it's handed in one run, so it has to be called once per

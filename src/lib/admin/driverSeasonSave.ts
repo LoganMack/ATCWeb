@@ -19,6 +19,7 @@ import {
 } from '../db/drivers';
 import { getStandingsExcludedRoundIds } from '../db/rounds';
 import { currentSeason } from '../results/shared';
+import { carNumberText } from '../carNumber';
 import {
   detectConcurrentChanges,
   findNumberClashes,
@@ -54,7 +55,13 @@ export async function loadListedSeasons<S extends EditorSeason>(
 
 export interface SectionSaveInput<S extends EditorSeason> {
   kind: SectionKind;
-  driver: { id: string; name: string; class_id: number | null; car_number: number | null };
+  driver: {
+    id: string;
+    name: string;
+    class_id: number | null;
+    car_number: number | null;
+    car_number_text?: string | null;
+  };
   listed: ListedSeasons<S>;
   form: { get(name: string): unknown };
   /** Class sections: the class ids each season ran, and a class's name for the log. */
@@ -94,17 +101,18 @@ export async function saveSeasonSection<S extends EditorSeason>(
   );
   const plan = planSectionSave(kind, rows, {
     primary: kind === 'class' ? driver.class_id : driver.car_number,
+    primaryText: driver.car_number_text,
     seasonName,
     allowedClassIds: input.allowedClassIds,
   });
   if (!plan.ok) return { status: 'refused', errors: plan.errors, rows, keepTyped: true };
   if (plan.changes.length === 0) return { status: 'unchanged' };
 
-  const stored =
+  const stored: (readonly [string, number | string])[] =
     kind === 'class'
       ? (await getDriverSeasonClassesForDriver(env, driver.id)).map((r) => [r.season_id, r.class_id] as const)
       : (await getDriverSeasonCarNumbersForDriver(env, driver.id)).map(
-          (r) => [r.season_id, r.car_number] as const,
+          (r) => [r.season_id, carNumberText(r) ?? r.car_number] as const,
         );
   const concurrent = detectConcurrentChanges(plan.changes, new Map(stored), seasonName);
   if (concurrent.length > 0) return { status: 'refused', errors: concurrent, rows, keepTyped: false };
@@ -182,13 +190,14 @@ export async function saveSeasonSection<S extends EditorSeason>(
           driver_id: driver.id,
           season_id: change.seasonId,
           car_number: change.target,
+          car_number_text: change.targetText ?? String(change.target),
         });
       }
       written.push(change);
     } catch (err) {
       if (!isUniqueViolation(err) || change.target === null) throw err;
       const clash = numberClash(
-        change.seasonId,
+        change,
         change.target,
         holderName(change.seasonId, change.target),
         seasonName,
@@ -206,6 +215,6 @@ export async function saveSeasonSection<S extends EditorSeason>(
   return { status: 'saved', changes: plan.changes, logLabel: numberLog(plan.changes) };
 
   function numberLog(changes: SectionChange[]) {
-    return sectionLogLabel(kind, driver.name, changes, seasonName, (n) => `#${n}`);
+    return sectionLogLabel(kind, driver.name, changes, seasonName);
   }
 }

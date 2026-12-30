@@ -115,7 +115,7 @@ describe('Pace Analysis fragment (FR6.4, FR6.9, BR6.9-BR6.11)', () => {
     expect(FRAGMENT).toContain('aria-label={chart.ariaLabel}');
     expect(FRAGMENT).toContain('<figcaption');
     expect(FRAGMENT).toContain('Gap (avg lap)');
-    expect(FRAGMENT).toContain('shownCarNumber(line.driver, seasonId, book, true)');
+    expect(FRAGMENT).toContain('shownCarNumberText(line.driver, seasonId, book, true)');
   });
 
   it('has the empty and error texts', () => {

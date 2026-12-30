@@ -77,6 +77,7 @@ import { isAdminView, isFullAdmin, requireAdminSession } from '../../../lib/auth
 import { displayDriverName, shortDriverName } from '../../../lib/db/circuits';
 import { displayTrackName } from '../../../lib/versionTags';
 import { driverHref } from '../../../lib/privacy';
+import { carNumberText, type NumberedCar } from '../../../lib/carNumber';
 import { parsePositionChanges, readIncidentChanges, saveRaceResults } from '../../../lib/db/raceIncidents';
 import { incidentsResultMessage, isIncidentsResultCode } from '../../../lib/results/incidentAdjustment';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
@@ -524,11 +525,15 @@ const reportSessionOptions: { value: string; label: string }[] = [
   { value: 'qualifying:0', label: 'Qualifying' },
   { value: 'practice:0', label: 'Practice' },
 ];
-const reportDriverById = new Map<string, { id: string; name: string; car_number: number | null }>();
+const pickerDriver = ({ id, name, car_number, car_number_text }: NumberedCar & { id: string; name: string }) => ({
+  id,
+  name,
+  car_number: car_number ?? null,
+  car_number_text,
+});
+const reportDriverById = new Map<string, ReturnType<typeof pickerDriver>>();
 for (const rows of roundResults.overall.values()) {
-  for (const row of rows) {
-    reportDriverById.set(row.driver.id, { id: row.driver.id, name: row.driver.name, car_number: row.driver.car_number });
-  }
+  for (const row of rows) reportDriverById.set(row.driver.id, pickerDriver(row.driver));
 }
 const reportDrivers = [...reportDriverById.values()].sort(
   (a, b) => (a.car_number ?? Infinity) - (b.car_number ?? Infinity) || a.name.localeCompare(b.name)
@@ -652,7 +657,7 @@ const kudosDrivers = [...roundResults.overall.values()]
   .map((row) => row.driver);
 const kudosDriverById = new Map(kudosDrivers.map((d) => [d.id, d]));
 const kudosDialogDrivers = [...kudosDriverById.values()]
-  .map((d) => ({ id: d.id, name: d.name, car_number: d.car_number }))
+  .map(pickerDriver)
   .sort((a, b) => (a.car_number ?? Infinity) - (b.car_number ?? Infinity) || a.name.localeCompare(b.name));
 if (postForm && (postForm.get('intent') === 'quick-kudos' || postForm.get('intent') === 'undo-kudos') && !loadError && round) {
   const json = (body: { ok: boolean; kudosId?: string; error?: string }, status = 200) =>
@@ -848,7 +853,7 @@ const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
   for (const rows of [roundResults.overall.get(activeRaceNumber) ?? [], ...roundResults.overall.values()]) {
     for (const r of rows) if (r.custId !== undefined && r.team && !raceTeamByCustId.has(r.custId)) raceTeamByCustId.set(r.custId, r.team);
   }
-  const meta = (row: { driver: { id: string; name: string; car_number: number | null; is_hidden?: boolean | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number): LapChartDriverMeta | null =>
+  const meta = (row: { driver: NumberedCar & { id: string; name: string; is_hidden?: boolean | null }; classId: number | null }, custId: number | undefined, start: number | null, finish: number): LapChartDriverMeta | null =>
     custId === undefined
       ? null
       : {
@@ -856,7 +861,7 @@ const lapChartDriverMeta: LapChartDriverMeta[] = (() => {
           name: displayDriverName(row.driver.name),
           short: shortDriverName(row.driver.name),
           className: row.classId !== null ? (classNameById.get(row.classId) ?? null) : null,
-          car: row.driver.car_number !== null ? String(row.driver.car_number) : null,
+          car: carNumberText(row.driver),
           start,
           finish,
           team: raceTeamByCustId.get(custId)?.name ?? null,

@@ -3,6 +3,7 @@
  * (BR4.4, BR4.5) and the season rows' Reset boxes. The server enforces the same rules (BR4.3, Reset read from
  * the posted box), so the page still works without this script.
  */
+import { parseCarNumber } from '../lib/carNumber';
 import { LEAGUE_TIME_ZONE } from '../lib/timezone';
 
 interface NumberLookupRow {
@@ -58,20 +59,30 @@ export function bindSeasonReset(row: HTMLElement): void {
   apply();
 }
 
-/** The hint under the main car number: free, or who has it (in gold for an Inactive holder). */
+/**
+ * The hint under the main car number, repeating it as typed: free, or who has it in any form (in gold for an
+ * Inactive holder).
+ */
 export function numberHint(
   raw: string,
   lookup: readonly NumberLookupRow[],
 ): { text: string; className: string } {
   const value = raw.trim();
   if (!value) return { text: '', className: 'text-xs text-white/40' };
-  const num = Number(value);
-  const match = lookup.find((d) => d.car_number === num);
+  const car = parseCarNumber(value);
+  if (!car) return { text: 'Enter a number from 0 to 999.', className: 'text-xs text-brand-pink' };
+  const match = lookup.find((d) => d.car_number === car.number);
   if (!match) return { text: 'Available.', className: 'text-xs text-brand-primary' };
   const status = match.driver_statuses?.name ?? 'unknown status';
   if (status === 'Inactive')
-    return { text: `#${num} is in use by ${match.name} (Inactive)`, className: 'text-xs text-brand-gold' };
-  return { text: `#${num} is in use by ${match.name} (${status}).`, className: 'text-xs text-brand-pink' };
+    return {
+      text: `#${car.text} is in use by ${match.name} (Inactive)`,
+      className: 'text-xs text-brand-gold',
+    };
+  return {
+    text: `#${car.text} is in use by ${match.name} (${status}).`,
+    className: 'text-xs text-brand-pink',
+  };
 }
 
 function readLookup(): NumberLookupRow[] {

@@ -99,6 +99,13 @@ describe('findNumberClashes', () => {
     ]);
   });
 
+  it('treats every form as one number, and repeats the one typed (driver-profile-redesign BR2.1)', () => {
+    const change = { seasonId: 's9', original: null, target: 31, typed: 31, targetText: '031' };
+    expect(findNumberClashes([change], ctx).map((c) => c.message)).toEqual([
+      'Not saved. ATC9: #031 is already used by Sam Driver in that season.',
+    ]);
+  });
+
   it('ignores a stale holder, and names it for deletion before the write', () => {
     expect(findNumberClashes([{ seasonId: 's9', original: null, target: 27, typed: 27 }], ctx)).toEqual([]);
     expect(staleOverridesHolding('s9', 27, ctx)).toEqual(['pat']);
@@ -122,7 +129,25 @@ describe('planSectionSave', () => {
       [row('s12', '7'), row('s10', '14', '12'), row('s9', '9', '9')],
       numbers,
     );
-    expect(plan).toEqual({ ok: true, changes: [{ seasonId: 's10', original: 12, target: 14, typed: 14 }] });
+    expect(plan).toEqual({
+      ok: true,
+      changes: [
+        { seasonId: 's10', original: 12, target: 14, typed: 14, originalText: '12', targetText: '14' },
+      ],
+    });
+  });
+
+  it('compares numbers as typed, so a form is an override only when it differs (driver-profile-redesign BR2.4)', () => {
+    const typed = { primary: 4, primaryText: '04', seasonName };
+    const rows = [row('s12', '4'), row('s11', '04'), row('s10', '004', '4'), row('s9', '04', '4')];
+    expect(planSectionSave('number', rows, typed)).toEqual({
+      ok: true,
+      changes: [
+        { seasonId: 's12', original: null, target: 4, typed: 4, originalText: null, targetText: '4' },
+        { seasonId: 's10', original: 4, target: 4, typed: 4, originalText: '4', targetText: '004' },
+        { seasonId: 's9', original: 4, target: null, typed: 4, originalText: '4', targetText: null },
+      ],
+    });
   });
 
   it('turns Reset and an emptied number into deleting the override', () => {
@@ -130,8 +155,8 @@ describe('planSectionSave', () => {
     expect(plan).toEqual({
       ok: true,
       changes: [
-        { seasonId: 's10', original: 14, target: null, typed: null },
-        { seasonId: 's9', original: 9, target: null, typed: null },
+        { seasonId: 's10', original: 14, target: null, typed: null, originalText: '14', targetText: null },
+        { seasonId: 's9', original: 9, target: null, typed: null, originalText: '9', targetText: null },
       ],
     });
   });
@@ -159,7 +184,11 @@ describe('planSectionSave', () => {
       allowedClassIds: () => new Set([1, 2]),
     });
     expect(classPlan.ok).toBe(false);
-    expect(planSectionSave('number', [row('s9', '1.5')], numbers).ok).toBe(false);
+    for (const bad of ['1.5', '-1', '1000', '0004'])
+      expect(planSectionSave('number', [row('s9', bad)], numbers), bad).toEqual({
+        ok: false,
+        errors: [{ seasonId: 's9', message: 'Not saved. ATC9: enter a car number from 0 to 999.' }],
+      });
   });
 
   it('reads the posted fields for the listed seasons only', () => {
@@ -196,6 +225,14 @@ describe('detectConcurrentChanges', () => {
       },
     ]);
     expect(detectConcurrentChanges(changes, new Map([['s10', 12]]), seasonName)).toEqual([]);
+  });
+
+  it('notices when only the zeroes of a stored number changed', () => {
+    const changes = [
+      { seasonId: 's9', original: 4, target: 7, typed: 7, originalText: '4', targetText: '7' },
+    ];
+    expect(detectConcurrentChanges(changes, new Map([['s9', '04']]), seasonName)).toHaveLength(1);
+    expect(detectConcurrentChanges(changes, new Map([['s9', '4']]), seasonName)).toEqual([]);
   });
 
   it('names the saved seasons in the confirmation', () => {

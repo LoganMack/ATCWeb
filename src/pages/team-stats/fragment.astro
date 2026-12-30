@@ -183,7 +183,7 @@ if (loadError) markUncacheable(Astro);
                                       <DriverFlag nationality1={d.nationality1} nationality2={d.nationality2} />
                                     </span>
                                     <DriverLink id={d.driverId} hidden={d.hidden}>{displayDriverName(d.name)}</DriverLink>
-                                    {d.carNumber !== null && <span class="text-white/40">#{d.carNumber}</span>}
+                                    {d.carNumberText !== null && <span class="text-white/40">#{d.carNumberText}</span>}
                                   </span>
                                 ))}
                                 {r.drivers.length === 0 && <span class="text-white/30">—</span>}

@@ -6,9 +6,16 @@
 import type { SupabaseEnv } from './db/client';
 import { getAllDriverSeasonCarNumbers } from './db/drivers';
 import { participationKey, resolveSeasonCarNumber } from './admin/driverSeasonEdit';
+import { carNumberText, type NumberedCar } from './carNumber';
+
+/** A saved season number, with its form as typed. */
+export interface SeasonNumber {
+  car_number: number;
+  car_number_text?: string;
+}
 
 /** participationKey(driverId, seasonId) -> the saved number for that season. */
-export type SeasonNumberBook = ReadonlyMap<string, number>;
+export type SeasonNumberBook = ReadonlyMap<string, SeasonNumber>;
 
 /** No saved numbers: every driver shows their primary number. */
 export const EMPTY_SEASON_NUMBER_BOOK: SeasonNumberBook = new Map();
@@ -16,6 +23,19 @@ export const EMPTY_SEASON_NUMBER_BOOK: SeasonNumberBook = new Map();
 interface NumberedDriver {
   id: string;
   car_number: number | null;
+  car_number_text?: string | null;
+}
+
+/** The book from the table's rows. */
+export function seasonNumberBook(
+  rows: readonly (SeasonNumber & { driver_id: string; season_id: string })[],
+): SeasonNumberBook {
+  return new Map(
+    rows.map(({ driver_id, season_id, car_number, car_number_text }) => [
+      participationKey(driver_id, season_id),
+      { car_number, car_number_text },
+    ]),
+  );
 }
 
 /**
@@ -24,8 +44,7 @@ interface NumberedDriver {
  */
 export async function loadSeasonNumberBook(env: SupabaseEnv): Promise<SeasonNumberBook> {
   try {
-    const rows = await getAllDriverSeasonCarNumbers(env);
-    return new Map(rows.map((r) => [participationKey(r.driver_id, r.season_id), r.car_number]));
+    return seasonNumberBook(await getAllDriverSeasonCarNumbers(env));
   } catch (err) {
     console.error(
       'Failed to load season car numbers; showing primary numbers:',
@@ -53,10 +72,22 @@ export function shownCarNumber(
 ): number | null {
   if (!seasonId || !tookPart) return driver.car_number ?? null;
   const key = participationKey(driver.id, seasonId);
-  return resolveSeasonCarNumber(driver, seasonId, book.get(key), {
+  return resolveSeasonCarNumber(driver, seasonId, book.get(key)?.car_number, {
     currentSeasonId: null,
     participants: new Set([key]),
   });
+}
+
+/** shownCarNumber as typed: the season's own form when it has a saved number, else the driver's (BR3.1). */
+export function shownCarNumberText(
+  driver: NumberedDriver,
+  seasonId: string | null | undefined,
+  book: SeasonNumberBook,
+  tookPart: boolean,
+): string | null {
+  const saved: NumberedCar | undefined =
+    seasonId && tookPart ? book.get(participationKey(driver.id, seasonId)) : undefined;
+  return carNumberText(saved ?? driver);
 }
 
 /** A copy of the driver showing their number for the season, or the same object when it does not change. */
@@ -66,8 +97,9 @@ export function withSeasonNumber<D extends NumberedDriver>(
   book: SeasonNumberBook,
   tookPart: boolean,
 ): D {
-  const shown = shownCarNumber(driver, seasonId, book, tookPart);
-  return shown === driver.car_number ? driver : { ...driver, car_number: shown };
+  const text = shownCarNumberText(driver, seasonId, book, tookPart);
+  if (text === carNumberText(driver)) return driver;
+  return { ...driver, car_number: shownCarNumber(driver, seasonId, book, tookPart), car_number_text: text };
 }
 
 /** withSeasonNumber over a list; a driver takes part when their id is in `participantIds`. Never mutates. */

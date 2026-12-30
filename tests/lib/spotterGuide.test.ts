@@ -5,6 +5,7 @@ import type { Driver } from '../../src/lib/db/client';
 import { participationKey } from '../../src/lib/admin/driverSeasonEdit';
 import { LIVERY_CARS } from '../../src/lib/carSpecs';
 import { buildSpotterCars, loadSpotterGuide } from '../../src/lib/spotterGuide';
+import type { SeasonNumber } from '../../src/lib/seasonCarNumbers';
 import { splitDriverName } from '../../src/lib/db/circuits';
 import { groupByTeam, spotterView, tileMatches, withParam } from '../../src/scripts/spotterGuide';
 
@@ -23,7 +24,7 @@ const AUDI = 'Audi RS3 LMS Gen2 TCR';
 const base = {
   storageUrl: 'https://db.test',
   seasonId: 's19',
-  numbers: new Map<string, number>(),
+  numbers: new Map<string, SeasonNumber>(),
   renders: [],
   lastCars: [],
   seasonDrivers: null,
@@ -40,12 +41,25 @@ describe('buildSpotterCars', () => {
         driver('c', null),
         driver('d', 3, { driver_statuses: { name: 'Inactive' } }),
       ],
-      numbers: new Map([[participationKey('a', 's19'), 2]]),
+      numbers: new Map([[participationKey('a', 's19'), { car_number: 2 }]]),
     });
     expect(cars.map((c) => [c.driverId, c.number])).toEqual([
       ['a', 2],
       ['b', 7],
     ]);
+  });
+
+  it('shows numbers as typed and sorts them as numbers (driver-profile-redesign BR3.1)', () => {
+    const cars = buildSpotterCars({
+      ...base,
+      drivers: [
+        driver('a', 10),
+        driver('b', 4, { car_number_text: '04' }),
+        driver('c', 0, { car_number_text: '00' }),
+      ],
+      numbers: new Map([[participationKey('a', 's19'), { car_number: 2, car_number_text: '002' }]]),
+    });
+    expect(cars.map((c) => c.numberText)).toEqual(['00', '002', '04']);
   });
 
   it('shows the livery picture over the last car, else a plain picture', () => {
@@ -175,6 +189,12 @@ describe('the page script', () => {
     for (const search of ['', '6', '#61', 'pryce', 'TIDE'])
       expect(tileMatches(tile, { ...all, search })).toBe(true);
     for (const search of ['1', '#611', 'audi']) expect(tileMatches(tile, { ...all, search })).toBe(false);
+  });
+
+  it('finds 04 by 4, 04 and 004', () => {
+    const zeroes = { ...tile, number: '04' };
+    for (const search of ['4', '04', '004', '#0']) expect(tileMatches(zeroes, { ...all, search })).toBe(true);
+    expect(tileMatches(zeroes, { ...all, search: '40' })).toBe(false);
   });
 
   it('combines the class and car filters', () => {

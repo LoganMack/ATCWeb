@@ -84,7 +84,9 @@ describe('loadLineups', () => {
     ]);
     expect(paths[4]).toContain('season_id=eq.s18');
     expect(paths[5]).toContain('season_id=eq.s17');
-    expect(paths[6]).toBe('drivers_shown?select=id,name,car_number,is_hidden&id=in.(d-carter,d-ruiz)');
+    expect(paths[6]).toBe(
+      'drivers_shown?select=id,name,car_number,car_number_text,is_hidden&id=in.(d-carter,d-ruiz)',
+    );
     // The current season (ATC18) never needs a participation read.
     expect(paths[9]).toContain('season_id=in.(s17)&');
     expect(paths.some((p) => /^drivers\?/.test(p))).toBe(false);

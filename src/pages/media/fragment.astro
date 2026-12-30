@@ -2,6 +2,7 @@
 export const prerender = false;
 
 import { safeJson, markUncacheable } from '../../lib/security';
+import { carNumberLabel } from '../../lib/carNumber';
 import LoadError from '../../components/LoadError.astro';
 import FilterCard from '../../components/FilterCard.astro';
 import { resolveSupabaseEnv } from '../../lib/db/client';
@@ -170,7 +171,7 @@ const driverNamesByMeetupId = new Map<string, { id: string | null; label: string
 for (const link of meetupDriverLinks) {
   if (!link.drivers) continue;
   if (!driverNamesByMeetupId.has(link.meetup_id)) driverNamesByMeetupId.set(link.meetup_id, []);
-  const label = displayDriverName(link.drivers.name) + (link.drivers.car_number !== null ? ` #${link.drivers.car_number}` : '');
+  const label = displayDriverName(link.drivers.name) + (link.drivers.car_number !== null ? ` ${carNumberLabel(link.drivers)}` : '');
   driverNamesByMeetupId.get(link.meetup_id)!.push({ id: link.drivers.is_hidden ? null : link.driver_id, label });
 }
 for (const names of driverNamesByMeetupId.values()) names.sort((a, b) => a.label.localeCompare(b.label));
