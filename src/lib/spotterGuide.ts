@@ -58,6 +58,16 @@ export interface SpotterGuide {
   cars: SpotterCar[];
 }
 
+/** A drawn livery's picture when there is one, else the plain picture of the car; null without either. */
+export function spotterPicture(
+  storageUrl: string,
+  render: Pick<SpotterRender, 'image_path'> | undefined,
+  carName: string | null,
+): string | null {
+  if (render) return `${storageUrl}/storage/v1/object/public/${SPOTTER_BUCKET}/${render.image_path}`;
+  return (carName && PLAIN_PICTURES[carName]) || null;
+}
+
 /** The cars in number order, drivers with a number only (AI entrants are not in `drivers`). */
 export function buildSpotterCars(input: {
   storageUrl: string;
@@ -101,9 +111,7 @@ export function buildSpotterCars(input: {
           nationality1: driver.nationality_1,
           nationality2: driver.nationality_2,
           carName,
-          imageUrl: render
-            ? `${input.storageUrl}/storage/v1/object/public/${SPOTTER_BUCKET}/${render.image_path}`
-            : ((carName && PLAIN_PICTURES[carName]) ?? null),
+          imageUrl: spotterPicture(input.storageUrl, render, carName),
         },
       ];
     })

@@ -28,6 +28,8 @@ export interface CompareEntity {
   cornersPerIncident: number | null;
   /** Races with at least one start: a driver's starts, a team's or car's busiest driver per round, summed. */
   racesEntered: number;
+  /** Rounds entered, a team's or car's summed over its drivers as starts are: the Poles % denominator. */
+  roundsEntered: number;
   /** The laps the races it started ran: the Lap completion denominator. */
   raceLaps: number;
   /** Finished championship seasons the filters cover; null where Championships is a dash. */
@@ -166,7 +168,14 @@ export const COMPARE_ROWS: readonly CompareRowDef[] = [
   perStart('podiums', 'Podiums'),
   perStart('top5s', 'Top 5s'),
   perStart('top10s', 'Top 10s'),
-  perStart('poles', 'Poles'),
+  {
+    key: 'poles',
+    label: 'Poles',
+    denominator: '% of rounds',
+    total: countTotal('poles'),
+    // Only race 1 of a round has a pole, so its other races are not chances at one.
+    percent: (e) => percentOf(e.poles, e.roundsEntered),
+  },
   {
     key: 'laps',
     label: 'Laps',

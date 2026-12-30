@@ -4,6 +4,7 @@
  * it reads (the edge cache keys and preload hints match on them); the driver's Awards card is its own
  * fragment with a longer cache and no parameters.
  */
+import PROFILE_HEADER from '../../src/components/ProfileHeader.astro?raw';
 import { describe, expect, it } from 'vitest';
 import { cacheKeyUrl, cacheQueryParams } from '../../src/lib/edgeCache';
 
@@ -288,9 +289,10 @@ describe("the driver profile's Kudos fragment (driver-profile-polish FR6.5)", ()
     );
   });
 
-  it('is loaded by the shell into a placeholder the shell renders, so the shell reads nothing more', () => {
+  it('is loaded by the shell into a placeholder its header renders, so the shell reads nothing more', () => {
     const shell = page('drivers/[id].astro');
-    expect(shell).toContain('data-driver-kudos={`/drivers/${driverId}/kudos`}');
+    expect(PROFILE_HEADER).toContain('data-driver-kudos={`/drivers/${driver.id}/kudos`}');
+    expect(PROFILE_HEADER).not.toMatch(/getKudosInvolvingDriver|loadDriverKudos/);
     expect(shell).toMatch(/querySelector<HTMLElement>\('\[data-driver-kudos\]'\)/);
     expect(shell).toMatch(/void loadFragment\(holder,/);
     expect(shell).not.toMatch(/getKudosInvolvingDriver|loadDriverKudos/);

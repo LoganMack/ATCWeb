@@ -1,6 +1,7 @@
-// The driver profile's view list and its Season and Count filters (docs/driver-profile.md), imported by
-// src/pages/drivers/[id].astro only. View and Count switch what is already on the page; Season fetches the
-// main fragment again. Scripts inside a fragment never run, so everything listens from here.
+// The driver profile's view list and its Season, Class (kept as `count`) and Show Percentages filters
+// (docs/driver-profile.md), imported by src/pages/drivers/[id].astro only. All but Season switch what is
+// already on the page; Season fetches the main fragment again. Scripts inside a fragment never run, so
+// everything listens from here.
 import {
   DEFAULT_ACCOUNT_VIEW,
   DEFAULT_PROFILE_VIEW,
@@ -17,6 +18,8 @@ import { resetHiddenSorts } from './sortable-table';
 export interface ProfileState {
   view: ProfileViewKey;
   count: ProfileCount;
+  /** Show Percentages is ticked. */
+  percent: boolean;
   /** Null for every season. */
   season: number | null;
 }
@@ -30,6 +33,7 @@ export function profileQuery(search: string, state: ProfileState): string {
   set('tab', null);
   set('view', state.view === DEFAULT_PROFILE_VIEW ? null : state.view);
   set('count', state.count === 'overall' ? null : state.count);
+  set('percent', state.percent ? '1' : null);
   set('season', state.season === null ? null : String(state.season));
   const query = params.toString();
   return query ? `?${query}` : '';
@@ -40,7 +44,7 @@ const ERROR_CARD =
 const AWARDS_ERROR =
   '<section data-driver-panel="awards" class="hidden min-w-0 rounded-xl border border-white/10 bg-brand-ink p-4 sm:p-6"><h2 class="mb-4 font-display text-2xl leading-none">Awards</h2><p class="text-sm text-white/60">Couldn’t load this driver’s awards right now — try refreshing the page.</p></section>';
 
-let state: ProfileState = { view: DEFAULT_PROFILE_VIEW, count: 'overall', season: null };
+let state: ProfileState = { view: DEFAULT_PROFILE_VIEW, count: 'overall', percent: false, season: null };
 /** Where leaving the driver's own views goes back to, and which of them editing opens. */
 let publicView: ProfileViewKey = DEFAULT_PROFILE_VIEW;
 let accountView: ProfileViewKey = DEFAULT_ACCOUNT_VIEW;
@@ -90,7 +94,7 @@ function applyBreakdown(root: HTMLElement): void {
   if (select && breakdown) select.value = breakdown;
 }
 
-/** Best Laps starts from the record Count asks for; the visitor can still pick another one. */
+/** Best Laps starts from the record Class asks for; the visitor can still pick another one. */
 function applyBestsRecord(root: HTMLElement): void {
   const toggle = root.querySelector<HTMLElement>('[data-bests-toggle]');
   const key = state.count === 'class' ? toggle?.dataset.bestsClass : 'overall';
@@ -114,8 +118,9 @@ function syncSeasons(root: HTMLElement): void {
 /** Puts the page in step with the state. Safe to run again: every fragment load ends with it. */
 function render(root: HTMLElement): void {
   syncSeasons(root);
-  const { view, count, season } = state;
+  const { view, count, percent, season } = state;
   root.dataset.count = count;
+  root.dataset.percent = String(percent);
   root.querySelectorAll<HTMLElement>('[data-profile-view]').forEach((button) => {
     button.setAttribute('aria-current', String(button.dataset.profileView === view));
     button.classList.toggle('hidden', season !== null && button.hasAttribute('data-all-seasons-only'));
@@ -131,6 +136,8 @@ function render(root: HTMLElement): void {
   if (seasonSelect) seasonSelect.value = season === null ? '' : String(season);
   const countSelect = root.querySelector<HTMLSelectElement>('[data-profile-count]');
   if (countSelect) countSelect.value = count;
+  const percentBox = root.querySelector<HTMLInputElement>('[data-profile-percent]');
+  if (percentBox) percentBox.checked = percent;
 
   root.querySelectorAll<HTMLElement>('[data-driver-panel]').forEach((panel) => {
     panel.classList.toggle('hidden', panel.dataset.driverPanel !== view);
@@ -253,7 +260,17 @@ function onClick(e: MouseEvent): void {
 function onChange(e: Event): void {
   const root = profileRoot();
   const target = e.target;
-  if (!root || !(target instanceof HTMLSelectElement) || !root.contains(target)) return;
+  if (!root || !(target instanceof HTMLElement) || !root.contains(target)) return;
+  if (target instanceof HTMLInputElement && target.hasAttribute('data-profile-percent')) {
+    const { checked } = target;
+    target.checked = state.percent;
+    onPublicView(() => {
+      state.percent = checked;
+      commit(root);
+    });
+    return;
+  }
+  if (!(target instanceof HTMLSelectElement)) return;
   const { value } = target;
   if (target.hasAttribute('data-profile-view-select')) {
     // Until an unsaved-changes question is answered the dropdown keeps naming the view on screen.
@@ -300,6 +317,7 @@ export function initDriverProfile(): void {
   state = {
     view: resolveProfileView(params.get('view') ?? root.dataset.openView, { season, isOwner: isOwner(root) }),
     count: resolveProfileCount(params.get('count')),
+    percent: params.get('percent') === '1',
     season,
   };
   const opensAccount = isAccountView(state.view);

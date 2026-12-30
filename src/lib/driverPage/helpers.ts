@@ -70,6 +70,8 @@ export interface SplitRow {
   avgQualify: string;
   /** Corners-per-incident for the group — summed totalCorners across every race that resolved one, divided by summed incidents across ALL races in the group (same "sum first, divide once" approach aggregateDriverCareerStats uses for career CPI, rather than averaging each race's own ratio). "—" if no race in the group resolved a corner count, or there were 0 incidents to divide by. */
   cpi: string;
+  /** Laps completed: what Led is a percentage of. Not a column. */
+  laps: number;
   lapsLed: number;
   points: number;
 }
@@ -129,6 +131,7 @@ export function buildSplitRows(
       avgQualify:
         qualValues.length > 0 ? (qualValues.reduce((a, b) => a + b, 0) / qualValues.length).toFixed(1) : '—',
       cpi: anyCornersResolved && totalIncidents > 0 ? (totalCorners / totalIncidents).toFixed(1) : '—',
+      laps: rows.reduce((sum, r) => sum + (r.laps ?? 0), 0),
       lapsLed: rows.reduce((sum, r) => sum + (r.lapsLed ?? 0), 0),
       points: rows.reduce((sum, r) => sum + r.totalPoints, 0),
     };

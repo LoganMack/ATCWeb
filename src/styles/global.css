@@ -575,10 +575,17 @@ h4 {
   @apply font-display tracking-wide;
 }
 
-/* The driver profile's Count filter (docs/driver-profile.md): anything that differs between the two counts is
-   rendered twice, and data-count on the profile hides the other one. */
+/* The driver profile's Class filter (docs/driver-profile.md), kept as data-count: anything that differs
+   between the two counts is rendered twice, and data-count on the profile hides the other one. */
 [data-count='overall'] .count-class,
 [data-count='class'] .count-overall {
+  display: none;
+}
+
+/* Its Show Percentages checkbox works the same way: a figure that converts is rendered as a number and as a
+   percentage, and one of them shows. */
+[data-percent='true'] .percent-off,
+[data-driver-profile]:not([data-percent='true']) .percent-on {
   display: none;
 }
 

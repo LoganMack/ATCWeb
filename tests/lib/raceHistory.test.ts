@@ -9,6 +9,7 @@ import {
   classStartingPositions,
   getDriverRaceHistory,
   historyFinish,
+  raceLength,
   type ClassFieldRow,
   type DriverRaceHistoryRow,
 } from '../../src/lib/results/raceHistory';
@@ -122,6 +123,15 @@ describe('Races table Class margin (BR3.3, BR3.4)', () => {
     expect(marginSortValue('7.500')).toBe(7.5);
     expect(marginSortValue('-2L')).toBe(1_000_002);
     expect(marginSortValue('—')).toBeNull();
+  });
+});
+
+describe('a race’s laps', () => {
+  it('are the overall winner’s, or the driver’s own when higher, and unknown without a winner on file', () => {
+    expect(raceLength(20, 18)).toBe(20);
+    expect(raceLength(20, 21)).toBe(21);
+    expect(raceLength(20, null)).toBe(20);
+    expect(raceLength(null, 18)).toBeNull();
   });
 });
 
@@ -284,6 +294,22 @@ describe('getDriverRaceHistory wet and category fields', () => {
     expect(rows['200:1'].layoutCategory).toBeNull();
     expect(rows['300:1'].layoutCategory).toBeNull();
     expect(rows['400:1'].layoutCategory).toBeNull();
+  });
+
+  it('carries each race’s length from the overall winner’s laps, or null with no winner on file', async () => {
+    stubFetch();
+    const inner = globalThis.fetch;
+    globalThis.fetch = (async (input: string) => {
+      const url = new URL(String(input));
+      if (!url.pathname.endsWith('/curated_race_results_shown')) return inner(input);
+      const winner = { ...rawResult([100, 1]), cust_id: CUST + 1, finish_position: 1, laps_complete: 22 };
+      const own = { finish_position: 2, laps_complete: 20 };
+      const rows = [winner, { ...rawResult([100, 1]), ...own }, { ...rawResult([200, 1]), ...own }];
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }) as unknown as typeof fetch;
+    const rows = bySubRace(await getDriverRaceHistory(env, DRIVER, CUST));
+    expect([rows['100:1'].laps, rows['100:1'].raceLaps]).toEqual([20, 22]);
+    expect([rows['200:1'].laps, rows['200:1'].raceLaps]).toEqual([20, null]);
   });
 
   it('labels a one-layout circuit the same whether or not the round stored its layout', async () => {

@@ -1,0 +1,176 @@
+---
+// The driver profile's header (docs/driver-profile.md): the driver's details, and a slanted block in their class
+// colour with the big number and their car. Under md the block is a band across the top. Text never sits on the
+// block, so its contrast doesn't depend on the class. Inside the profile form for the driver themselves.
+import ClassBadge from './ClassBadge.astro';
+import DriverFlag from './DriverFlag.astro';
+import IconTip from './IconTip.astro';
+import TeamLogo from './TeamLogo.astro';
+import type { DriverProfile } from '../lib/db/client';
+import { DRIVER_BIO_MAX, resizedImageUrl } from '../lib/db/drivers';
+import { classFill } from '../lib/driverPage/charts';
+import { driverInitialBadge, driverPhoto } from '../lib/privacy';
+
+interface Props {
+  driver: DriverProfile;
+  displayName: string;
+  /** The car's picture (src/lib/driverPage/headerCar.ts); null draws a smaller block. */
+  car: string | null;
+  isOwner: boolean;
+  /** What the bio box holds: the saved bio, or what was typed before a failed save. */
+  bioValue: string;
+  /** Set while the driver is on probation. */
+  probation: { text: string } | null;
+  statusTooltip: string | undefined;
+}
+const { driver, displayName, car, isOwner, bioValue, probation, statusTooltip } = Astro.props;
+
+const numberText = driver.car_number === null ? null : String(driver.car_number);
+const photoUrl = resizedImageUrl(driverPhoto(driver), { width: 320 });
+const photoBadge = driverInitialBadge({ ...driver, name: displayName });
+const statusName = driver.driver_statuses?.name ?? '—';
+const className = driver.driver_classes?.name ?? '';
+const classColour = classFill(className);
+const hasClassColour = classColour !== classFill('');
+---
+
+<header
+  class:list={[
+    'reveal relative rounded-xl border border-white/10 bg-white/[0.03] md:flex md:min-h-[12.25rem] md:items-center',
+    // The block's width, which the details also keep clear of.
+    car
+      ? 'md:[--block:18rem] lg:[--block:24rem] xl:[--block:31.25rem]'
+      : 'md:[--block:14rem] lg:[--block:17rem] xl:[--block:20rem]',
+  ]}
+  data-testid="driver-header"
+>
+  <!-- Clipped by itself, so the icons' hover names can still leave the card. -->
+  <div
+    class:list={[
+      'pointer-events-none relative select-none overflow-hidden rounded-t-[11px]',
+      'md:absolute md:inset-y-0 md:right-0 md:h-auto md:w-[var(--block)] md:rounded-l-none md:rounded-r-[11px] md:[clip-path:polygon(4.75rem_0,100%_0,100%_100%,0_100%)]',
+      car ? 'h-[9.375rem]' : 'h-[5.25rem]',
+      hasClassColour ? classColour : 'bg-white/10',
+    ]}
+    aria-hidden="true"
+    data-testid="driver-header-block"
+  >
+    {numberText !== null && (
+      <span
+        class:list={[
+          'absolute left-3.5 font-display leading-[0.8] md:left-auto md:right-7 md:top-6 md:text-[10rem] lg:text-[13rem] xl:right-9 xl:text-[16.25rem]',
+          car ? 'top-3.5 text-[10.625rem]' : 'top-1.5 text-[7.5rem]',
+        ]}
+      ><span class={hasClassColour ? 'text-fixed-white/25' : 'text-white/20'}>{numberText}</span></span>
+    )}
+    {car && (
+      <img
+        src={car}
+        alt=""
+        width="440"
+        height="184"
+        class="absolute bottom-2 right-2 h-auto w-[17.5rem] max-w-[85%] drop-shadow-[0_10px_8px_rgb(0_0_0/0.55)] md:bottom-3.5 md:right-3 md:w-[15rem] lg:right-4 lg:w-[20rem] xl:w-[25.625rem] [.light_&]:drop-shadow-[0_10px_8px_rgb(11_11_14/0.28)]"
+        data-testid="driver-header-car"
+      />
+    )}
+  </div>
+
+  <div class="relative grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-4 p-4 sm:p-6 md:gap-x-5 md:pr-[calc(var(--block)+0.5rem)] lg:gap-x-6">
+    <div class="relative h-24 w-24 flex-none self-center md:row-span-2 md:h-28 md:w-28 lg:h-36 lg:w-36">
+      {photoUrl ? (
+        <img src={photoUrl} alt={displayName} class="h-full w-full rounded-xl object-cover" />
+      ) : (
+        <div class="flex h-full w-full items-center justify-center rounded-xl bg-white/5 font-display text-5xl text-white/20">
+          {photoBadge}
+        </div>
+      )}
+      {isOwner && (
+        <>
+          <img data-photo-preview alt="" class="absolute inset-0 hidden h-full w-full rounded-xl object-cover" />
+          {/* Edit mode only: click the photo to pick a new one. */}
+          <label data-edit-only class="absolute inset-0 hidden cursor-pointer items-center justify-center rounded-xl bg-black/55 text-center text-xs font-semibold text-white transition hover:bg-black/65 focus-within:ring-2 focus-within:ring-brand-primary sm:text-sm">
+            <span class="px-2">Click to change photo</span>
+            <input type="file" name="photo" accept="image/png,image/jpeg,image/webp" data-photo-input class="sr-only" />
+          </label>
+        </>
+      )}
+    </div>
+
+    <h1 class="min-w-0 self-center break-words font-display text-4xl leading-none sm:text-5xl md:self-end xl:text-6xl" data-testid="driver-header-name">
+      {displayName}
+      {numberText !== null && <span class="whitespace-nowrap text-white/40">#{numberText}</span>}
+    </h1>
+
+    <div class="col-span-2 min-w-0 md:col-span-1 md:col-start-2">
+      {driver.bio && <p data-view-only class="mt-3 max-w-2xl whitespace-pre-line text-sm text-white/70">{driver.bio}</p>}
+      {isOwner && (
+        <div data-edit-only class="mt-3 hidden max-w-2xl">
+          <label class="flex flex-col gap-1.5 text-sm">
+            <textarea
+              name="bio"
+              aria-label="Bio"
+              rows="4"
+              maxlength={DRIVER_BIO_MAX}
+              data-bio-input
+              placeholder="Tell people a bit about yourself…"
+              class="w-full rounded-md border border-white/15 bg-brand-ink px-3 py-2 text-sm text-white outline-none focus:border-brand-primary"
+            >{bioValue}</textarea>
+          </label>
+          <div class="mt-1 flex items-center justify-between gap-3 text-xs text-white/40">
+            <span data-photo-error class="text-brand-pink"></span>
+            <span><span data-bio-count>0</span> / {DRIVER_BIO_MAX}</span>
+          </div>
+        </div>
+      )}
+
+      <!-- One line: class, flag(s) and team first, then kudos, honours and status. The icons are as tall as the
+           kudos button; names on hover and on keyboard focus (IconTip). -->
+      <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="driver-header-line">
+        <span class="flex flex-none items-center gap-2" data-testid="driver-header-icons">
+          {className && (
+            <IconTip label={className}>
+              <span
+                class="flex h-7 w-7 flex-none items-center justify-center"
+                role="img"
+                aria-label={className}
+                title={className}
+                tabindex="0"
+                data-testid="driver-class-icon"
+              >
+                <ClassBadge className={className} size="md" decorative />
+              </span>
+            </IconTip>
+          )}
+          <DriverFlag nationality1={driver.nationality_1} nationality2={driver.nationality_2} size="h-7 w-10" labelled />
+          {driver.teams && (
+            <TeamLogo name={driver.teams.name} logoUrl={driver.teams.logo_url} size="h-7 w-7" labelled />
+          )}
+        </span>
+        <!-- Kudos button and dialog, from drivers/[id]/kudos.astro; hidden until it loads, and for a driver with no
+             kudos. Not a data-fragment-url: that names the one fragment the page preloads. -->
+        <div data-driver-kudos={`/drivers/${driver.id}/kudos`} class="flex-none empty:hidden"></div>
+        {driver.is_hall_of_fame && (
+          <span class="flex-none rounded border border-brand-gold/40 bg-brand-gold/10 px-2 py-1 text-xs font-semibold uppercase leading-none tracking-wide text-brand-gold" data-testid="driver-hall-of-fame">
+            Hall of Fame
+          </span>
+        )}
+        {driver.is_rookie && (
+          <span class="flex-none rounded bg-white/10 px-2 py-1 text-xs font-semibold uppercase leading-none tracking-wide text-white/60">Rookie</span>
+        )}
+        <p class="min-w-0 text-xs text-white/60" data-testid="driver-status">
+          {probation ? (
+            <>
+              <span class="font-semibold text-brand-pink" title={probation.text} aria-label={`${statusName}. ${probation.text}`} data-probation>{statusName}</span>
+              {/* Visible too, for touch and keyboard users who never see a tooltip (BR6.5). */}
+              <span class="text-brand-pink">{probation.text}</span>
+            </>
+          ) : (
+            <span class="font-semibold text-white/90">{statusName}</span>
+          )}
+          {statusTooltip && <span>{statusTooltip}</span>}
+          {statusTooltip && statusName === 'Veteran' && <span>Earned after 75 appearances.</span>}
+        </p>
+      </div>
+    </div>
+  </div>
+</header>

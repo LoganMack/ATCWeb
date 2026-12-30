@@ -2,8 +2,8 @@
  * The Compare view's pickable drivers, teams and cars (BR4.2-BR4.8), built in memory from one career
  * computation (BR5.1). Drivers are their career aggregate under the filter; teams and cars are credited round
  * by round from the drivers' CareerRounds, so a driver who changed team mid-season counts for each team only
- * in the rounds raced for it. The Percent denominators (races, races entered, race laps and finished seasons;
- * FR3.4-FR3.6) come from the same rounds, with no extra read.
+ * in the rounds raced for it. The Percent denominators (races, races entered, rounds entered, race laps and
+ * finished seasons; FR3.4-FR3.6) come from the same rounds, with no extra read.
  */
 import type { CarLogo } from '../db/assets';
 import type { Season } from '../db/seasons';
@@ -58,6 +58,7 @@ interface Totals {
   lapsLed: number;
   counts: StatCounts;
   raceLaps: number;
+  roundsEntered: number;
   /** subsessionId -> the most starts one credited driver had in that round. */
   roundStarts: Map<number, number>;
   /** Starts from season rows with no round split, which can't be matched to a round. */
@@ -71,6 +72,7 @@ function newTotals(): Totals {
     lapsLed: 0,
     counts: emptyCounts(),
     raceLaps: 0,
+    roundsEntered: 0,
     roundStarts: new Map(),
     unsplitStarts: 0,
   };
@@ -82,6 +84,8 @@ interface CreditPart {
   laps: number;
   lapsLed: number;
   raceLaps: number;
+  /** 1 for a round; the season's appearances for a row with no round split. */
+  roundsEntered: number;
   /** Null for a season row with no round split. */
   subsessionId: number | null;
 }
@@ -98,6 +102,8 @@ function credit(totals: Map<string, Totals>, id: string, part: CreditPart, count
   // Summed per driver, unlike races entered: every ATC driver runs their own car, so each car in a round has
   // its own race laps to complete, and the sum keeps a team's Laps % its cars' own completion rate.
   t.raceLaps += part.raceLaps;
+  // Per driver too: each of a team's drivers has their own chance at the round's pole.
+  t.roundsEntered += part.roundsEntered;
   addCounts(t.counts, counts);
   if (part.subsessionId === null) t.unsplitStarts += part.starts;
   else t.roundStarts.set(part.subsessionId, Math.max(t.roundStarts.get(part.subsessionId) ?? 0, part.starts));
@@ -274,6 +280,7 @@ function compareDrivers(input: CompareInput, rounds: Map<string, ClassRound>): C
       championships: agg.championships,
       cornersPerIncident: agg.cornersPerIncident,
       racesEntered: agg.starts,
+      roundsEntered: agg.appearances,
       raceLaps: kept.reduce((sum, row) => sum + rowRaceLaps(row, rounds), 0),
       championshipSeasons: seasons,
     });
@@ -296,14 +303,14 @@ function creditRounds(
     for (const row of keptRows(career, input)) {
       if (row.rounds.length === 0) {
         const counts = countsFor(row, input.filter);
-        const part = { ...row, raceLaps: row.laps, subsessionId: null };
+        const part = { ...row, raceLaps: row.laps, roundsEntered: row.appearances, subsessionId: null };
         if (row.teams[0]) credit(teams, row.teams[0].teamId, part, counts);
         if (row.cars[0]) credit(cars, row.cars[0].carName, part, counts);
         continue;
       }
       for (const round of row.rounds) {
         const counts = countsFor(round, input.filter);
-        const part = { ...round, raceLaps: roundRaceLaps(round, row.classId, rounds) };
+        const part = { ...round, raceLaps: roundRaceLaps(round, row.classId, rounds), roundsEntered: 1 };
         if (round.teamId) credit(teams, round.teamId, part, counts);
         if (round.carName) credit(cars, round.carName, part, counts);
       }
@@ -356,6 +363,7 @@ function entityFromTotals(
     ...t.counts,
     cornersPerIncident: null,
     racesEntered: racesEntered(t),
+    roundsEntered: t.roundsEntered,
     raceLaps: t.raceLaps,
   };
 }

@@ -75,7 +75,7 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
   linkDriver: { hooks: ['data-link-driver'], shells: ['link-driver.astro'] },
   // U3 profile-settings: the own profile's editing (NFR3.2).
   profileEditing: { hooks: ['data-profile-discard-dialog'], shells: ['drivers/[id].astro'] },
-  // The profile's views and its Season and Count filters.
+  // The profile's views and its Season, Class and Show Percentages filters.
   driverProfile: { hooks: ['data-driver-profile'], shells: ['drivers/[id].astro'] },
   // U5 incident-management: the Incident Management tab's popups, and the Incident Submissions list's Add Comment.
   incidentManagement: {
@@ -630,8 +630,9 @@ describe('the profile settings polish (profile-liveries FR2-FR4)', () => {
   });
 
   it('removes the visible Bio label but keeps the box named for screen readers (FR4)', () => {
-    expect(PAGE).not.toMatch(/<span[^>]*>Bio<\/span>/);
-    expect(PAGE).toMatch(/<textarea\s+name="bio"\s+aria-label="Bio"/);
+    const header = ASTRO['/src/components/ProfileHeader.astro'];
+    expect(header).not.toMatch(/<span[^>]*>Bio<\/span>/);
+    expect(header).toMatch(/<textarea\s+name="bio"\s+aria-label="Bio"/);
   });
 
   it('marks the current rulebook section with a dot and aria-current (FR1)', () => {
@@ -756,10 +757,10 @@ describe('driver privacy rendering (U4: BR9.8, BR9.11, BR9.14, NFR2.2)', () => {
   });
 
   it('never derives the profile photo badge from the name (Q7 A)', () => {
-    const shell = ASTRO[`${P}drivers/[id].astro`];
-    expect(shell).not.toMatch(/displayName\.charAt\(0\)/);
-    expect(shell).toContain('resizedImageUrl(driverPhoto(driver), { width: 320 })');
-    expect(shell).toContain('{photoBadge}');
+    const header = ASTRO['/src/components/ProfileHeader.astro'];
+    expect(header).not.toMatch(/displayName\.charAt\(0\)/);
+    expect(header).toContain('resizedImageUrl(driverPhoto(driver), { width: 320 })');
+    expect(header).toContain('{photoBadge}');
   });
 
   it('says under the Hide Driver Name toggle that a same-named driver is hidden too (BR9.8)', () => {

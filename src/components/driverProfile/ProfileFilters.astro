@@ -1,6 +1,7 @@
 ---
-// The profile's left column (docs/driver-profile.md): Season and Count, then the list of views. On phones and
-// tablets the list becomes a third dropdown. The selects have no name, so Save Profile never posts them;
+// The profile's left column (docs/driver-profile.md): Season, Class and Show Percentages, then the list of
+// views. On phones and tablets the list becomes a third dropdown. None of the controls has a name, so Save Profile
+// never posts them;
 // src/scripts/driverProfile.ts acts on all of it and fills Season with the driver's own seasons.
 import ViewIcon from './ViewIcon.astro';
 import { DEFAULT_PROFILE_VIEW, profileViewsFor, type ProfileViewKey } from '../../lib/driverPage/views';
@@ -25,7 +26,7 @@ const selectClass =
         </select>
       </label>
       <label class="flex min-w-0 flex-col gap-1.5" title="Count positions against the whole field, or within the driver's class.">
-        <span class={labelClass}>Count</span>
+        <span class={labelClass}>Class</span>
         <select data-profile-count class={selectClass} data-testid="profile-count">
           <option value="overall" class="bg-brand-ink text-white">Overall</option>
           <option value="class" class="bg-brand-ink text-white">Class</option>
@@ -38,6 +39,10 @@ const selectClass =
             <option value={v.key} selected={v.key === DEFAULT_PROFILE_VIEW} data-all-seasons-only={v.allSeasonsOnly ? '' : undefined} class="bg-brand-ink text-white">{v.label}</option>
           ))}
         </select>
+      </label>
+      <label class="col-span-full flex cursor-pointer items-center gap-2 text-sm text-white/80" title="Show each statistic as a percentage where it can be one.">
+        <input type="checkbox" data-profile-percent class="h-4 w-4 flex-none accent-brand-primary" data-testid="profile-percent" />
+        Show Percentages
       </label>
     </div>
     <nav aria-label="Profile views" class="hidden flex-col gap-1 lg:flex" data-testid="profile-view-list">

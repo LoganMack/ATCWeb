@@ -8,10 +8,9 @@ import { markUncacheable } from '../../lib/security';
 // how to add a view are in docs/driver-profile.md.
 
 import Layout from '../../layouts/Layout.astro';
-import TeamLogo from '../../components/TeamLogo.astro';
-import DriverFlag from '../../components/DriverFlag.astro';
-import IconTip from '../../components/IconTip.astro';
+import ProfileHeader from '../../components/ProfileHeader.astro';
 import { canonicalSeasonNumber } from '../../lib/compareRows';
+import { loadHeaderCar } from '../../lib/driverPage/headerCar';
 import type { ProfileViewKey } from '../../lib/driverPage/views';
 import { resolveSupabaseEnv, getDriverProfileById } from '../../lib/db/client';
 import { getSiteSettings } from '../../lib/db/assets';
@@ -35,7 +34,6 @@ import {
 } from '../../lib/liveries';
 import {
   getDriverLastRace,
-  resizedImageUrl,
   buildInactivityNote,
   roundsSinceDate,
   DRIVER_BIO_MAX,
@@ -55,13 +53,12 @@ import {
 import { botCheckSiteKey } from '../../lib/auth';
 import { resolveAuthAttemptEnv } from '../../lib/authAttempts';
 import { displayDriverName } from '../../lib/db/circuits';
-import { driverInitialBadge, driverPhoto, isProfilePrivate } from '../../lib/privacy';
+import { isProfilePrivate } from '../../lib/privacy';
 import PrivateProfileNotice from '../../components/PrivateProfileNotice.astro';
 import { getSeasons } from '../../lib/db/seasons';
 import { getTeamRosterWithTeamsForSeason } from '../../lib/db/teams';
 import { getOfficialRoundStartTimes } from '../../lib/results/rounds';
 import { probationCountdown } from '../../lib/penalties/probationCountdown';
-import ClassBadge from '../../components/ClassBadge.astro';
 import {
   PROBATION_DAYS_KEY,
   PROBATION_ROUNDS_KEY,
@@ -175,6 +172,7 @@ const privateProfile = !loadError && isProfilePrivate(driver);
 /** Set while the driver is on probation (probationCountdown agrees with isOnProbationNow). */
 let probation: { text: string } | null = null;
 let statusTooltip: string | undefined;
+let headerCar: string | null = null;
 
 if (!loadError && driver && !privateProfile) {
   try {
@@ -207,7 +205,11 @@ if (!loadError && driver && !privateProfile) {
     // means Independent.
     const currentSeason = seasons.find((s) => s.is_current) ?? seasons[0];
     if (currentSeason) {
-      const entries = await getTeamRosterWithTeamsForSeason(supabaseEnv, currentSeason.id);
+      const [entries, car] = await Promise.all([
+        getTeamRosterWithTeamsForSeason(supabaseEnv, currentSeason.id),
+        loadHeaderCar(supabaseEnv, driver, currentSeason.id),
+      ]);
+      headerCar = car;
       const mine = entries.find((e) => e.driver_id === driverId);
       driver.teams = mine?.teams ?? null;
     }
@@ -243,10 +245,6 @@ const profileFormAttrs = isOwner
   : {};
 const bioValue = editingState ? editingState.bio : (driver?.bio ?? '');
 const displayName = driver ? displayDriverName(driver.name) : '';
-const photoUrl = driver ? resizedImageUrl(driverPhoto(driver), { width: 320 }) : null;
-const photoBadge = driver ? driverInitialBadge({ ...driver, name: displayName }) : '';
-const statusName = driver?.driver_statuses?.name ?? '—';
-const className = driver?.driver_classes?.name ?? '';
 const season = canonicalSeasonNumber(Astro.url.searchParams.get('season'));
 // One string for both the preload hint and the loader, so the preloaded response is the one it fetches.
 const fragmentBase = `/drivers/${driverId}/fragment`;
@@ -283,112 +281,15 @@ if (loadError || isOwner) markUncacheable(Astro);
         {isOwner && <input type="hidden" name="intent" value="save-profile" />}
         {isOwner && ownerData?.settingsLoaded && <input type="hidden" name="settings_loaded" value="1" />}
         <div data-driver-profile data-count="overall" data-season={season ?? undefined} data-open-view={openView}>
-        <header class="reveal relative rounded-xl border border-white/10 bg-brand-primary/10 p-4 sm:p-6" data-testid="driver-header">
-          <!-- Its own clipped layer, so the icons' hover names can still leave the banner. -->
-          {driver.car_number !== null && (
-            <div class="pointer-events-none absolute inset-0 hidden overflow-hidden rounded-xl sm:block" aria-hidden="true">
-              <span class="absolute -bottom-10 right-12 select-none font-display text-[15rem] leading-none text-brand-primary/20">{driver.car_number}</span>
-            </div>
-          )}
-          <div class="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
-            <div class="relative h-24 w-24 flex-none sm:h-36 sm:w-36">
-              {photoUrl ? (
-                <img src={photoUrl} alt={displayName} class="h-full w-full rounded-xl object-cover" />
-              ) : (
-                <div class="flex h-full w-full items-center justify-center rounded-xl bg-white/5 font-display text-5xl text-white/20">
-                  {photoBadge}
-                </div>
-              )}
-              {isOwner && (
-                <>
-                  <img data-photo-preview alt="" class="absolute inset-0 hidden h-full w-full rounded-xl object-cover" />
-                  {/* Edit mode only: click the photo to pick a new one. */}
-                  <label data-edit-only class="absolute inset-0 hidden cursor-pointer items-center justify-center rounded-xl bg-black/55 text-center text-xs font-semibold text-white transition hover:bg-black/65 focus-within:ring-2 focus-within:ring-brand-primary sm:text-sm">
-                    <span class="px-2">Click to change photo</span>
-                    <input type="file" name="photo" accept="image/png,image/jpeg,image/webp" data-photo-input class="sr-only" />
-                  </label>
-                </>
-              )}
-            </div>
-
-            <div class="min-w-0 flex-1">
-              <h1 class="min-w-0 break-words font-display text-5xl leading-none sm:text-6xl" data-testid="driver-header-name">
-                {displayName}
-                {driver.car_number !== null && <span class="whitespace-nowrap text-white/40">#{driver.car_number}</span>}
-              </h1>
-
-              {driver.bio && <p data-view-only class="mt-3 max-w-2xl whitespace-pre-line text-sm text-white/70">{driver.bio}</p>}
-              {isOwner && (
-                <div data-edit-only class="mt-3 hidden max-w-2xl">
-                  <label class="flex flex-col gap-1.5 text-sm">
-                    <textarea
-                      name="bio"
-                      aria-label="Bio"
-                      rows="4"
-                      maxlength={DRIVER_BIO_MAX}
-                      data-bio-input
-                      placeholder="Tell people a bit about yourself…"
-                      class="w-full rounded-md border border-white/15 bg-brand-ink px-3 py-2 text-sm text-white outline-none focus:border-brand-primary"
-                    >{bioValue}</textarea>
-                  </label>
-                  <div class="mt-1 flex items-center justify-between gap-3 text-xs text-white/40">
-                    <span data-photo-error class="text-brand-pink"></span>
-                    <span><span data-bio-count>0</span> / {DRIVER_BIO_MAX}</span>
-                  </div>
-                </div>
-              )}
-
-              <!-- One line: class, flag(s) and team first, then kudos, honours and status. The icons are as tall
-                   as the kudos button; names on hover and on keyboard focus (IconTip). -->
-              <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="driver-header-line">
-                <span class="flex flex-none items-center gap-2" data-testid="driver-header-icons">
-                  {className && (
-                    <IconTip label={className}>
-                      <span
-                        class="flex h-7 w-7 flex-none items-center justify-center"
-                        role="img"
-                        aria-label={className}
-                        title={className}
-                        tabindex="0"
-                        data-testid="driver-class-icon"
-                      >
-                        <ClassBadge className={className} size="md" decorative />
-                      </span>
-                    </IconTip>
-                  )}
-                  <DriverFlag nationality1={driver.nationality_1} nationality2={driver.nationality_2} size="h-7 w-10" labelled />
-                  {driver.teams && (
-                    <TeamLogo name={driver.teams.name} logoUrl={driver.teams.logo_url} size="h-7 w-7" labelled />
-                  )}
-                </span>
-                <!-- Kudos button and dialog, from drivers/[id]/kudos.astro; hidden until it loads, and for a driver
-                     with no kudos. Not a data-fragment-url: that names the one fragment this shell preloads. -->
-                <div data-driver-kudos={`/drivers/${driverId}/kudos`} class="flex-none empty:hidden"></div>
-                {driver.is_hall_of_fame && (
-                  <span class="flex-none rounded border border-brand-gold/40 bg-brand-gold/10 px-2 py-1 text-xs font-semibold uppercase leading-none tracking-wide text-brand-gold" data-testid="driver-hall-of-fame">
-                    Hall of Fame
-                  </span>
-                )}
-                {driver.is_rookie && (
-                  <span class="flex-none rounded bg-white/10 px-2 py-1 text-xs font-semibold uppercase leading-none tracking-wide text-white/60">Rookie</span>
-                )}
-                <p class="min-w-0 text-xs text-white/60" data-testid="driver-status">
-                  {probation ? (
-                    <>
-                      <span class="font-semibold text-brand-pink" title={probation.text} aria-label={`${statusName}. ${probation.text}`} data-probation>{statusName}</span>
-                      {/* Visible too, for touch and keyboard users who never see a tooltip (BR6.5). */}
-                      <span class="text-brand-pink">{probation.text}</span>
-                    </>
-                  ) : (
-                    <span class="font-semibold text-white/90">{statusName}</span>
-                  )}
-                  {statusTooltip && <span>{statusTooltip}</span>}
-                  {statusTooltip && statusName === 'Veteran' && <span>Earned after 75 appearances.</span>}
-                </p>
-              </div>
-            </div>
-          </div>
-        </header>
+        <ProfileHeader
+          driver={driver}
+          displayName={displayName}
+          car={headerCar}
+          isOwner={isOwner}
+          bioValue={bioValue}
+          probation={probation}
+          statusTooltip={statusTooltip}
+        />
 
         <div class="mt-4 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
           <ProfileFilters isOwner={isOwner && ownerData !== null} />
@@ -439,7 +340,7 @@ if (loadError || isOwner) markUncacheable(Astro);
     // Own-profile editing: editing mode, Save Profile / Cancel and the in-place email actions. Before
     // driverProfile, which reads whether the page opened in editing mode.
     import '../../scripts/profileEditing';
-    // The views and the Season and Count filters; loads the main and Awards fragments.
+    // The views and the Season, Class and Show Percentages filters; loads the main and Awards fragments.
     import '../../scripts/driverProfile';
     // The Races view's graphs: zoom and fullscreen.
     import '../../scripts/finishChart';
