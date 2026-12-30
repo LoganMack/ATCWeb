@@ -50,7 +50,10 @@ describe('driver numbers on screen', () => {
   });
 
   it('shows the profile number and the Link Driver rows as typed', () => {
-    expect(SOURCES['/src/pages/drivers/[id].astro']).toContain('{carNumberText(driver)}');
+    const header = SOURCES['/src/components/ProfileHeader.astro'];
+    expect(header).toContain('const numberText = carNumberText(driver);');
+    expect(header.match(/\{numberText\}/g)).toHaveLength(2);
+    expect(header).not.toContain('driver.car_number');
     expect(SOURCES['/src/pages/link-driver.astro']).toContain("data-number={carNumberText(d) ?? ''}");
   });
 });

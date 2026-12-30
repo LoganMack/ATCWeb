@@ -83,6 +83,7 @@ function entity(key: string, name: string, over: Partial<CompareEntity> = {}): C
     championships: 0,
     cornersPerIncident: 40,
     racesEntered: 10,
+    roundsEntered: 5,
     raceLaps: 220,
     championshipSeasons: 5,
     ...over,

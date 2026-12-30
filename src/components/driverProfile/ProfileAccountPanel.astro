@@ -106,8 +106,9 @@ const noticeClass = (notice: InPlaceResult | null) =>
       </p>
     )}
 
-    <section class={cardClass} {...panel('liveries')}>
-      <h2 class={titleClass}>{profileViewTitle('liveries')}</h2>
+    <!-- Two cards of its own, so the view itself is not one. -->
+    <section class="hidden min-w-0 scroll-mt-24" {...panel('liveries')}>
+      <h2 class="sr-only">{profileViewTitle('liveries')}</h2>
       <LiveriesPanel data={liveries.data} notice={liveries.notice} />
     </section>
 

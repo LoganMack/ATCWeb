@@ -67,7 +67,7 @@ describe('ClassBadge', () => {
       '/src/pages/circuits/layout-detail/[layoutId].astro',
       '/src/components/driverProfile/SeasonsView.astro',
       '/src/components/driverProfile/RacesView.astro',
-      '/src/pages/drivers/[id].astro',
+      '/src/components/ProfileHeader.astro',
       '/src/pages/team-stats/fragment.astro',
       '/src/pages/results/fragment.astro',
     ]) {
@@ -76,12 +76,12 @@ describe('ClassBadge', () => {
   });
 
   it('keeps the profile header class icon named and before the flag', () => {
-    const shell = SRC['/src/pages/drivers/[id].astro'];
-    const icon = shell.indexOf('data-testid="driver-class-icon"');
+    const header = SRC['/src/components/ProfileHeader.astro'];
+    const icon = header.indexOf('data-testid="driver-class-icon"');
     expect(icon).toBeGreaterThan(-1);
-    expect(shell.indexOf('<ClassBadge className={className} size="md" decorative />', icon)).toBeGreaterThan(
+    expect(header.indexOf('<ClassBadge className={className} size="md" decorative />', icon)).toBeGreaterThan(
       icon,
     );
-    expect(shell.indexOf('<DriverFlag', icon)).toBeGreaterThan(icon);
+    expect(header.indexOf('<DriverFlag', icon)).toBeGreaterThan(icon);
   });
 });

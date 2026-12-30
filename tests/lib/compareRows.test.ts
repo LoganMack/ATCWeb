@@ -33,6 +33,7 @@ function entity(over: Partial<CompareEntity> = {}): CompareEntity {
     championships: 2,
     cornersPerIncident: 41.25,
     racesEntered: 50,
+    roundsEntered: 25,
     raceLaps: 2000,
     championshipSeasons: 5,
     ...over,
@@ -75,12 +76,21 @@ describe('the ten rows (FR3.2, FR3.3)', () => {
       podiums: ['% of starts', '40.0%'],
       top5s: ['% of starts', '60.0%'],
       top10s: ['% of starts', '80.0%'],
-      poles: ['% of starts', '10.0%'],
+      poles: ['% of rounds', '20.0%'], // 5 in 25 rounds, not in 50 starts
       laps: ['% of race laps', '95.0%'], // 1,900 of 2,000
       lapsLed: ['% of laps', '10.0%'], // 190 of 1,900
       championships: ['% of finished seasons', '40.0%'], // 2 of 5
       cpi: ['', ''],
     });
+  });
+
+  it('gives 100% for a pole at every two-race round (owner’s rule: only race 1 has a pole)', () => {
+    expect(percentText('poles', entity({ starts: 16, poles: 8, roundsEntered: 8 }))).toBe('100.0%');
+  });
+
+  it('shows a dash, not a wrong figure, for data cached before rounds entered existed', () => {
+    const { roundsEntered: _, ...old } = entity();
+    expect(percentText('poles', old as CompareEntity)).toBe(DASH);
   });
 
   it('measures a team’s Starts % by races entered, so two cars in one race never pass 100%', () => {
@@ -103,6 +113,7 @@ describe('dashes and blanks (FR3.6, FR3.8)', () => {
       starts: 0,
       wins: 0,
       racesEntered: 0,
+      roundsEntered: 0,
       laps: 0,
       raceLaps: 0,
       championshipSeasons: 0,

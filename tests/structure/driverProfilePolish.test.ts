@@ -31,6 +31,7 @@ beforeAll(async () => {
 
 const NAV = '/src/components/Nav.astro';
 const SHELL = '/src/pages/drivers/[id].astro';
+const HEADER = '/src/components/ProfileHeader.astro';
 const VIEWS = '/src/components/driverProfile/';
 
 describe('FR1: nav dropdown options are upright', () => {
@@ -43,8 +44,8 @@ describe('FR1: nav dropdown options are upright', () => {
 });
 
 describe('FR2: profile header icons', () => {
-  const shell = code(source(SHELL));
-  const header = shell.slice(shell.indexOf('data-testid="driver-header-line"'), shell.indexOf('</header>'));
+  const card = code(source(HEADER));
+  const header = card.slice(card.indexOf('data-testid="driver-header-line"'), card.indexOf('</header>'));
 
   it('starts the header line with the class symbol, flag(s) and team logo, before kudos and Hall of Fame', () => {
     expect(header).toMatch(/data-testid="driver-class-icon"/);
@@ -58,9 +59,9 @@ describe('FR2: profile header icons', () => {
   });
 
   it('drops the country names, team name and "Independent" text', () => {
-    expect(shell).not.toContain('showLabel');
-    expect(shell).not.toContain("'Independent'");
-    expect(shell).not.toMatch(/driver\.teams\?\.name \?\?/);
+    expect(card).not.toContain('showLabel');
+    expect(card).not.toContain("'Independent'");
+    expect(card).not.toMatch(/driver\.teams\?\.name \?\?/);
   });
 
   it('gives the flag and logo icons role="img", an aria-label, a title and focus', () => {

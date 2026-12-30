@@ -80,6 +80,8 @@ export interface DriverRaceHistoryRow {
   incidents: number | null;
   laps: number | null;
   lapsLed: number | null;
+  /** How long the race was (see raceLength); null when the overall winner's laps are not on file. */
+  raceLaps: number | null;
   /** This race's lap count × its resolved circuit layout's corner count (see DriverSeasonExtendedStats.totalCorners for the same idea at season granularity) — null whenever this round didn't resolve to a layout with a corner count on file. Used to compute CPI (corners per incident) for a Splits group, by summing this and `incidents` across every race in the group rather than averaging each race's own ratio. */
   totalCorners: number | null;
   /** Raw OVERALL qualifying position (every class combined), from `curated_qualifying.qual_position` — attributed to race 1 of this round only, since race 2/3 grids invert off race 1 rather than running real qualifying (see computeOverallSeasonStandings' own "only race with real qualifying" comment). See classQualPosition for this driver's position within their own class. Null on race 2/3 of a multi-race round, or if this driver has no `curated_qualifying` row for this round. */
@@ -434,6 +436,7 @@ export async function getDriverRaceHistory(
       incidents: raw.incidents,
       laps: raw.laps_complete,
       lapsLed: raw.laps_led,
+      raceLaps: raceLength(leaderLaps, raw.laps_complete),
       totalCorners,
       qualPosition,
       classQualPosition,
@@ -463,6 +466,14 @@ export async function getDriverRaceHistory(
   });
 
   return out;
+}
+
+/**
+ * A race's laps: the overall winner's, or the driver's own when higher (a winner can be credited fewer laps
+ * than a car behind them), so nobody completes more than 100% of a race.
+ */
+export function raceLength(winnerLaps: number | null, ownLaps: number | null): number | null {
+  return winnerLaps === null ? null : Math.max(winnerLaps, ownLaps ?? 0);
 }
 
 /** One field row: a driver's class and grid slot in one race. */

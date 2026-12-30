@@ -302,17 +302,13 @@
     "reason": "New charts: Delta marks (driver profile redesign)."
   },
   {
-    "file": "src/pages/drivers/[id].astro",
-    "classes": [
-      "-bottom-10",
-      "absolute",
-      "font-display",
-      "leading-none",
-      "right-12",
-      "select-none",
-      "text-[15rem]",
-      "text-brand-primary/20"
-    ],
-    "reason": "The large car number behind the profile banner, in faint brand blue (driver profile redesign)."
+    "file": "src/components/ProfileHeader.astro",
+    "classes": ["text-fixed-white/25"],
+    "reason": "The big car number on the profile header's class-colour block, faint white in both themes because the block's colour never changes (driver profile header, design 3, the owner's choice)."
+  },
+  {
+    "file": "src/components/ProfileHeader.astro",
+    "classes": ["[.light_&]:drop-shadow-[0_10px_8px_rgb(11_11_14/0.28)]", "absolute", "bottom-2", "drop-shadow-[0_10px_8px_rgb(0_0_0/0.55)]", "h-auto", "lg:right-4", "lg:w-[20rem]", "max-w-[85%]", "md:bottom-3.5", "md:right-3", "md:w-[15rem]", "right-2", "w-[17.5rem]", "xl:w-[25.625rem]"],
+    "reason": "The car on the profile header's class-colour block casts a shadow, lighter in the light theme (driver profile header, design 3, the owner's choice)."
   }
 ]

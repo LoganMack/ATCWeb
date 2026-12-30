@@ -1,7 +1,7 @@
 ---
-// The own profile's "Liveries" tab (profile-liveries FR5). Rendered only for a league driver, inside the profile
-// form, so every button is type="button" and the file pickers and dropdowns have no name: Save Profile never
-// posts them. src/scripts/liveries.ts makes the images, compresses and uploads in the browser, and re-reads
+// The own profile's Liveries view (profile-liveries FR5): an Upload Livery card, then a Saved Liveries card.
+// Rendered only for a league driver, inside the profile form, so every button is type="button" and the file
+// pickers and dropdowns have no name: Save Profile never posts them. src/scripts/liveries.ts makes the images, compresses and uploads in the browser, and re-reads
 // [data-liveries-rows] from the page after each change. The two popups are <dialog>s with no form of their own.
 import { seasonOptionAttrs } from '../lib/seasonSelect';
 import type { LiveriesPanelData, LiveryRow } from '../lib/liveries';
@@ -17,21 +17,24 @@ interface Props {
 
 const { data, notice } = Astro.props;
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const cardClass = 'min-w-0 rounded-xl border border-white/10 bg-brand-ink p-4 sm:p-6';
+const titleClass = 'mb-4 font-display text-2xl leading-none';
+const statusClass = `mt-3 text-sm empty:mt-0 ${notice && !notice.ok ? 'text-brand-pink' : 'text-white/70'}`;
 const fileLine = (row: LiveryRow) =>
   row.mipName ? `${row.tgaName} · ${row.mipName}` : `${row.tgaName} · no spec map`;
 ---
 
 <div data-liveries-panel data-max-bytes={String(LIVERY_MAX_BYTES)} class="flex flex-col gap-4" data-testid="liveries-panel">
-  <p data-liveries-status role="status" class={`text-sm ${notice && !notice.ok ? 'text-brand-pink' : 'text-white/70'}`}>
-    {notice?.message}
-  </p>
-
   {!data ? (
-    <p role="alert" class="text-sm text-brand-pink">Couldn't load your liveries. Try again later.</p>
+    <section class={cardClass}>
+      <h3 class={titleClass}>Saved Liveries</h3>
+      <p role="alert" class="text-sm text-brand-pink">Couldn't load your liveries. Try again later.</p>
+      <p data-liveries-status role="status" class={statusClass}>{notice?.message}</p>
+    </section>
   ) : (
     <>
-      <section class="flex flex-col gap-2 rounded-lg border border-white/10 p-3" data-testid="liveries-upload">
-        <h2 class="font-display text-2xl">Upload a livery</h2>
+      <section class={cardClass} data-testid="liveries-upload">
+        <h3 class={titleClass}>Upload Livery</h3>
         <div class="flex flex-wrap items-end gap-3">
           <label class="flex flex-col gap-1.5 text-sm">
             <span class="text-white/70">Season</span>
@@ -58,122 +61,127 @@ const fileLine = (row: LiveryRow) =>
           <span data-livery-tga-name class="text-sm text-white/60">No file chosen</span>
           <button type="button" class="btn btn-primary" data-livery-upload disabled data-testid="liveries-upload-button">Upload</button>
         </div>
-        <p class="text-xs text-white/40">
+        <p class="mt-2 text-xs text-white/40">
           .tga files, {LIVERY_MAX_BYTES / 1024 / 1024} MB max, 1 per car, per season. Add a .mip spec map to a livery once it is uploaded.
         </p>
+        <!-- Every change below answers here too, so it stays in the card that never moves. -->
+        <p data-liveries-status role="status" class={statusClass}>{notice?.message}</p>
       </section>
 
-      <input type="file" accept=".mip" data-livery-mip-input class="sr-only" tabindex="-1" aria-hidden="true" data-testid="liveries-mip-input" />
+      <section class={cardClass} data-testid="liveries-saved">
+        <h3 class={titleClass}>Saved Liveries</h3>
+        <input type="file" accept=".mip" data-livery-mip-input class="sr-only" tabindex="-1" aria-hidden="true" data-testid="liveries-mip-input" />
 
-      <div data-liveries-rows class="flex flex-col gap-4" data-testid="liveries-rows">
-        {data.groups.length === 0 && <p data-liveries-empty class="text-sm text-white/60">No liveries uploaded yet.</p>}
-        {data.groups.map((group) => (
-          <section class="flex flex-col gap-2" data-livery-season-group={group.season.id} data-testid="livery-season-group">
-            <h3 class="font-display text-xl">{group.season.label}</h3>
-            <ul class="flex flex-col gap-2">
-              {group.rows.map((row) => (
-                <li
-                  class={`flex flex-wrap items-center gap-3 rounded-lg border p-2 ${row.isActive ? 'border-brand-primary/40 bg-brand-primary/10' : 'border-white/10'}`}
-                  data-livery-row={row.id}
-                  data-testid="livery-row"
-                >
-                  {row.thumbUrl ? (
-                    <img src={row.thumbUrl} alt={`Livery ${row.tgaName}`} width="80" height="80" loading="lazy" class="h-20 w-20 flex-none rounded-md bg-white/5 object-contain" />
-                  ) : (
-                    <div class="flex h-20 w-20 flex-none items-center justify-center rounded-md bg-white/5 text-xs text-white/40">No preview</div>
-                  )}
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate text-sm font-semibold text-white/90">{fileLine(row)}</p>
-                    <p class="text-xs text-white/40">{megabytes(row.tgaSize)}{row.mipSize !== null && ` · ${megabytes(row.mipSize)}`}</p>
-                    {row.carName === null && (
-                      <p class="text-xs text-brand-pink" data-testid="livery-no-car">Pick the car to show this livery on the Spotter Guide.</p>
+        <div data-liveries-rows class="flex flex-col gap-4" data-testid="liveries-rows">
+          {data.groups.length === 0 && <p data-liveries-empty class="text-sm text-white/60">No liveries uploaded yet.</p>}
+          {data.groups.map((group) => (
+            <section class="flex flex-col gap-2" data-livery-season-group={group.season.id} data-testid="livery-season-group">
+              <h4 class="font-display text-xl">{group.season.label}</h4>
+              <ul class="flex flex-col gap-2">
+                {group.rows.map((row) => (
+                  <li
+                    class={`flex flex-wrap items-center gap-3 rounded-lg border p-2 ${row.isActive ? 'border-brand-primary/40 bg-brand-primary/10' : 'border-white/10'}`}
+                    data-livery-row={row.id}
+                    data-testid="livery-row"
+                  >
+                    {row.thumbUrl ? (
+                      <img src={row.thumbUrl} alt={`Livery ${row.tgaName}`} width="80" height="80" loading="lazy" class="h-20 w-20 flex-none rounded-md bg-white/5 object-contain" />
+                    ) : (
+                      <div class="flex h-20 w-20 flex-none items-center justify-center rounded-md bg-white/5 text-xs text-white/40">No preview</div>
                     )}
-                    {row.isActive && (
-                      <span class="mt-1 inline-block rounded bg-brand-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-fixed-white" data-testid="livery-active-badge">
-                        Active
-                      </span>
-                    )}
-                  </div>
-                  <div class="flex flex-wrap items-center justify-end gap-2">
-                    <select
-                      data-livery-season-select
-                      data-logo-select
-                      data-livery-id={row.id}
-                      data-current={row.seasonId}
-                      aria-label={`Season for ${row.tgaName}`}
-                      class="rounded-md border border-white/15 bg-brand-ink px-2 py-1.5 text-sm text-white outline-none focus:border-brand-primary"
-                      data-testid="livery-season-select"
-                    >
-                      {data.seasons.map((s) => (
-                        <option value={s.id} selected={s.id === row.seasonId} {...seasonOptionAttrs(s)}>{s.label}</option>
-                      ))}
-                    </select>
-                    <select
-                      data-livery-car-select
-                      data-livery-id={row.id}
-                      data-current={row.carName ?? ''}
-                      aria-label={`Car for ${row.tgaName}`}
-                      class="rounded-md border border-white/15 bg-brand-ink px-2 py-1.5 text-sm text-white outline-none focus:border-brand-primary"
-                      data-testid="livery-car-select"
-                    >
-                      {row.carName === null && <option value="" selected>Pick a car</option>}
-                      {LIVERY_CARS.map((c) => (
-                        <option value={c.carName} selected={c.carName === row.carName}>{c.displayName}</option>
-                      ))}
-                    </select>
-                    {!row.isActive && (
-                      <button type="button" class="btn btn-neutral btn-sm" data-livery-set-active data-livery-id={row.id} data-testid="livery-set-active">
-                        Set active
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-sm font-semibold text-white/90">{fileLine(row)}</p>
+                      <p class="text-xs text-white/40">{megabytes(row.tgaSize)}{row.mipSize !== null && ` · ${megabytes(row.mipSize)}`}</p>
+                      {row.carName === null && (
+                        <p class="text-xs text-brand-pink" data-testid="livery-no-car">Pick the car to show this livery on the Spotter Guide.</p>
+                      )}
+                      {row.isActive && (
+                        <span class="mt-1 inline-block rounded bg-brand-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-fixed-white" data-testid="livery-active-badge">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                      <select
+                        data-livery-season-select
+                        data-logo-select
+                        data-livery-id={row.id}
+                        data-current={row.seasonId}
+                        aria-label={`Season for ${row.tgaName}`}
+                        class="rounded-md border border-white/15 bg-brand-ink px-2 py-1.5 text-sm text-white outline-none focus:border-brand-primary"
+                        data-testid="livery-season-select"
+                      >
+                        {data.seasons.map((s) => (
+                          <option value={s.id} selected={s.id === row.seasonId} {...seasonOptionAttrs(s)}>{s.label}</option>
+                        ))}
+                      </select>
+                      <select
+                        data-livery-car-select
+                        data-livery-id={row.id}
+                        data-current={row.carName ?? ''}
+                        aria-label={`Car for ${row.tgaName}`}
+                        class="rounded-md border border-white/15 bg-brand-ink px-2 py-1.5 text-sm text-white outline-none focus:border-brand-primary"
+                        data-testid="livery-car-select"
+                      >
+                        {row.carName === null && <option value="" selected>Pick a car</option>}
+                        {LIVERY_CARS.map((c) => (
+                          <option value={c.carName} selected={c.carName === row.carName}>{c.displayName}</option>
+                        ))}
+                      </select>
+                      {!row.isActive && (
+                        <button type="button" class="btn btn-neutral btn-sm" data-livery-set-active data-livery-id={row.id} data-testid="livery-set-active">
+                          Set active
+                        </button>
+                      )}
+                      <button type="button" class="btn btn-neutral btn-sm" data-livery-add-mip data-livery-id={row.id} data-testid="livery-add-mip">
+                        {row.mipName ? 'Replace spec map' : 'Add spec map'}
                       </button>
-                    )}
-                    <button type="button" class="btn btn-neutral btn-sm" data-livery-add-mip data-livery-id={row.id} data-testid="livery-add-mip">
-                      {row.mipName ? 'Replace spec map' : 'Add spec map'}
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-neutral btn-sm"
-                      data-livery-preview
-                      data-livery-id={row.id}
-                      aria-label={`View preview of ${row.tgaName}`}
-                      data-testid="livery-preview"
-                    >
-                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-primary btn-sm"
-                      data-livery-download
-                      data-livery-id={row.id}
-                      aria-label={`Download ${row.tgaName}`}
-                      data-testid="livery-download"
-                    >
-                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-sm"
-                      data-livery-delete
-                      data-livery-id={row.id}
-                      data-livery-name={row.tgaName}
-                      aria-label={`Delete ${row.tgaName}`}
-                      data-testid="livery-delete"
-                    >
-                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-                      </svg>
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+                      <button
+                        type="button"
+                        class="btn btn-neutral btn-sm"
+                        data-livery-preview
+                        data-livery-id={row.id}
+                        aria-label={`View preview of ${row.tgaName}`}
+                        data-testid="livery-preview"
+                      >
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-sm"
+                        data-livery-download
+                        data-livery-id={row.id}
+                        aria-label={`Download ${row.tgaName}`}
+                        data-testid="livery-download"
+                      >
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm"
+                        data-livery-delete
+                        data-livery-id={row.id}
+                        data-livery-name={row.tgaName}
+                        aria-label={`Delete ${row.tgaName}`}
+                        data-testid="livery-delete"
+                      >
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                        </svg>
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </section>
     </>
   )}
 

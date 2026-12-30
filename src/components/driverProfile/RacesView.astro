@@ -1,12 +1,14 @@
 ---
-// Races: finish in every race as a graph, then the race table. Both follow Season and Count. The graph's marks are
-// placed in percentages of layers that src/scripts/finishChart.ts resizes to zoom.
+// Races: finish in every race as a graph, then the race table. Both follow Season and Class, and the table's
+// laps follow Show Percentages. The graph's marks are placed in percentages of layers that src/scripts/finishChart.ts resizes to zoom.
 import ChartFullscreen from '../ChartFullscreen.astro';
 import ChartFullscreenButton from '../ChartFullscreenButton.astro';
 import ClassBadge from '../ClassBadge.astro';
 import TeamLogo from '../TeamLogo.astro';
+import PercentCell from './PercentCell.astro';
 import ProfileView from './ProfileView.astro';
 import { classFill, finishChart, finishY } from '../../lib/driverPage/charts';
+import { racePercents } from '../../lib/driverPage/percent';
 import { PROFILE_COUNTS } from '../../lib/driverPage/views';
 import type { DriverRaceHistoryRow } from '../../lib/results/raceHistory';
 
@@ -111,8 +113,10 @@ const th = 'py-2 pr-2 font-medium';
               <th class={`count-overall ${th} text-center`} data-sort-key="margin">Margin</th>
               <th class={`count-class ${th} text-center`} data-sort-key="classMargin">Margin</th>
               <th class={`${th} text-center`} data-sort-key="inc">Inc</th>
-              <th class={`${th} text-center`} data-sort-key="laps">Laps</th>
-              <th class={`${th} text-center`} data-sort-key="led">Led</th>
+              <th class={`percent-off ${th} text-center`} data-sort-key="laps">Laps</th>
+              <th class={`percent-on ${th} text-center`} data-sort-key="lapsPct" title="% of the race's laps">Laps</th>
+              <th class={`percent-off ${th} text-center`} data-sort-key="led">Led</th>
+              <th class={`percent-on ${th} text-center`} data-sort-key="ledPct" title="% of laps completed">Led</th>
               <th class={`${th} text-center`} data-sort-key="points">Points</th>
             </tr>
           </thead>
@@ -169,8 +173,10 @@ const th = 'py-2 pr-2 font-medium';
                   </td>
                 ))}
                 <td class="py-2 pr-2 text-center text-white/70" data-col="inc">{r.incidents ?? '—'}</td>
-                <td class="py-2 pr-2 text-center text-white/70" data-col="laps">{r.laps ?? '—'}</td>
-                <td class="py-2 pr-2 text-center text-white/70" data-col="led">{r.lapsLed ?? '—'}</td>
+                <td class="percent-off py-2 pr-2 text-center text-white/70" data-col="laps">{r.laps ?? '—'}</td>
+                <PercentCell class="py-2 pr-2 text-center text-white/70" col="lapsPct" percent={racePercents(r).laps} />
+                <td class="percent-off py-2 pr-2 text-center text-white/70" data-col="led">{r.lapsLed ?? '—'}</td>
+                <PercentCell class="py-2 pr-2 text-center text-white/70" col="ledPct" percent={racePercents(r).lapsLed} />
                 <td class="py-2 pr-2 text-center font-semibold text-white/90" data-col="points">{r.totalPoints}</td>
               </tr>
             ))}

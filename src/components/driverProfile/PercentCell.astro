@@ -1,0 +1,19 @@
+---
+// One table cell's percentage, shown while Show Percentages is ticked. It has its own column key, so sorting
+// reads the figure on show; a dash sorts last.
+import type { ProfilePercent } from '../../lib/driverPage/percent';
+
+interface Props {
+  col: string;
+  percent: ProfilePercent;
+  class?: string;
+}
+const { col, percent, class: className } = Astro.props;
+---
+
+<td
+  class:list={['percent-on', className]}
+  data-col={col}
+  data-sort-value={percent.sort ?? ''}
+  data-sort-missing={percent.sort === null ? '' : undefined}
+>{percent.text}</td>

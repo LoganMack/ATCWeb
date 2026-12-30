@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * The driver profile on a page: switching views, Count and Season, a slow season load overtaken by a newer one,
+ * The driver profile on a page: switching views, Class, Show Percentages and Season, a slow season load overtaken by a newer one,
  * award tags copied into place, and the driver's own views opening and leaving with editing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +50,7 @@ function page({ owner = false, section = '' } = {}): string {
     <div data-driver-profile data-season="" data-open-view="${section}">
       <select data-profile-season><option value="">All</option></select>
       <select data-profile-count><option value="overall"></option><option value="class"></option></select>
+      <input type="checkbox" data-profile-percent />
       <select data-profile-view-select>${views.map((v) => `<option value="${v}" ${only(v)}></option>`).join('')}</select>
       ${views.map((v) => `<button type="button" data-profile-view="${v}" ${only(v)}></button>`).join('')}
       <div data-driver-results data-fragment-base="/f" data-fragment-url="/f"></div>
@@ -127,7 +128,7 @@ describe('views', () => {
   });
 });
 
-describe('Count', () => {
+describe('Class', () => {
   it('sets the page’s count and the Best Laps record without a request', async () => {
     await open('?view=laps');
     pick('[data-profile-count]', 'class');
@@ -135,6 +136,55 @@ describe('Count', () => {
     expect($<HTMLInputElement>('input[value="gamma"]').checked).toBe(true);
     expect(window.location.search).toBe('?view=laps&count=class');
     expect(fetched).toHaveLength(2);
+  });
+});
+
+describe('Show Percentages', () => {
+  const tick = (checked: boolean) => {
+    const box = $<HTMLInputElement>('[data-profile-percent]');
+    box.checked = checked;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const root = () => $('[data-driver-profile]');
+
+  it('starts off, and goes into and out of the address without a request (BR7.1)', async () => {
+    await open('?view=splits');
+    expect(root().dataset.percent).toBe('false');
+    tick(true);
+    expect(root().dataset.percent).toBe('true');
+    expect(window.location.search).toBe('?view=splits&percent=1');
+    tick(false);
+    expect(root().dataset.percent).toBe('false');
+    expect(window.location.search).toBe('?view=splits');
+    expect(fetched).toHaveLength(2);
+  });
+
+  it('opens ticked from the address, and stays on through a season change; anything but 1 is off', async () => {
+    await open('?percent=1');
+    expect($<HTMLInputElement>('[data-profile-percent]').checked).toBe(true);
+    pick('[data-profile-season]', '17');
+    await settle();
+    expect(root().dataset.percent).toBe('true');
+    expect(window.location.search).toBe('?percent=1&season=17');
+    await open('?percent=yes');
+    expect(root().dataset.percent).toBe('false');
+  });
+
+  it('is no unsaved change, and asks first when leaving one in the driver’s own views', async () => {
+    await open('?view=account', { owner: true });
+    tick(true);
+    expect($<HTMLDialogElement>('[data-profile-discard-dialog]').open).toBe(false);
+    expect(shown()).toEqual(['races']);
+    expect(root().dataset.percent).toBe('true');
+    click('[data-profile-view="account"]');
+    $<HTMLInputElement>('[data-held-setting]').checked = true;
+    tick(false);
+    // Until the question is answered the box keeps saying what is on.
+    expect($<HTMLDialogElement>('[data-profile-discard-dialog]').open).toBe(true);
+    expect($<HTMLInputElement>('[data-profile-percent]').checked).toBe(true);
+    click('[data-profile-discard]');
+    expect(root().dataset.percent).toBe('false');
+    expect($<HTMLInputElement>('[data-profile-percent]').checked).toBe(false);
   });
 });
 
@@ -275,14 +325,14 @@ describe('Reset Password', () => {
 
 describe('profileQuery', () => {
   it('leaves defaults out and keeps other parameters', () => {
-    expect(profileQuery('?saved=1&view=laps', { view: 'races', count: 'overall', season: null })).toBe(
-      '?saved=1',
+    expect(
+      profileQuery('?saved=1&view=laps', { view: 'races', count: 'overall', percent: false, season: null }),
+    ).toBe('?saved=1');
+    expect(profileQuery('', { view: 'moves', count: 'class', percent: true, season: 17 })).toBe(
+      '?view=moves&count=class&percent=1&season=17',
     );
-    expect(profileQuery('', { view: 'moves', count: 'class', season: 17 })).toBe(
-      '?view=moves&count=class&season=17',
-    );
-    expect(profileQuery('?edit=1&tab=x', { view: 'account', count: 'overall', season: null })).toBe(
-      '?view=account',
-    );
+    expect(
+      profileQuery('?edit=1&tab=x', { view: 'account', count: 'overall', percent: false, season: null }),
+    ).toBe('?view=account');
   });
 });

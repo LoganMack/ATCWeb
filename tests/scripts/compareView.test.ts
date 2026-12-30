@@ -42,6 +42,7 @@ function entity(key: string, name: string, over: Partial<CompareEntity> = {}): C
     championships: type === 'car' ? null : 0,
     cornersPerIncident: type === 'driver' ? 40 : null,
     racesEntered: 10,
+    roundsEntered: 5,
     raceLaps: 220,
     championshipSeasons: type === 'car' ? null : 5,
     ...over,

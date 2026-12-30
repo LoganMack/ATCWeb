@@ -367,6 +367,32 @@ describe('Percent denominators (FR3.4-FR3.6, NFR4)', () => {
     }
   });
 
+  it('counts rounds entered per driver for poles, added up for a team or car as starts are', () => {
+    const { drivers, teams, cars } = fieldLists(null);
+    // Ace One: round 10 (two races) and round 11. Team X adds Ace Two's round 10.
+    expect(byKey(drivers, 'd:a1')).toMatchObject({ starts: 3, roundsEntered: 2 });
+    expect(byKey(teams, 't:tX')).toMatchObject({ starts: 5, roundsEntered: 3 });
+    expect(byKey(cars, 'c:Car One')).toMatchObject({ starts: 5, roundsEntered: 3 });
+    expect(byKey(fieldLists(null, S17).drivers, 'd:a1')?.roundsEntered).toBe(1);
+  });
+
+  it('uses the season’s appearances where a season row has no round split', () => {
+    const unsplit = {
+      ...seasonRow(S17, 1, [raced(10, 'tX', 'Car One', 2, 40), raced(12, 'tX', 'Car One', 2, 40)]),
+      teams: [{ teamId: 'tX' }] as DriverCareerSeasonRow['teams'],
+      rounds: [],
+    };
+    const { teams } = buildCompareLists({
+      careers: [careerOf({ id: 'u1', name: 'Una Split' }, [unsplit])],
+      teamTitles: fieldTitles,
+      filter: resolveClassFilter(null, CLASSES),
+      season: null,
+      teams: fieldTeams,
+      carLogos: [],
+    });
+    expect(byKey(teams, 't:tX')).toMatchObject({ starts: 4, roundsEntered: 2 });
+  });
+
   it('scales race laps by the races a driver started, so missing one of two doesn’t halve the rate', () => {
     const ace3 = byKey(fieldLists(null).drivers, 'd:a3')!;
     expect(ace3).toMatchObject({ laps: 18, raceLaps: 20, racesEntered: 1 }); // half of the leader's 40

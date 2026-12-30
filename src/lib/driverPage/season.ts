@@ -1,5 +1,5 @@
 /**
- * The driver profile's Season and Count filters (docs/driver-profile.md): the loaded page narrowed to one
+ * The driver profile's Season and Class filters (docs/driver-profile.md): the loaded page narrowed to one
  * season, and the totals card's figures under each count. Pure, so nothing is read again.
  */
 import type { NewsPost } from '../db/client';
@@ -7,6 +7,7 @@ import type { IncidentRow } from '../incidents';
 import type { DriverCareerSeasonRow } from '../results/careerStats';
 import type { DriverRaceHistoryRow } from '../results/raceHistory';
 import { classPos, overallPos, type CareerMove, type ClassMove } from './helpers';
+import { profilePercent, resultPercents } from './percent';
 import type { ProfileCount } from './views';
 
 export interface SeasonChoice {
@@ -56,6 +57,8 @@ export interface ProfileTotal {
   label: string;
   value: string;
   title?: string;
+  /** What Show Percentages shows instead of `value`; absent for a figure that never converts. */
+  percent?: { text: string; title: string };
 }
 
 const sum = <T>(rows: readonly T[], value: (row: T) => number) => rows.reduce((n, row) => n + value(row), 0);
@@ -89,19 +92,43 @@ export function profileTotals(
         value: String(seasonRows.filter((r) => r.classPosition === 1 && !r.season.is_current).length),
         title: 'Class championships won in finished seasons.',
       };
+  const starts = sum(seasonRows, (r) => r.starts);
+  const results = {
+    wins: sum(counts, (c) => c.wins),
+    podiums: sum(counts, (c) => c.podiums),
+    poles: sum(counts, (c) => c.poles),
+    top5s: sum(counts, (c) => c.top5s),
+  };
+  const percents = resultPercents(results, { starts, roundsEntered: sum(seasonRows, (r) => r.appearances) });
+  const result = (label: string, key: keyof typeof results): ProfileTotal => ({
+    label,
+    value: String(results[key]),
+    percent: { text: percents[key].text, title: key === 'poles' ? '% of rounds entered' : '% of starts' },
+  });
+  const lapsLed = sum(seasonRows, (r) => r.lapsLed);
   return [
     first,
-    { label: 'Starts', value: String(sum(seasonRows, (r) => r.starts)) },
-    { label: 'Wins', value: String(sum(counts, (c) => c.wins)) },
-    { label: 'Podiums', value: String(sum(counts, (c) => c.podiums)) },
-    { label: 'Poles', value: String(sum(counts, (c) => c.poles)) },
-    { label: 'Top 5s', value: String(sum(counts, (c) => c.top5s)) },
+    { label: 'Starts', value: String(starts) },
+    result('Wins', 'wins'),
+    result('Podiums', 'podiums'),
+    result('Poles', 'poles'),
+    result('Top 5s', 'top5s'),
     {
       label: 'Avg Fin',
       value: finishes.length > 0 ? (sum(finishes, (p) => p) / finishes.length).toFixed(1) : '—',
       title: 'Average finish, disqualifications left out.',
     },
-    { label: 'Laps Led', value: String(sum(seasonRows, (r) => r.lapsLed)) },
+    {
+      label: 'Laps Led',
+      value: String(lapsLed),
+      percent: {
+        text: profilePercent(
+          lapsLed,
+          sum(seasonRows, (r) => r.laps),
+        ).text,
+        title: '% of laps completed',
+      },
+    },
     {
       label: 'CPI',
       value: corners !== null && incidents > 0 ? (corners / incidents).toFixed(1) : '—',

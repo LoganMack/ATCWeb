@@ -1,8 +1,10 @@
+// @vitest-environment happy-dom
 /**
  * The Liveries tab's browser helpers (profile-liveries FR5.6, FR5.9, FR5.10): the file checks before upload,
- * the gzip round trip that gives back the original bytes, and the answers it follows (only web links).
+ * the gzip round trip that gives back the original bytes, the answers it follows (only web links), and a change
+ * in the Saved Liveries card, which answers in the Upload Livery card and refreshes only its own rows.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   downloadFilesOf,
   gunzipBlob,
@@ -91,5 +93,50 @@ describe('the answers the tab follows (FR5.6)', () => {
     expect(linkOf({ ok: true, message: '', data: { url: '/relative' } })).toBeNull();
     expect(saveName('..\\..\\car.tga')).toBe('car.tga');
     expect(saveName('')).toBe('livery');
+  });
+});
+
+describe('the two cards (BR6.1)', () => {
+  const rows = (label: string) => `<div data-liveries-rows>${label}
+    <select data-livery-season-select data-livery-id="l1" data-current="s1">
+      <option value="s1" selected></option><option value="s2"></option>
+    </select></div>`;
+  const cards = (label: string) => `<div data-liveries-panel>
+    <section id="upload"><p data-liveries-status></p></section>
+    <section id="saved"><h3>Saved Liveries</h3>${rows(label)}</section></div>`;
+  const text = (selector: string) => document.querySelector(selector)?.textContent?.trim();
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** Answers the change with `ok`, and the page re-read with fresh rows. */
+  async function moveSeason(ok: boolean): Promise<HTMLSelectElement> {
+    document.body.innerHTML = cards('old');
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+      Promise.resolve(
+        init?.method === 'POST'
+          ? new Response(JSON.stringify({ ok, message: ok ? 'Season changed.' : 'Not saved.' }))
+          : new Response(cards('new')),
+      ),
+    );
+    const select = document.querySelector<HTMLSelectElement>('[data-livery-season-select]')!;
+    select.value = 's2';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    await settle();
+    return select;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('refreshes the saved rows and says so in the upload card', async () => {
+    await moveSeason(true);
+    expect(text('#upload [data-liveries-status]')).toBe('Season changed.');
+    expect(text('#saved [data-liveries-rows]')).toBe('new');
+    expect(text('#saved h3')).toBe('Saved Liveries');
+  });
+
+  it('puts the dropdown back and keeps the rows when the change is refused', async () => {
+    const select = await moveSeason(false);
+    expect(select.value).toBe('s1');
+    expect(text('#upload [data-liveries-status]')).toBe('Not saved.');
+    expect(text('#saved [data-liveries-rows]')).toBe('old');
   });
 });

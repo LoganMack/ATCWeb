@@ -10,6 +10,7 @@ const SRC = Object.fromEntries(
     import.meta.glob(
       [
         '/src/components/DriverRow.astro',
+        '/src/components/ProfileHeader.astro',
         '/src/pages/drivers/[[]id[]].astro',
         '/src/pages/roster/fragment.astro',
       ],
@@ -19,22 +20,24 @@ const SRC = Object.fromEntries(
 );
 const ROW = SRC['/src/components/DriverRow.astro'];
 const PROFILE = SRC['/src/pages/drivers/[id].astro'];
+const HEADER = SRC['/src/components/ProfileHeader.astro'];
 const ROSTER = SRC['/src/pages/roster/fragment.astro'];
 
 const TAG = /uppercase tracking-wide text-brand-pink">Probation</;
 
 describe('probation status', () => {
   it('loads every file', () => {
-    expect(ROW && PROFILE && ROSTER).toBeTruthy();
+    expect(ROW && PROFILE && HEADER && ROSTER).toBeTruthy();
   });
 
   it('drops the separate Probation tag from the roster row and the profile (BR6.1)', () => {
     expect(ROW).not.toMatch(TAG);
     expect(PROFILE).not.toMatch(TAG);
+    expect(HEADER).not.toMatch(TAG);
   });
 
   it('styles the status pink and bold, with the sentence as title and aria-label (BR6.5)', () => {
-    for (const source of [ROW, PROFILE]) {
+    for (const source of [ROW, HEADER]) {
       expect(source).toMatch(
         /class="[^"]*font-semibold text-brand-pink"\s+title=\{probation\.text\}\s+aria-label=\{`\$\{statusName\}\. \$\{probation\.text\}`\}/,
       );
@@ -42,7 +45,7 @@ describe('probation status', () => {
   });
 
   it('shows the sentence as a visible pink text on the profile', () => {
-    expect(PROFILE).toContain('<span class="text-brand-pink">{probation.text}</span>');
+    expect(HEADER).toContain('<span class="text-brand-pink">{probation.text}</span>');
   });
 
   it('works the text out with probationCountdown, the same rule as isOnProbationNow (BR6.3)', () => {

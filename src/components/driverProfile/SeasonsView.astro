@@ -1,29 +1,36 @@
 ---
-// Seasons: final position in every season as a chart, then the season table. Both follow Count.
+// Seasons: final position in every season as a chart, then the season table. Both follow Class; the table also follows
+// Show Percentages.
 import CarLogos from '../CarLogos.astro';
 import ClassBadge from '../ClassBadge.astro';
 import TeamLogo from '../TeamLogo.astro';
 import ClassKey from './ClassKey.astro';
+import PercentCell from './PercentCell.astro';
 import ProfileFigure from './ProfileFigure.astro';
 import ProfileView from './ProfileView.astro';
 import Trophy from './Trophy.astro';
 import { classFill, positionBars } from '../../lib/driverPage/charts';
+import { resultPercents, seasonLapPercents } from '../../lib/driverPage/percent';
 import { PROFILE_COUNTS } from '../../lib/driverPage/views';
 import { displayCarName } from '../../lib/versionTags';
 import type { DriverCareerSeasonRow } from '../../lib/results/careerStats';
+import type { DriverRaceHistoryRow } from '../../lib/results/raceHistory';
 
 interface Props {
   rows: DriverCareerSeasonRow[];
+  /** The driver's races: how long the ones behind each season's Laps were. */
+  races: DriverRaceHistoryRow[];
 }
-const { rows } = Astro.props;
+const { rows, races } = Astro.props;
 
 const classNames = [...new Set([...rows].reverse().map((r) => r.className))];
-// Each counted column is rendered once per count with its own sort key, so sorting reads the set on show.
+// Each counted column is rendered once per count, as a number and as a percentage, each with its own sort key,
+// so sorting reads the set on show.
 const COUNT_COLUMNS = [
-  { key: 'wins', classKey: 'classWins', label: 'Wins', field: 'wins', phone: true },
-  { key: 'poles', classKey: 'classPoles', label: 'Poles', field: 'poles', phone: false },
-  { key: 'podiums', classKey: 'classPodiums', label: 'Podiums', field: 'podiums', phone: true },
-  { key: 'top5s', classKey: 'classTop5s', label: 'Top 5s', field: 'top5s', phone: false },
+  { key: 'wins', classKey: 'classWins', label: 'Wins', field: 'wins', of: '% of starts', phone: true },
+  { key: 'poles', classKey: 'classPoles', label: 'Poles', field: 'poles', of: '% of rounds entered', phone: false },
+  { key: 'podiums', classKey: 'classPodiums', label: 'Podiums', field: 'podiums', of: '% of starts', phone: true },
+  { key: 'top5s', classKey: 'classTop5s', label: 'Top 5s', field: 'top5s', of: '% of starts', phone: false },
 ] as const;
 // The table never scrolls sideways: the sort arrow takes no width of its own, and phones keep only the
 // main columns, with just the position of the count on show.
@@ -34,6 +41,8 @@ const PHONE_POSITION = {
   overall: 'max-md:[[data-count=class]_&]:hidden',
 };
 const num = 'py-2 pr-1.5 xl:pr-2 text-center text-white/70';
+// "100.0%" is wider than any count, and a tablet has no room to spare.
+const pct = 'md:max-lg:!pr-1 md:max-lg:text-[11px]';
 ---
 
 <ProfileView view="seasons" count={rows.length}>
@@ -72,18 +81,25 @@ const num = 'py-2 pr-1.5 xl:pr-2 text-center text-white/70';
               <th class={`${th} max-[359px]:hidden text-center`} data-sort-key="starts">Starts</th>
               {COUNT_COLUMNS.map((col) => (
                 <>
-                  <th class={`count-overall ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={col.key}>{col.label}</th>
-                  <th class={`count-class ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={col.classKey}>{col.label}</th>
+                  <th class={`count-overall percent-off ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={col.key}>{col.label}</th>
+                  <th class={`count-class percent-off ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={col.classKey}>{col.label}</th>
+                  <th class={`count-overall percent-on ${pct} ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={`${col.key}Pct`} title={col.of}>{col.label}</th>
+                  <th class={`count-class percent-on ${pct} ${th} ${col.phone ? '' : wide} text-center`} data-sort-key={`${col.classKey}Pct`} title={col.of}>{col.label}</th>
                 </>
               ))}
-              <th class={`${th} ${wide} text-center`} data-sort-key="laps">Laps</th>
-              <th class={`${th} ${wide} text-center`} data-sort-key="lapsLed">Led</th>
+              <th class={`percent-off ${th} ${wide} text-center`} data-sort-key="laps">Laps</th>
+              <th class={`percent-on ${pct} ${th} ${wide} text-center`} data-sort-key="lapsPct" title="% of the laps of the races started">Laps</th>
+              <th class={`percent-off ${th} ${wide} text-center`} data-sort-key="lapsLed">Led</th>
+              <th class={`percent-on ${pct} ${th} ${wide} text-center`} data-sort-key="lapsLedPct" title="% of laps completed">Led</th>
               <th class={`${th} ${wide} text-center`} data-sort-key="cpi">CPI</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => {
               const cpi = r.totalCorners !== null && r.incidents > 0 ? r.totalCorners / r.incidents : null;
+              const over = { starts: r.starts, roundsEntered: r.appearances };
+              const percents = { overall: resultPercents(r.overallCounts, over), class: resultPercents(r.classCounts, over) };
+              const lapPercents = seasonLapPercents(r, races);
               return (
                 <tr class="border-b border-white/5">
                   <td class="whitespace-nowrap py-2 pr-1.5 xl:pr-2 font-semibold text-white/90" data-col="season" data-sort-value={r.season.number}>
@@ -118,12 +134,16 @@ const num = 'py-2 pr-1.5 xl:pr-2 text-center text-white/70';
                   <td class={`${num} max-[359px]:hidden`} data-col="starts">{r.starts}</td>
                   {COUNT_COLUMNS.map((col) => (
                     <>
-                      <td class={`count-overall ${num} ${col.phone ? '' : wide}`} data-col={col.key}>{r.overallCounts[col.field]}</td>
-                      <td class={`count-class ${num} ${col.phone ? '' : wide}`} data-col={col.classKey}>{r.classCounts[col.field]}</td>
+                      <td class={`count-overall percent-off ${num} ${col.phone ? '' : wide}`} data-col={col.key}>{r.overallCounts[col.field]}</td>
+                      <td class={`count-class percent-off ${num} ${col.phone ? '' : wide}`} data-col={col.classKey}>{r.classCounts[col.field]}</td>
+                      <PercentCell class={`${pct} count-overall ${num} ${col.phone ? '' : wide}`} col={`${col.key}Pct`} percent={percents.overall[col.field]} />
+                      <PercentCell class={`${pct} count-class ${num} ${col.phone ? '' : wide}`} col={`${col.classKey}Pct`} percent={percents.class[col.field]} />
                     </>
                   ))}
-                  <td class={`${num} ${wide}`} data-col="laps">{r.laps}</td>
-                  <td class={`${num} ${wide}`} data-col="lapsLed">{r.lapsLed}</td>
+                  <td class={`percent-off ${num} ${wide}`} data-col="laps">{r.laps}</td>
+                  <PercentCell class={`${pct} ${num} ${wide}`} col="lapsPct" percent={lapPercents.laps} />
+                  <td class={`percent-off ${num} ${wide}`} data-col="lapsLed">{r.lapsLed}</td>
+                  <PercentCell class={`${pct} ${num} ${wide}`} col="lapsLedPct" percent={lapPercents.lapsLed} />
                   <td class={`${num} ${wide}`} data-col="cpi">{cpi !== null ? cpi.toFixed(1) : '—'}</td>
                 </tr>
               );

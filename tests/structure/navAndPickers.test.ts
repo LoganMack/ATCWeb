@@ -400,7 +400,7 @@ describe('class filters (FR3, BR3.1, BR3.7, BR3.8)', () => {
     expect(HOF).toContain("['Overall', 'Combined', 'Alpha', 'Gamma', 'Delta']");
   });
 
-  it('switches the profile between Overall and Class with one Count filter over paired cells (BR3.1-BR3.4)', () => {
+  it('switches the profile between Overall and Class with one Class filter over paired cells (BR3.1-BR3.4)', () => {
     const seasons = view('SeasonsView');
     for (const key of ['wins', 'classWins', 'poles', 'classPoles', 'podiums', 'top5s']) {
       expect(seasons, key).toContain(`'${key}'`);
