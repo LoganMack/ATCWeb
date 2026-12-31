@@ -1,6 +1,6 @@
 ---
-// The own profile's Liveries view (profile-liveries FR5): an Upload Livery card, then a Saved Liveries card.
-// Rendered only for a league driver, inside the profile form, so every button is type="button" and the file
+// A driver's liveries (profile-liveries FR5): an Upload Livery card, then a Saved Liveries card. On the own profile,
+// and on the driver's admin page. On the profile it sits inside the profile form, so every button is type="button" and the file
 // pickers and dropdowns have no name: Save Profile never posts them. src/scripts/liveries.ts makes the images, compresses and uploads in the browser, and re-reads
 // [data-liveries-rows] from the page after each change. The two popups are <dialog>s with no form of their own.
 import { seasonOptionAttrs } from '../lib/seasonSelect';
@@ -28,7 +28,7 @@ const fileLine = (row: LiveryRow) =>
   {!data ? (
     <section class={cardClass}>
       <h3 class={titleClass}>Saved Liveries</h3>
-      <p role="alert" class="text-sm text-brand-pink">Couldn't load your liveries. Try again later.</p>
+      <p role="alert" class="text-sm text-brand-pink">Couldn't load the liveries. Try again later.</p>
       <p data-liveries-status role="status" class={statusClass}>{notice?.message}</p>
     </section>
   ) : (

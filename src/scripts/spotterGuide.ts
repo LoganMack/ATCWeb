@@ -5,6 +5,7 @@
  * (?view=, ?season=), so they can be shared; another season is fetched in place, keeping the other filters. Imported by spotter-guide.astro only.
  */
 import { carNumberStartsWith } from '../lib/carNumber';
+import { teamInitials } from '../lib/teamLogo';
 import { startCycle } from './cycle';
 
 export const SPOTTER_VIEWS = ['cards', 'teams', 'numbers'] as const;
@@ -21,6 +22,7 @@ export interface TileData {
   car?: string;
   team?: string;
   teamId?: string;
+  teamLogo?: string;
 }
 
 /** Digits (with or without "#") match the start of the number, whatever its zeroes; anything else, part of the driver or team. */
@@ -119,14 +121,31 @@ function fillDetails(root: HTMLElement, tile: HTMLElement): () => void {
   });
 }
 
+/** The team's logo, or its initials when it has none or the picture can't load, as TeamLogo.astro shows. */
+function teamLogo(name: string, url: string | undefined): HTMLElement {
+  const initials = document.createElement('span');
+  initials.className = 'spotter-team-logo';
+  initials.setAttribute('aria-hidden', 'true');
+  initials.textContent = teamInitials(name);
+  if (!url) return initials;
+  const image = document.createElement('img');
+  image.className = 'spotter-team-logo';
+  image.alt = '';
+  image.onerror = () => image.replaceWith(initials);
+  image.src = url;
+  return image;
+}
+
 function teamSection(tiles: HTMLElement[]): HTMLElement {
-  const { team, teamId, teamColour } = tiles[0].dataset;
+  const { team, teamId, teamColour, teamLogo: logo } = tiles[0].dataset;
   const section = document.createElement('section');
   section.className = teamId ? 'spotter-team' : 'spotter-team is-unassigned';
   if (teamColour) section.style.setProperty('--team', teamColour);
   const heading = document.createElement('h2');
   heading.className = 'font-display';
-  heading.textContent = teamId ? (team ?? '') : 'No team';
+  const name = document.createElement('span');
+  name.textContent = teamId ? (team ?? '') : 'No team';
+  heading.append(...(teamId ? [teamLogo(team ?? '', logo)] : []), name);
   const row = document.createElement('div');
   row.append(...tiles);
   section.append(heading, row);

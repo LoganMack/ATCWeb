@@ -90,7 +90,7 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
   // U6 interviews: the Interviews tab's download, confirm popup and delete.
   interviews: { hooks: ['data-interviews-panel'], shells: ['drivers/[id].astro'] },
   // profile-liveries: the Liveries tab's uploads, downloads and popups.
-  liveries: { hooks: ['data-liveries-panel'], shells: ['drivers/[id].astro'] },
+  liveries: { hooks: ['data-liveries-panel'], shells: ['admin/drivers/[id].astro', 'drivers/[id].astro'] },
   logoSelect: {
     hooks: ['data-logo-select'],
     shells: [
@@ -100,6 +100,7 @@ const SCRIPT_MAP: Record<string, { hooks: string[]; shells: string[] }> = {
       'standings.astro',
       'teams.astro',
       'admin/awards/index.astro',
+      'admin/drivers/[id].astro',
       'admin/events/index.astro',
       'admin/events/[id].astro',
       'admin/teams/[id].astro',
@@ -648,9 +649,10 @@ describe('the Liveries tab (profile-liveries FR5, NFR3-NFR6)', () => {
   it('fills the Liveries view in the owner’s uncacheable render (FR5.1)', () => {
     expect(tabs).toMatch(/panel\('liveries'\)\}>\s*<h2[^>]*>[^<]*<\/h2>\s*<LiveriesPanel\b/);
     expect(importersOf('/src/components/LiveriesPanel.astro')).toEqual([
+      '/src/components/AdminLiveries.astro',
       '/src/components/driverProfile/ProfileAccountPanel.astro',
     ]);
-    expect(PAGE).toMatch(/const liveriesPromise[^;]*=\s*isOwner && session \? loadMyLiveries\(/);
+    expect(PAGE).toMatch(/const liveriesPromise[^;]*=\s*isOwner && session \? loadLiveries\(/);
     expect(PAGE).toMatch(/import '\.\.\/\.\.\/scripts\/liveries';/);
   });
 

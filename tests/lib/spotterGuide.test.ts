@@ -162,7 +162,7 @@ describe('buildSpotterCars', () => {
   it('keeps only a real team colour', () => {
     const team = (hex: string) => ({
       driver_id: 'a',
-      teams: { id: 't', name: 'Team', primary_color_hex: hex },
+      teams: { id: 't', name: 'Team', primary_color_hex: hex, logo_url: null },
     });
     const colour = (hex: string) =>
       buildSpotterCars({ ...base, drivers: [driver('a', 1)], teams: [team(hex)] })[0].team?.colour;
@@ -241,6 +241,13 @@ describe('the page script', () => {
     const href = 'https://atc.test/spotter-guide?view=teams';
     expect(withParam(href, 'season', '18', '19')).toBe(`${href}&season=18`);
     expect(withParam(`${href}&season=18`, 'season', '19', '19')).toBe(href);
+  });
+
+  it('keeps the logo of a team', () => {
+    const teams = [
+      { driver_id: 'a', teams: { id: 't', name: 'Team', primary_color_hex: null, logo_url: '/t.png' } },
+    ];
+    expect(buildSpotterCars({ ...base, drivers: [driver('a', 1)], teams })[0].team?.logoUrl).toBe('/t.png');
   });
 
   it('groups by team in name order, with drivers without a team last', () => {

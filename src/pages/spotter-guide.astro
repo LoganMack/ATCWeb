@@ -162,11 +162,34 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     grid-column: 1 / -1;
   }
   .spotter-team h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     border-bottom: 2px solid var(--team, var(--line));
     background: color-mix(in srgb, var(--team, transparent) 24%, transparent);
-    padding: 0.75rem 1rem 0.5rem;
+    padding: 0.5rem 1rem;
     font-size: 1.75rem;
     line-height: 1;
+  }
+  .spotter-team h2 > :last-child {
+    /* Teko sits high in its line. */
+    padding-top: 0.25rem;
+  }
+  .spotter-team-logo {
+    display: flex;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: theme('borderRadius.DEFAULT');
+    object-fit: contain;
+  }
+  span.spotter-team-logo {
+    background: rgb(var(--fg) / 0.1);
+    font-family: theme('fontFamily.body');
+    font-size: 0.625rem;
+    font-weight: 700;
   }
   .spotter-team > div {
     display: grid;
@@ -177,6 +200,9 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     align-content: start;
     column-gap: 0.625rem;
     padding: 0.75rem;
+  }
+  [data-view='teams'] .spotter-name {
+    white-space: normal;
   }
 
   [data-view='numbers'] .spotter-body {
@@ -217,6 +243,9 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
   }
 
   @media (min-width: 640px) {
+    .spotter-team > div {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
     [data-view='teams'] .spotter-team.is-unassigned > div {
       grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
     }

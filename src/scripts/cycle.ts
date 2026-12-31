@@ -23,6 +23,8 @@ export interface CycleOptions {
   /** The CycleControls element. */
   controls: HTMLElement;
   preload?: (index: number) => void;
+  /** Plays from the start even for a visitor whose device asks for less motion; without it, theirs waits for Play. */
+  alwaysPlay?: boolean;
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -55,7 +57,7 @@ export function startCycle(options: CycleOptions): () => void {
   const { signal } = ends;
   const holds = new Set<'pointer' | 'focus' | 'hidden'>();
   let index = 0;
-  let playing = !reducedMotion();
+  let playing = options.alwaysPlay || !reducedMotion();
   let timers: ReturnType<typeof setTimeout>[] = [];
 
   const mark = () => {

@@ -40,8 +40,7 @@ import {
   type PostedSeasonRow,
   type SectionKind,
 } from '../../../lib/admin/driverSeasonEdit';
-import { clearLiveryName, getDriverLiveries, type DriverLivery } from '../../../lib/admin/driverLiveries';
-import { parseLiveryUuid } from '../../../lib/liveries';
+import { adminLiveryIntent, handleDriverLiveryIntent, loadDriverLiveries } from '../../../lib/admin/driverLiveries';
 import { loadListedSeasons, saveSeasonSection, type ListedSeasons } from '../../../lib/admin/driverSeasonSave';
 
 const admin = requireAdmin(Astro);
@@ -68,7 +67,6 @@ interface SectionView {
 }
 const emptySection = (): SectionView => ({ notice: null, error: null, errorSeasonIds: new Set(), typed: null });
 const sections: Record<SectionKind, SectionView> = { class: emptySection(), number: emptySection() };
-let liveryError: string | null = null;
 
 function extFromFile(file: File): string {
   const fromName = file.name.split('.').pop();
@@ -156,6 +154,7 @@ const seasonName = (seasonId: string) => seasonNameById.get(seasonId) ?? seasonI
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const intent = String(form.get('intent') ?? 'save');
+  const liveryIntent = adminLiveryIntent(intent);
 
   if (intent === 'delete' && !isNew && id) {
     // Staff never see the button; this refuses a hand-made request before the database is asked (BR5.2).
@@ -179,28 +178,13 @@ if (Astro.request.method === 'POST') {
         error = 'Failed to delete this driver.';
       }
     }
-  } else if (intent === 'clear-livery-name' && !isNew && id) {
-    const liveryId = parseLiveryUuid(form.get('livery_id'));
-    // Staff never see the section; the database refuses them too.
-    if (!fullAdmin || !liveryId) {
-      liveryError = "Couldn't clear the name. Try again.";
-    } else {
-      try {
-        const cleared = await clearLiveryName(supabaseEnv, accessToken, liveryId);
-        const driverId = cleared.driver_id ?? id;
-        await logActivity(supabaseEnv, accessToken, actor, {
-          action: 'edit',
-          entity_type: 'driver',
-          entity_label: (await getDriverById(supabaseEnv, driverId))?.name,
-          entity_id: driverId,
-          details: `Cleared a livery name in ${seasonName(cleared.season_id)}`,
-        });
-        return Astro.redirect(`/admin/drivers/${id}?saved=livery-name#liveries`, 302);
-      } catch (err) {
-        console.error('Failed to clear a livery name:', err);
-        liveryError = "Couldn't clear the name. Try again.";
-      }
-    }
+  } else if (liveryIntent && !isNew && id) {
+    const target = fullAdmin ? await getDriverById(supabaseEnv, id) : null;
+    const result = target
+      ? await handleDriverLiveryIntent(supabaseEnv, { accessToken, actor }, target, liveryIntent, form, seasonName)
+      : { ok: false, message: "Only an Admin can change a driver's liveries.", status: 403 };
+    // src/scripts/liveries.ts posts these in place and reads this answer.
+    return Response.json({ ok: result.ok, message: result.message, data: 'data' in result ? result.data : undefined }, { status: result.status });
   } else if ((intent === 'save-classes' || intent === 'save-numbers') && !isNew && id) {
     const kind: SectionKind = intent === 'save-classes' ? 'class' : 'number';
     const view = sections[kind];
@@ -405,14 +389,7 @@ if (!isNew && id) {
   }
 }
 // Full Admins only, so Staff cause no read.
-let liveries: DriverLivery[] | null = null;
-if (!isNew && id && fullAdmin) {
-  try {
-    liveries = await getDriverLiveries(supabaseEnv, accessToken, id, seasons);
-  } catch (err) {
-    console.error("Failed to load the driver's liveries:", err);
-  }
-}
+const liveries = !isNew && id && fullAdmin ? await loadDriverLiveries(supabaseEnv, accessToken, id) : null;
 const seasonClassOverrideBySeasonId = new Map(driverSeasonClasses.map((r) => [r.season_id, r.class_id]));
 const seasonNumberOverrideBySeasonId = new Map(driverSeasonCarNumbers.map((r) => [r.season_id, carNumberText(r) ?? '']));
 
@@ -814,14 +791,7 @@ const noSeasonsText = "No seasons to show: this driver hasn't raced yet and ther
     </div>
   )}
 
-  {!isNew && fullAdmin && (
-    <AdminLiveries
-      liveries={liveries}
-      seasonName={seasonName}
-      notice={savedKind === 'livery-name' && !liveryError ? 'Livery name cleared.' : null}
-      error={liveryError}
-    />
-  )}
+  {liveries && <AdminLiveries liveries={liveries} />}
 
   {!isNew && fullAdmin && (
     <form method="POST" data-astro-reload class="reveal mt-10 max-w-2xl border-t border-white/10 pt-6" style="transition-delay: 100ms">
@@ -840,5 +810,6 @@ const noSeasonsText = "No seasons to show: this driver hasn't raced yet and ther
 <script type="application/json" id="car-number-lookup-data" set:html={safeJson(numberLookup)} />
 <script>
   import '../../../scripts/adminDriverEdit';
-  import '../../../scripts/adminDriverLiveries';
+  import '../../../scripts/liveries';
+  import '../../../scripts/logoSelect';
 </script>

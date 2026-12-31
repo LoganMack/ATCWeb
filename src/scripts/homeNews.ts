@@ -29,6 +29,8 @@ export function initHomeNews(): void {
       const cover = coverOf(index);
       if (cover) cover.loading = 'eager';
     },
+    // The owner's choice. Changes are then instant, with no fade, and Pause is beside them.
+    alwaysPlay: true,
     holdArea: card,
     content,
     controls,

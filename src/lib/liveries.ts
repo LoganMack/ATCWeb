@@ -29,9 +29,11 @@ const FILE_NAMES: Record<LiveryFile, string> = {
   preview: 'preview',
 };
 
-/** The signed-in owner. Rows are filtered by profile too, so an admin's own tab lists only theirs. */
+/** Whose liveries, and who is acting. Every read and write names the account, so an Admin's own tab lists only theirs. */
 export interface LiveryOwner {
+  /** The account's own token, or a full Admin's acting for it. */
   accessToken: string;
+  /** The account the liveries belong to. */
   userId: string;
 }
 
@@ -149,11 +151,11 @@ export function liveryActionMessage(code: LiveryActionCode): string {
     case 'MISSING':
       return "This livery's file is missing. You can delete the entry.";
     case 'CONFLICT':
-      return 'Another change to your liveries was saved at the same time. Refresh and try again.';
+      return 'Another change to these liveries was saved at the same time. Refresh and try again.';
     case 'SIGN_FAILED':
       return "Couldn't prepare the file link. Try again.";
     case 'STORAGE_FAILED':
-      return "Couldn't delete the stored files, so your livery was kept. Try again.";
+      return "Couldn't delete the stored files, so the livery was kept. Try again.";
     default:
       return "Couldn't reach the site. Try again.";
   }
@@ -391,10 +393,7 @@ function toRow(row: LiveryDbRow, thumbUrl: string | null): LiveryRow {
 }
 
 /** The tab's data, or null when it couldn't be loaded (the tab then says so). */
-export async function loadMyLiveries(
-  env: SupabaseEnv,
-  owner: LiveryOwner,
-): Promise<LiveriesPanelData | null> {
+export async function loadLiveries(env: SupabaseEnv, owner: LiveryOwner): Promise<LiveriesPanelData | null> {
   try {
     const [seasonRows, dbRows] = await Promise.all([
       getSeasons(env),
@@ -572,6 +571,7 @@ async function createLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): P
   if (isResult(shaped)) return shaped;
   const written = await restWrite(env, owner, 'POST', 'liveries', {
     id,
+    profile_id: owner.userId,
     season_id: shaped.seasonId,
     car_name: shaped.carName,
     tga_name: shaped.tgaName,
@@ -783,7 +783,7 @@ const HANDLERS: Record<
   'delete-livery': deleteLivery,
 };
 
-/** Runs one of the tab's intents for the signed-in owner. Posted ids are never trusted: RLS decides. */
+/** Runs one of the tab's intents for an account. Posted ids are never trusted: RLS decides. */
 export function handleLiveryProfileIntent(
   intent: LiveryProfileIntent,
   env: SupabaseEnv,
