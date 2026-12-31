@@ -1,10 +1,17 @@
 ---
 // One car's details on /spotter-guide, filled in by src/scripts/spotterGuide.ts: once in the popup (Cards and
-// Teams) and once beside the numbers (Numbers).
+// Teams) and once beside the numbers (Numbers). A driver's liveries take turns in the picture area.
+import CycleControls from './CycleControls.astro';
 ---
 
 <div data-spotter-details>
-  <div class="spotter-photo"><img data-detail="image" alt="" width="440" height="184" class="h-auto w-full" hidden /></div>
+  <div data-detail="liveries" class="mb-4" hidden>
+    <div data-detail="picture" class="cycle-content">
+      <div class="spotter-photo"><img data-detail="image" alt="" width="440" height="184" class="h-auto w-full" draggable="false" /></div>
+      <p data-detail="livery" class="mt-1 h-5 truncate text-center text-xs leading-5 text-white/70" data-testid="spotter-livery-name"></p>
+    </div>
+    <CycleControls thing="livery" things="liveries" class="mt-1" />
+  </div>
   <div class="flex items-center gap-5">
     <span data-detail="number" class="font-display text-7xl leading-none sm:text-8xl"></span>
     <h2 data-detail="name" class="min-w-0 break-words font-display text-3xl leading-none sm:text-4xl"></h2>

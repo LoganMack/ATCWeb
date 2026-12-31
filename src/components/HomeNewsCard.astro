@@ -1,0 +1,80 @@
+---
+// The homepage's news card: the newest stories, one at a time, taking turns (src/scripts/homeNews.ts). Every story is
+// in the page and only the first shows, so it is a plain link until the script runs. The picture and text keep their
+// size whatever the story, so nothing below moves. Other pages use NewsCard.astro.
+import CycleControls from './CycleControls.astro';
+import SeasonLogo from './SeasonLogo.astro';
+import type { NewsPost } from '../lib/db/client';
+import type { NewsTag } from '../lib/db/news';
+import type { SeasonLogoPair } from '../lib/db/seasons';
+import { formatDate } from '../lib/db/circuits';
+import { resizedImageSrcset, resizedImageUrl } from '../lib/imageResize';
+
+interface Props {
+  posts: NewsPost[];
+  logoBySeasonLabel: Map<string, SeasonLogoPair>;
+  tagsByPostId: Map<string, NewsTag[]>;
+  /** Shown where a story has no picture, or it can't load. */
+  seriesLogo: SeasonLogoPair;
+}
+const { posts, logoBySeasonLabel, tagsByPostId, seriesLogo } = Astro.props;
+
+const COVER_WIDTHS = [320, 480, 640, 960, 1280];
+const chip = 'rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/50';
+---
+
+<div
+  class="reveal overflow-hidden rounded-xl border border-white/10 bg-brand-ink transition hover:border-white/20"
+  role="group"
+  aria-label="Latest news"
+  data-home-news
+  data-testid="home-news"
+>
+  <div class="cycle-content" data-home-news-stories>
+    {posts.map((post, i) => {
+      const srcset = resizedImageSrcset(post.cover_image_url, COVER_WIDTHS);
+      const seasonLogo = post.season_label ? logoBySeasonLabel.get(post.season_label) : undefined;
+      return (
+        <a href={`/news/${post.slug}`} class="group block" draggable="false" hidden={i > 0} data-home-news-story data-title={post.title}>
+          <div class="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden bg-white/[0.03]">
+            <SeasonLogo darkUrl={seriesLogo.dark} lightUrl={seriesLogo.light} class="h-auto max-h-16 w-auto max-w-[50%] object-contain" />
+            {post.cover_image_url && (
+              <img
+                src={resizedImageUrl(post.cover_image_url, { width: 960 })}
+                srcset={srcset ?? undefined}
+                sizes={srcset ? '(min-width: 1024px) 520px, calc(100vw - 48px)' : undefined}
+                alt=""
+                class="absolute inset-0 h-full w-full bg-brand-ink object-cover transition duration-500 group-hover:scale-105"
+                loading={i === 0 ? 'eager' : 'lazy'}
+                draggable="false"
+                data-home-news-cover
+              />
+            )}
+          </div>
+          <div class="px-6 pt-6">
+            {/* 11.25rem: one line of tags, three of title and two of summary. */}
+            <div class="h-[11.25rem] overflow-hidden">
+              <p class="flex h-5 flex-wrap items-center gap-2 overflow-hidden text-xs uppercase leading-5 tracking-widest text-white/50">
+                <span>{formatDate(post.published_at)}</span>
+                {post.season_label && (
+                  <span class={`flex items-center gap-1 ${chip}`}>
+                    {post.season_label}
+                    {seasonLogo && <SeasonLogo darkUrl={seasonLogo.dark} lightUrl={seasonLogo.light} class="h-3 w-3 flex-none rounded-sm object-contain" />}
+                  </span>
+                )}
+                {post.round_subsession_id !== null && (
+                  <span class="rounded bg-brand-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-brand-primary">RESULTS</span>
+                )}
+                {(tagsByPostId.get(post.id) ?? []).map((tag) => <span class={chip}>{tag.name}</span>)}
+              </p>
+              <h2 class="mt-2 line-clamp-3 font-display text-2xl">{post.title}</h2>
+              {post.excerpt && <p class="mt-2 line-clamp-2 text-white/70">{post.excerpt}</p>}
+            </div>
+          </div>
+        </a>
+      );
+    })}
+  </div>
+  <CycleControls thing="story" things="stories" class="px-6 pt-4" />
+  <div class="h-5"></div>
+</div>

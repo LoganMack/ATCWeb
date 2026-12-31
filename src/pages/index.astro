@@ -3,7 +3,7 @@ export const prerender = false;
 
 import Layout from '../layouts/Layout.astro';
 import { resolveSupabaseEnv } from '../lib/db/client';
-import { getPageBanners } from '../lib/db/assets';
+import { getPageBanners, loadBannerOpacity } from '../lib/db/assets';
 import { bannerImage, bannerUrlFor } from '../lib/pageBanners';
 
 // Shell: fetches only the hero image and paints a skeleton; the data comes from home/fragment.astro. The
@@ -20,6 +20,7 @@ try {
   console.error('Failed to load homepage banner:', err);
 }
 const heroImage = heroImageUrl ? bannerImage(heroImageUrl) : null;
+const heroOpacity = heroImage ? await loadBannerOpacity(supabaseEnv) : 100;
 
 // One string for both the preload hint and the loader, so the preloaded response is the one it fetches.
 const fragmentUrl = '/home/fragment';
@@ -41,6 +42,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
           sizes={heroImage.srcset ? '(min-width: 640px) max(100vw, 1463px), 1170px' : undefined}
           fetchpriority="high"
           class="pointer-events-none absolute inset-x-0 top-0 -z-20 h-[32rem] w-full object-cover object-center sm:h-[40rem]"
+          style={heroOpacity < 100 ? `opacity: ${heroOpacity / 100}` : undefined}
         />
         <div class="banner-overlay pointer-events-none absolute inset-x-0 top-0 -z-10 h-[32rem] sm:h-[40rem]"></div>
       </>
@@ -50,24 +52,31 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
     <div class="mt-6" hidden data-home-poll-card data-testid="home-poll-slot"></div>
 
     <div data-home-results data-fragment-url={fragmentUrl}>
-      <div class="mx-auto mt-6 grid max-w-6xl gap-12 lg:grid-cols-2 lg:items-start lg:gap-16" aria-live="polite" aria-busy="true">
+      <div class="mx-auto mt-6 grid max-w-6xl gap-12 lg:grid-cols-2 lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-x-16" aria-live="polite" aria-busy="true">
         <span class="sr-only">Loading…</span>
-        <div class="min-w-0">
-          <div class="h-9 w-48 animate-pulse rounded-md bg-white/[0.03]"></div>
-          <div class="mt-4 h-72 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
-          <div class="mt-4 h-5 w-3/4 animate-pulse rounded bg-white/[0.03]"></div>
-          <div class="mt-12 h-9 w-40 animate-pulse rounded-md bg-white/[0.03]"></div>
-          <div class="mt-4 flex flex-col gap-3">
+        <div class="min-w-0 lg:row-span-2">
+          <div class="animate-pulse rounded-xl border border-white/10 bg-white/[0.03]">
+            <div class="aspect-[16/9]"></div>
+            <div class="h-[17rem]"></div>
+          </div>
+          <div class="mt-12 hidden h-9 w-40 animate-pulse rounded-md bg-white/[0.03] sm:block"></div>
+          <div class="mt-4 hidden flex-col gap-3 sm:flex">
             <div class="h-5 animate-pulse rounded bg-white/[0.03]"></div>
             <div class="h-5 animate-pulse rounded bg-white/[0.03]"></div>
             <div class="h-5 animate-pulse rounded bg-white/[0.03]"></div>
             <div class="h-5 animate-pulse rounded bg-white/[0.03]"></div>
           </div>
         </div>
-        <div class="min-w-0">
-          <div class="h-9 w-48 animate-pulse rounded-md bg-white/[0.03]"></div>
-          <div class="mt-4 h-52 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
-          <div class="mt-12 h-9 w-40 animate-pulse rounded-md bg-white/[0.03]"></div>
+        <div class="h-52 min-w-0 animate-pulse rounded-xl border border-white/10 bg-white/[0.03] lg:col-start-2"></div>
+        <div class="min-w-0 lg:col-span-2 lg:row-start-3">
+          <div class="h-10 w-3/4 animate-pulse rounded-md bg-white/[0.03] sm:w-96"></div>
+          <div class="mt-6 grid gap-12 lg:grid-cols-2 lg:gap-x-16">
+            <div class="aspect-video animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
+            <div class="h-[16.5rem] animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
+          </div>
+        </div>
+        <div class="min-w-0 lg:col-start-2 lg:row-start-2">
+          <div class="h-9 w-40 animate-pulse rounded-md bg-white/[0.03]"></div>
           <div class="mt-4 h-60 animate-pulse rounded-xl border border-white/10 bg-white/[0.03]"></div>
         </div>
       </div>
@@ -79,6 +88,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
   import '../scripts/localTime';
   import '../scripts/addToCalendar';
   import '../scripts/homePollCard';
+  import '../scripts/homeNews';
 </script>
 
 <script>

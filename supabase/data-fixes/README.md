@@ -52,6 +52,7 @@ These four fixes predate the naming rule and keep their old names. They are exem
 | `20261208_atc2_atc4_incident_backfill.sql`              | 2026-12-08                | Claude, with the owner's OK |
 | `20261230_fill_blank_round_layouts.sql`                 | 2026-12-30 (31 rounds)    | Claude, with the owner's OK |
 | `20261231_restore_leading_zeroes.sql`                   | 2026-12-30 (9 numbers)    | Claude, with the owner's OK |
+| `20270101_set_missing_active_liveries.sql`              | not run yet               |                             |
 
 The sign-up abuse fix removed 167 accounts and their 167 "user added" Activity Log entries; no addresses were kept. Re-run it if more accounts with those usernames appear before CAPTCHA is on.
 

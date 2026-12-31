@@ -224,7 +224,7 @@ function showView(root: HTMLElement, key: string | undefined): void {
   } else startEditing();
 }
 
-/** The driver's own views and editing are one thing, so the nav's Edit, Save and Cancel buttons move the view too. */
+/** The driver's own views and editing are one thing, so the nav's Edit and Save buttons move the view too. */
 function onEditing(e: Event): void {
   const root = profileRoot();
   if (!root || root.dataset.profileReady !== 'true') return;

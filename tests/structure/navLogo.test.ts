@@ -30,17 +30,14 @@ describe('nav logo (FR1.1)', () => {
 });
 
 describe('nav logo fit (logo-graphics-page FR1.1-FR1.3)', () => {
-  it('lets the logo link shrink in a tight header row', () => {
-    expect(logoBlock()).toMatch(/<a href="\/" class="[^"]*\bmin-w-0\b[^"]*"/);
+  it('never lets a tight header row shrink the logo (homepage-liveries-banner BR8.1)', () => {
+    expect(logoBlock()).toMatch(/<a href="\/" class="[^"]*\bflex-none\b[^"]*"/);
   });
 
-  it('scales the whole logo down instead of squeezing it at a fixed height', () => {
+  it('shows the whole logo at one height', () => {
     const logoClass = /<SeasonLogo[\s\S]*?class="([^"]+)"/.exec(logoBlock())?.[1] ?? '';
     const classes = logoClass.split(/\s+/);
-    expect(classes).toEqual(
-      expect.arrayContaining(['h-auto', 'max-h-9', 'w-auto', 'max-w-full', 'object-contain']),
-    );
-    expect(classes).not.toContain('h-9');
+    expect(classes).toEqual(expect.arrayContaining(['h-9', 'w-auto', 'max-w-none', 'object-contain']));
   });
 
   it('uses one class for both themed logos and the fallback, so every variant fits the same way', () => {

@@ -171,9 +171,8 @@ describe('per-page phone changes (BR4.1 to BR4.11)', () => {
     );
     // Six: the four result and standings rows, plus Season Leaders' default row and its row template.
     expect(text.match(/min-w-0 flex-1 truncate text-sm font-semibold sm:text-base/g)).toHaveLength(6);
-    expect(text).toContain(
-      'class="mb-6 mt-1 hidden text-sm text-white/50 sm:block" data-testid="broadcast-subtitle"',
-    );
+    // The broadcast's own line shows only when it is from another round than the result, so phones need it too.
+    expect(text).toContain('{lastRace.broadcastSubtitle && (');
     // The Previous Result podium tiles (only used on the home page) follow the same rule.
     const podium = SRC['/src/components/PodiumTile.astro'];
     expect(podium).toContain(

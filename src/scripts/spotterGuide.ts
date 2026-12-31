@@ -1,9 +1,11 @@
 /**
  * Roster > Spotter Guide: search, the Class and Car filters, and the three views of the same tiles. Cards and
- * Teams open a car in a popup; Numbers shows it beside the numbers. The view and season are kept in the address
+ * Teams open a car in a popup; Numbers shows it beside the numbers. There the driver's liveries take turns, the
+ * active one first. The view and season are kept in the address
  * (?view=, ?season=), so they can be shared; another season is fetched in place, keeping the other filters. Imported by spotter-guide.astro only.
  */
 import { carNumberStartsWith } from '../lib/carNumber';
+import { startCycle } from './cycle';
 
 export const SPOTTER_VIEWS = ['cards', 'teams', 'numbers'] as const;
 export type SpotterView = (typeof SPOTTER_VIEWS)[number];
@@ -47,8 +49,23 @@ export function groupByTeam<T extends { dataset: TileData }>(tiles: readonly T[]
   });
 }
 
-function fillDetails(root: Element | null, tile: HTMLElement): void {
-  if (!root) return;
+/** One of a driver's liveries, from the tile's data-liveries. Empty text for none. */
+export interface LiveryItem {
+  name: string;
+  car: string;
+  image: string;
+}
+
+function liveriesOf(tile: HTMLElement): LiveryItem[] {
+  try {
+    return JSON.parse(tile.dataset.liveries ?? '') as LiveryItem[];
+  } catch {
+    return [];
+  }
+}
+
+/** Shows a driver's details and starts their liveries. Returns the function that stops them. */
+function fillDetails(root: HTMLElement, tile: HTMLElement): () => void {
   const part = <E extends HTMLElement>(name: string) => root.querySelector<E>(`[data-detail="${name}"]`);
   const text = (name: string, value: string) => {
     const el = part(name);
@@ -58,14 +75,23 @@ function fillDetails(root: Element | null, tile: HTMLElement): void {
   text('number', d.number ?? '');
   text('name', d.name ?? '');
   text('team', d.team || 'No team');
-  text('car', d.car || 'Not raced yet');
+  const liveries = liveriesOf(tile);
+  const area = part('liveries');
+  if (area) area.hidden = !liveries.some((l) => l.image);
   const image = part<HTMLImageElement>('image');
-  if (image) {
-    image.hidden = !d.image;
-    if (d.image) image.src = d.image;
+  const showLivery = (index: number) => {
+    const livery = liveries[index];
+    text('car', livery?.car || 'Not raced yet');
+    text('livery', livery?.name ?? '');
+    if (!image) return;
+    // A picture that can't load leaves its space empty.
+    image.style.visibility = livery?.image ? '' : 'hidden';
+    image.onerror = () => (image.style.visibility = 'hidden');
+    if (livery?.image) image.src = livery.image;
     else image.removeAttribute('src');
-    image.alt = d.car ? `Number ${d.number}, ${d.car}` : '';
-  }
+    image.alt = livery?.car ? `Number ${d.number}, ${livery.car}` : '';
+  };
+  showLivery(0);
   const copies = (selector: string) =>
     [...(tile.querySelector(selector)?.children ?? [])].map((el) => el.cloneNode(true));
   part('class')?.replaceChildren(...copies('.spotter-badge'), d.class || 'No class');
@@ -77,6 +103,20 @@ function fillDetails(root: Element | null, tile: HTMLElement): void {
     if (d.profile) profile.href = d.profile;
     else profile.removeAttribute('href');
   }
+  const content = part('picture');
+  const controls = root.querySelector<HTMLElement>('[data-cycle-controls]');
+  if (!area || !content || !controls) return () => {};
+  return startCycle({
+    count: liveries.length,
+    show: showLivery,
+    describe: (i) => [liveries[i].name, liveries[i].car].filter(Boolean).join(', '),
+    preload: (i) => {
+      if (liveries[i].image) new Image().src = liveries[i].image;
+    },
+    holdArea: area,
+    content,
+    controls,
+  });
 }
 
 function teamSection(tiles: HTMLElement[]): HTMLElement {
@@ -135,12 +175,29 @@ function initSpotterGuide(): void {
   const dialog = root.querySelector<HTMLDialogElement>('[data-spotter-dialog]');
   const empty = root.querySelector<HTMLElement>('[data-spotter-empty]');
   let view = spotterView(new URLSearchParams(window.location.search).get('view'));
+  const picked = stage?.querySelector<HTMLElement>('[data-spotter-picked]');
+  /** The driver last shown beside the numbers, and whether they are there now. */
   let selected = tiles[0];
+  let onStage = false;
+  let stopLiveries = () => {};
 
   const select = (tile: HTMLElement) => {
-    selected = tile;
     for (const t of tiles) t.setAttribute('aria-pressed', String(t === tile));
-    fillDetails(stage, tile);
+    // Typing in the search box selects the same driver again and again.
+    if (!stage || (onStage && tile === selected)) return;
+    selected = tile;
+    onStage = true;
+    stopLiveries();
+    stopLiveries = fillDetails(stage, tile);
+    const { number, name, class: className, team } = tile.dataset;
+    if (picked) {
+      picked.textContent = [`Number ${number}`, name, className || 'No class', team || 'No team'].join(', ');
+    }
+  };
+  const clearStage = () => {
+    if (!onStage) return;
+    onStage = false;
+    stopLiveries();
   };
 
   const applyFilters = () => {
@@ -157,6 +214,7 @@ function initSpotterGuide(): void {
     if (empty) empty.hidden = shown.length > 0;
     if (stage) stage.hidden = view !== 'numbers' || shown.length === 0;
     if (view === 'numbers' && shown.length > 0) select(shown.includes(selected) ? selected : shown[0]);
+    else clearStage();
   };
 
   const showView = () => {
@@ -186,6 +244,7 @@ function initSpotterGuide(): void {
     );
     window.history.replaceState(window.history.state, '', href);
     leaving = root;
+    clearStage();
     root.inert = true;
     root.style.opacity = '0.5';
     const season = new URL(href).searchParams.get('season');
@@ -197,9 +256,12 @@ function initSpotterGuide(): void {
     const tile = (e.target as Element).closest<HTMLElement>('[data-spotter-tile]');
     if (!tile) return;
     if (view === 'numbers') return select(tile);
-    fillDetails(dialog, tile);
-    dialog?.showModal();
+    if (!dialog) return;
+    stopLiveries();
+    stopLiveries = fillDetails(dialog, tile);
+    dialog.showModal();
   });
+  dialog?.addEventListener('close', () => stopLiveries());
   dialog?.addEventListener('click', (e) => {
     // The backdrop counts as the dialog itself.
     if (e.target === dialog || (e.target as Element).closest('[data-spotter-close]')) dialog.close();

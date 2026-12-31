@@ -409,7 +409,7 @@ describe('front-end loading (U5)', () => {
     expect(page).toMatch(/<input type="hidden" name="intent" value="save-profile" \/>/);
   });
 
-  it('turns Edit Profile into Save Profile with a grey Cancel to its right (U3: BR4.1, BR4.5)', () => {
+  it('turns Edit Profile into Save Profile, with no Cancel beside it (homepage-liveries-banner BR8.1)', () => {
     const nav = ASTRO['/src/components/Nav.astro'];
     const toggle = /<button\s([^>]*data-profile-edit-toggle[^>]*)>([\s\S]*?)<\/button>/.exec(nav);
     expect(toggle, 'Nav has the Edit Profile toggle').not.toBeNull();
@@ -419,15 +419,7 @@ describe('front-end loading (U5)', () => {
     expect(toggle![2]).toContain('data-profile-icon-edit');
     expect(toggle![2]).toMatch(/<svg data-profile-icon-save[^>]*class="hidden h-5 w-5"/);
 
-    const cancel = /\{onOwnProfile && \(([\s\S]*?)\)\}/.exec(
-      nav.slice(nav.indexOf('data-profile-edit-toggle')),
-    );
-    expect(cancel, 'Cancel follows the toggle, own profile only').not.toBeNull();
-    expect(cancel![1]).toMatch(/<span data-profile-cancel-wrap class="group relative hidden">/);
-    expect(cancel![1]).toMatch(
-      /<button type="button" data-profile-cancel class="btn btn-neutral !px-2\.5" aria-label="Cancel"/,
-    );
-    expect(cancel![1]).toMatch(/role="tooltip">Cancel</);
+    expect(nav).not.toMatch(/profile-cancel/);
   });
 
   it('gives each of the driver’s own views a card, with the five checkboxes and the in-place buttons (U3: C4)', () => {
@@ -683,11 +675,23 @@ describe('the Liveries tab (profile-liveries FR5, NFR3-NFR6)', () => {
   });
 
   it('labels the spec map button by state and marks the active livery (FR5.6, FR5.8)', () => {
-    expect(PANEL).toContain("{row.mipName ? 'Replace spec map' : 'Add spec map'}");
-    expect(PANEL).toMatch(/\{!row\.isActive && \(\s*<button[^>]*data-livery-set-active/);
-    expect(PANEL).toContain('data-testid="livery-active-badge"');
+    expect(PANEL).toContain("{row.mipName ? 'Replace .mip' : 'Add .mip'}");
+    expect(PANEL).toMatch(
+      /\{row\.isActive \? \(\s*<button[^>]*aria-pressed="true" disabled[^>]*>\s*Active\s*<\/button>/,
+    );
+    expect(PANEL).toMatch(/<button[^>]*data-livery-set-active[^>]*>\s*Set Active\s*<\/button>/);
+    expect(PANEL).not.toContain('livery-active-badge');
     expect(PANEL).toContain('data-livery-preview-dialog');
     expect(PANEL).toContain('data-livery-delete-dialog');
+  });
+
+  it('says the limits in the upload note and names each livery first in its row', () => {
+    expect(PANEL).toContain(
+      '.tga files, {LIVERY_MAX_BYTES / 1024 / 1024} MB max, {LIVERY_SEASON_LIMIT} max per season. Add a .mip spec map to a livery once it is uploaded.',
+    );
+    const row = PANEL.slice(PANEL.indexOf('data-livery-row'));
+    expect(row.indexOf('data-livery-name-input')).toBeGreaterThan(-1);
+    expect(row.indexOf('data-livery-name-input')).toBeLessThan(row.indexOf('row.thumbUrl'));
   });
 
   it('never renders livery text as HTML and moves file bytes only between the browser and Storage (NFR4)', () => {

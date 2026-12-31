@@ -1680,3 +1680,47 @@ tr[data-driver-link]:focus-visible .driver-row-name {
 [data-quick-kudos][data-given='true'] .quick-kudos-thumb {
   fill: currentColor;
 }
+
+/* Cycling controls (CycleControls.astro, src/scripts/cycle.ts). The markers are 24px targets around a small dot,
+   3:1 against the page in both themes; the current one is also wider. */
+.cycle-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+/* A display class on an item would otherwise beat its hidden attribute. */
+.cycle-content [hidden],
+.cycle-controls[hidden] {
+  display: none;
+}
+.cycle-content {
+  touch-action: pan-y;
+}
+.cycle-marker {
+  --dot-alpha: 0.4;
+  display: grid;
+  width: 1.5rem;
+  height: 1.75rem;
+  place-items: center;
+}
+.cycle-marker::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: rgb(var(--fg) / var(--dot-alpha));
+}
+.light .cycle-marker {
+  --dot-alpha: 0.5;
+}
+.cycle-marker:hover::before {
+  background: rgb(var(--fg) / 0.7);
+}
+.cycle-marker[aria-current]::before {
+  width: 1.125rem;
+  background: theme('colors.brand.primary');
+}
+[data-cycle-play]:not([data-playing]) [data-cycle-icon='pause'],
+[data-cycle-play][data-playing] [data-cycle-icon='play'] {
+  display: none;
+}

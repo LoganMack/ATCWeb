@@ -4,11 +4,11 @@ The Spotter Guide shows each driver's car wearing the livery they uploaded for t
 
 ## How it works
 
-1. A driver uploads a livery under **My Profile → Liveries**, and picks its season and car. A driver can have one livery per car in each season. The active one is shown, or the newest when none is active.
+1. A driver uploads a livery under **My Profile → Liveries**, and picks its season and car. A driver can have up to four liveries in each season, for any cars, and can name them. One is always active: the first uploaded, until they press **Set Active** on another. The active livery is the one the lists show.
 2. `npm run spotter` asks the site which pictures are missing or out of date.
 3. For each one it downloads the paint, has the iRacing app draw the car, and sends the picture to the site.
 
-The number is drawn as the driver has it, so 04 is drawn as 04. A picture is made again when the driver changes the livery shown, its car or their number, including only its leading zeroes. The old one stops showing straight away. Drivers who hide their name get no picture. The paint files stay private.
+The number is drawn as the driver has it, so 04 is drawn as 04. Every livery with a car is drawn, so switching the active one or renaming one needs no new picture. A picture is made again when the livery's car or the driver's number changes, including only its leading zeroes. The old one stops showing straight away. Drivers who hide their name get no picture; one already made leaves the site straight away, but its file can still be opened by its direct address until the next `npm run spotter` removes it. The paint files stay private.
 
 ## Set up once
 
@@ -38,6 +38,6 @@ iRacing does not document this picture tool, so an iRacing update can break it. 
 
 ## The page
 
-`/spotter-guide` lists every driver who has a car number and is not Inactive. A driver with no livery picture is shown in a plain version of the series car they last raced, from `public/images/spotter/`. The Teams view uses the season's team rosters.
+`/spotter-guide` lists every driver who has a car number and is not Inactive. A driver whose active livery is not drawn yet is shown in a plain version of its car, and one with no livery in a plain version of the series car they last raced, both from `public/images/spotter/`. Opening a driver shows each of their drawn liveries in turn, the active one first, with its name under it. The Teams view uses the season's team rosters.
 
 The Season filter opens on the current season (`?season=18` opens another). A past season lists everyone who raced in it or has a livery for it, Inactive drivers included, with their number, class, team and last car of that season.

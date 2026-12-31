@@ -1,0 +1,56 @@
+---
+// The Liveries section of a driver's admin page, for full Admins: season, car and name, with Clear name.
+// src/scripts/adminDriverLiveries.ts opens the dialog, whose form posts the choice.
+import type { DriverLivery } from '../lib/admin/driverLiveries';
+import { displayCarNameOrNull } from '../lib/versionTags';
+
+interface Props {
+  /** Null when they couldn't be loaded. */
+  liveries: DriverLivery[] | null;
+  seasonName: (seasonId: string) => string;
+  notice: string | null;
+  error: string | null;
+}
+const { liveries, seasonName, notice, error } = Astro.props;
+---
+
+<section id="liveries" class="reveal mt-10 max-w-2xl border-t border-white/10 pt-6" style="transition-delay: 98ms" data-testid="admin-driver-liveries">
+  <h2 class="text-lg font-semibold">Liveries</h2>
+  {notice && <p class="mt-4 text-sm text-white/60" role="status">{notice}</p>}
+  {error && <p class="mt-4 rounded-lg border border-brand-pink/30 bg-brand-pink/10 p-3 text-sm text-white/80" role="alert">{error}</p>}
+  {!liveries && <p class="mt-4 text-sm text-white/60">Couldn't load this driver's liveries.</p>}
+  {liveries?.length === 0 && <p class="mt-4 text-sm text-white/60">No liveries uploaded.</p>}
+  {liveries && liveries.length > 0 && (
+    <ul class="mt-4 flex flex-col gap-2">
+      {liveries.map((livery) => (
+        <li class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-brand-ink px-3 py-2 text-sm ring-1 ring-white/10">
+          <span class="min-w-[5rem] font-semibold">{seasonName(livery.season_id)}</span>
+          <span class="text-white/70">{displayCarNameOrNull(livery.car_name) ?? 'No car'}</span>
+          {livery.name === null ? (
+            <span class="text-white/60">No name</span>
+          ) : (
+            <>
+              <span class="min-w-0 break-words">{livery.name}</span>
+              <button type="button" class="btn btn-danger btn-sm ml-auto" data-clear-livery-name={livery.id} data-livery-name={livery.name} aria-label={`Clear name ${livery.name}`} data-testid="admin-clear-livery-name">
+                Clear name
+              </button>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+
+  <dialog data-clear-livery-dialog aria-labelledby="clear-livery-title" class="w-full max-w-md rounded-xl border border-white/10 bg-brand-ink p-0 text-white backdrop:bg-black/60">
+    <form method="POST" data-astro-reload class="flex flex-col gap-4 p-5">
+      <h2 id="clear-livery-title" class="font-display text-2xl">Clear name?</h2>
+      <p data-clear-livery-text class="break-words text-sm text-white/70"></p>
+      <input type="hidden" name="intent" value="clear-livery-name" />
+      <input type="hidden" name="livery_id" data-clear-livery-id />
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-neutral" data-clear-livery-cancel>Cancel</button>
+        <button type="submit" class="btn btn-danger" data-testid="admin-clear-livery-confirm">Clear name</button>
+      </div>
+    </form>
+  </dialog>
+</section>

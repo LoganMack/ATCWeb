@@ -1,7 +1,8 @@
 // The own profile's Liveries tab (profile-liveries FR5), imported by src/pages/drivers/[id].astro only. The
 // browser reads the .tga, makes the thumbnail and preview, gzips the files and sends them straight to Storage
 // through signed links the page hands out (NFR4); downloads come back the same way and are unzipped here.
-// After each change the rows are re-read from the page, so the held profile fields are never touched.
+// After each change the rows are re-read from the page, so the held profile fields are never touched. A livery's
+// name saves on its own, on Enter or on leaving its box, and redraws nothing.
 
 import type { InPlaceResult } from '../lib/driverAccount';
 import { decodeTga, fitWithin, TgaError, TGA_UNSUPPORTED_MESSAGE, type DecodedImage } from '../lib/tga';
@@ -153,7 +154,29 @@ function revertSelect(select: HTMLSelectElement): void {
 const send = (intent: string, fields: [string, string][]) =>
   postInPlace(window.location.pathname, inPlaceBody(intent, fields));
 
-/** Re-reads the rows from the page, so thumbnails, groups and the active badge match the database. */
+const nameInputs = () => [
+  ...(panel()?.querySelectorAll<HTMLInputElement>('input[data-livery-name-input]') ?? []),
+];
+const nameInput = (id: string) => nameInputs().find((input) => input.dataset.liveryId === id);
+
+/** Set while the rows are swapped: taking the focused name box away looks like leaving it. */
+let redrawing = false;
+
+/** Swaps in fresh rows, keeping a name still being typed in its box. */
+function replaceRows(current: Element, fresh: Element): void {
+  const typed = nameInputs().filter((i) => i === document.activeElement || i.value !== i.dataset.current);
+  const focused = typed.find((i) => i === document.activeElement)?.dataset.liveryId;
+  redrawing = true;
+  current.replaceWith(document.importNode(fresh, true));
+  redrawing = false;
+  for (const old of typed) {
+    const input = nameInput(old.dataset.liveryId ?? '');
+    if (input) input.value = old.value;
+  }
+  if (focused) nameInput(focused)?.focus();
+}
+
+/** Re-reads the rows from the page, so thumbnails, groups and the active livery match the database. */
 async function refreshRows(): Promise<void> {
   try {
     const res = await fetch(`${window.location.pathname}?edit=1&tab=liveries`, {
@@ -166,20 +189,34 @@ async function refreshRows(): Promise<void> {
       .querySelector('[data-liveries-rows]');
     const current = panel()?.querySelector('[data-liveries-rows]');
     if (!fresh || !current) throw new Error('rows missing');
-    current.replaceWith(document.importNode(fresh, true));
+    replaceRows(current, fresh);
   } catch {
     fail('Saved, but the list could not be refreshed. Reload the page to see the change.');
   }
 }
 
 let busy = false;
+let running: Promise<unknown> = Promise.resolve();
+let renames: Promise<unknown> = Promise.resolve();
 
 /** Runs one action at a time with its button disabled; any thrown error ends as a message. */
-async function run(button: HTMLButtonElement | null, action: () => Promise<void>): Promise<void> {
-  if (busy) return;
+function run(button: HTMLButtonElement | null, action: () => Promise<void>): Promise<void> {
+  if (busy) return Promise.resolve();
   busy = true;
   if (button) button.disabled = true;
+  const done = runNow(button, action, renames);
+  running = done;
+  return done;
+}
+
+async function runNow(
+  button: HTMLButtonElement | null,
+  action: () => Promise<void>,
+  earlier: Promise<unknown>,
+): Promise<void> {
   try {
+    // Clicking a button also leaves the name box, so that name is saved first.
+    await earlier;
     await action();
   } catch (err) {
     fail(err instanceof TgaError ? err.message : NETWORK_ERROR_MESSAGE);
@@ -187,6 +224,39 @@ async function run(button: HTMLButtonElement | null, action: () => Promise<void>
     busy = false;
     if (button) button.disabled = false;
   }
+}
+
+/** The name each livery will have once its queued saves are done. */
+const queuedNames = new Map<string, string>();
+
+/** Saves a changed name on its own. Saves wait for each other and for a running action, so the last one wins. */
+function rename(input: HTMLInputElement): void {
+  const id = input.dataset.liveryId ?? '';
+  const name = input.value.trim();
+  if (name === (queuedNames.get(id) ?? input.dataset.current ?? '')) return;
+  queuedNames.set(id, name);
+  renames = Promise.all([renames, running]).then(async () => {
+    const result = await send('set-livery-name', [
+      ['livery_id', id],
+      ['livery_name', name],
+    ]);
+    if (queuedNames.get(id) === name) queuedNames.delete(id);
+    setStatus(result);
+    // The rows may have been redrawn since, so the box is looked up again.
+    const box = nameInput(id);
+    if (!box || !result.ok) return;
+    box.dataset.current = name;
+    if (box.value.trim() === name) box.value = name;
+  });
+}
+
+async function setActive(id: string): Promise<void> {
+  await finish(await send('set-livery-active', [['livery_id', id]]));
+  // Its button is now disabled, so focus moves to the next one in the row.
+  const next = [...(panel()?.querySelectorAll<HTMLButtonElement>('button[data-livery-add-mip]') ?? [])].find(
+    (button) => button.dataset.liveryId === id,
+  );
+  if (!document.activeElement || document.activeElement === document.body) next?.focus();
 }
 
 async function finish(result: InPlaceResult): Promise<void> {
@@ -364,7 +434,7 @@ function onClick(e: MouseEvent): void {
   } else if (button?.hasAttribute('data-livery-download')) {
     void run(button, () => download(id));
   } else if (button?.hasAttribute('data-livery-set-active')) {
-    void run(button, async () => finish(await send('set-livery-active', [['livery_id', id]])));
+    void run(button, () => setActive(id));
   } else if (button?.hasAttribute('data-livery-delete')) {
     openDelete(button);
   } else if (button?.hasAttribute('data-livery-delete-confirm')) {
@@ -396,10 +466,28 @@ function onChange(e: Event): void {
   }
 }
 
+const asNameInput = (target: EventTarget | null) =>
+  target instanceof HTMLInputElement && target.hasAttribute('data-livery-name-input') ? target : null;
+
+function onKeydown(e: KeyboardEvent): void {
+  const input = asNameInput(e.target);
+  if (!input || e.key !== 'Enter' || e.isComposing) return;
+  // Enter would submit the profile form around it.
+  e.preventDefault();
+  rename(input);
+}
+
+function onFocusOut(e: FocusEvent): void {
+  const input = asNameInput(e.target);
+  if (input && !redrawing) rename(input);
+}
+
 // Module-scoped rather than a flag on <body>: the client router swaps <body> on navigation.
 let bound = false;
 if (typeof document !== 'undefined' && !bound) {
   bound = true;
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
+  document.addEventListener('keydown', onKeydown);
+  document.addEventListener('focusout', onFocusOut);
 }

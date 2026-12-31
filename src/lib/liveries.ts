@@ -1,8 +1,8 @@
 /**
  * The own profile's Liveries tab (profile-liveries FR5): a league driver's iRacing paint files per season, kept
  * in the private 'liveries' bucket. The rules live in the database (20261106120000_liveries.sql and
- * 20261230120000_spotter_guide_seasons.sql): owner-only rows and folders, one per car and season, one active, files
- * before rows. File bytes never pass through the Worker: this module signs upload and download links with the owner's token and the browser moves the bytes (NFR4).
+ * 20270101120000_livery_names_and_limit.sql): owner-only rows and folders, four per season for any cars, one of them
+ * active, an optional name, files before rows. File bytes never pass through the Worker: this module signs upload and download links with the owner's token and the browser moves the bytes (NFR4).
  */
 
 import { restGetAuthed, writeHeaders, type SupabaseEnv } from './db/client';
@@ -12,6 +12,9 @@ import { getSeasons } from './db/seasons';
 export const LIVERY_BUCKET = 'liveries';
 /** Per file as selected, before gzip (FR5.10); the bucket allows 21 MB for the compressed object. */
 export const LIVERY_MAX_BYTES = 20 * 1024 * 1024;
+/** Per account and season, for any cars. */
+export const LIVERY_SEASON_LIMIT = 4;
+export const LIVERY_NAME_MAX = 40;
 export const LIVERY_DOWNLOAD_SECONDS = 60;
 export const LIVERY_PREVIEW_SECONDS = 300;
 export const LIVERY_THUMB_SECONDS = 3600;
@@ -70,6 +73,14 @@ export function parseLiveryCar(raw: unknown): string | null {
   return LIVERY_CARS.find((c) => c.carName === raw)?.carName ?? null;
 }
 
+/** A livery's name with its ends trimmed: null for none, undefined when it is too long. */
+export function parseLiveryName(raw: unknown): string | null | undefined {
+  // Counted in characters, as the database does.
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if ([...name].length > LIVERY_NAME_MAX) return undefined;
+  return name || null;
+}
+
 export function parseLiveryImageType(raw: unknown): LiveryImageType | null {
   return (LIVERY_IMAGE_TYPES as readonly unknown[]).includes(raw) ? (raw as LiveryImageType) : null;
 }
@@ -117,6 +128,7 @@ export const LIVERY_INVALID_MESSAGES = {
   size: `Files can be at most ${LIVERY_MAX_BYTES / 1024 / 1024} MB.`,
   season: 'Pick a season.',
   car: 'Pick the car this livery is for.',
+  name: `A livery name can be at most ${LIVERY_NAME_MAX} characters.`,
   images: "Couldn't make the livery images. Try again.",
   id: "That livery wasn't found. Refresh the page and try again.",
 } as const;
@@ -126,7 +138,7 @@ export function liveryActionMessage(code: LiveryActionCode): string {
     case 'INVALID':
       return 'Check the file and the season, then try again.';
     case 'LIMIT_REACHED':
-      return 'You already have a livery for this car in this season. Delete it first, or pick another car or season.';
+      return `This season already has ${LIVERY_SEASON_LIMIT} liveries. Delete one first, or pick another season.`;
     case 'FILES_MISSING':
       return "The files didn't finish uploading. Try again.";
     case 'NOT_LINKED':
@@ -275,11 +287,12 @@ export interface LiveryDbRow {
   mip_name: string | null;
   mip_size: number | null;
   car_name: string | null;
+  name: string | null;
   is_active: boolean;
   created_at: string;
 }
 
-const ROW_SELECT = 'id,season_id,tga_name,tga_size,mip_name,mip_size,car_name,is_active,created_at';
+const ROW_SELECT = 'id,season_id,tga_name,tga_size,mip_name,mip_size,car_name,name,is_active,created_at';
 
 export interface LiveryRow {
   id: string;
@@ -290,6 +303,8 @@ export interface LiveryRow {
   mipSize: number | null;
   /** The series car it is painted for; null until the driver picks one. */
   carName: string | null;
+  /** The driver's own name for it, or null. */
+  name: string | null;
   isActive: boolean;
   createdAt: string;
   thumbUrl: string | null;
@@ -328,6 +343,13 @@ export function defaultLiverySeasonId(seasons: LiverySeason[]): string | null {
   return (seasons.find((s) => s.isCurrent) ?? seasons[0])?.id ?? null;
 }
 
+/** "3 of 4"; a season from before the limit that holds more says so. */
+export function liveryCountLabel(count: number): string {
+  return count > LIVERY_SEASON_LIMIT
+    ? `${count} liveries (${LIVERY_SEASON_LIMIT} max)`
+    : `${count} of ${LIVERY_SEASON_LIMIT}`;
+}
+
 /** Groups rows by season, newest season first; within a season the active livery comes first, then newest. */
 export function groupLiveries(rows: LiveryRow[], seasons: LiverySeason[]): LiverySeasonGroup[] {
   const ordered = [...seasons].sort((a, b) => b.number - a.number);
@@ -361,6 +383,7 @@ function toRow(row: LiveryDbRow, thumbUrl: string | null): LiveryRow {
     mipName: row.mip_name,
     mipSize: row.mip_size,
     carName: row.car_name,
+    name: row.name ?? null,
     isActive: row.is_active,
     createdAt: row.created_at,
     thumbUrl,
@@ -412,19 +435,15 @@ async function getMyLivery(env: SupabaseEnv, owner: LiveryOwner, id: string): Pr
   return rows[0] ?? null;
 }
 
-/** Whether the owner already has a livery for this car and season; the database checks again under a lock. */
-async function hasLiveryFor(
-  env: SupabaseEnv,
-  owner: LiveryOwner,
-  { seasonId, carName }: Pick<ShapedUpload, 'seasonId' | 'carName'>,
-): Promise<boolean> {
+/** Whether the owner's season is full; the database checks again under a lock. */
+async function isSeasonFull(env: SupabaseEnv, owner: LiveryOwner, seasonId: string): Promise<boolean> {
   const rows = await restGetAuthed<{ id: string }[]>(
     env,
     owner.accessToken,
     `liveries?select=id&profile_id=eq.${encodeURIComponent(owner.userId)}` +
-      `&season_id=eq.${encodeURIComponent(seasonId)}&car_name=eq.${encodeURIComponent(carName)}&limit=1`,
+      `&season_id=eq.${encodeURIComponent(seasonId)}&limit=${LIVERY_SEASON_LIMIT}`,
   );
-  return rows.length > 0;
+  return rows.length >= LIVERY_SEASON_LIMIT;
 }
 
 // --- The tab's in-place intents ---------------------------------------------------------------------
@@ -438,6 +457,7 @@ export const LIVERY_PROFILE_INTENTS = [
   'livery-preview',
   'set-livery-season',
   'set-livery-car',
+  'set-livery-name',
   'set-livery-active',
   'delete-livery',
 ] as const;
@@ -519,7 +539,7 @@ function shapeUpload(form: Form): ShapedUpload | LiveryIntentResult {
 const isResult = (value: unknown): value is LiveryIntentResult =>
   Boolean(value) && typeof (value as LiveryIntentResult).ok === 'boolean';
 
-/** Checks the upload, refuses a second livery for the car and season early, and signs a new livery's upload links. */
+/** Checks the upload, refuses one for a full season early, and signs a new livery's upload links. */
 async function prepareLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
   const shaped = shapeUpload(form);
   if (isResult(shaped)) return shaped;
@@ -527,7 +547,7 @@ async function prepareLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): 
     return fail('INVALID', LIVERY_INVALID_MESSAGES.images);
   }
   try {
-    if (await hasLiveryFor(env, owner, shaped)) return fail('LIMIT_REACHED');
+    if (await isSeasonFull(env, owner, shaped.seasonId)) return fail('LIMIT_REACHED');
   } catch {
     logFailure('prepare-livery', 'read', 0);
     return fail('UNKNOWN');
@@ -670,7 +690,7 @@ async function patchLivery(
   owner: LiveryOwner,
   intent: LiveryProfileIntent,
   id: string,
-  change: Record<string, string>,
+  change: Record<string, string | null>,
   saved: string,
 ): Promise<LiveryIntentResult> {
   const written = await restWrite(
@@ -693,6 +713,14 @@ async function setCar(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise
   const carName = parseLiveryCar(form.get('car_name'));
   if (!carName) return fail('INVALID', LIVERY_INVALID_MESSAGES.car);
   return patchLivery(env, owner, 'set-livery-car', id, { car_name: carName }, 'Car saved.');
+}
+
+async function setName(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
+  const id = parseLiveryUuid(form.get('livery_id'));
+  if (!id) return fail('NOT_FOUND');
+  const name = parseLiveryName(form.get('livery_name'));
+  if (name === undefined) return fail('INVALID', LIVERY_INVALID_MESSAGES.name);
+  return patchLivery(env, owner, 'set-livery-name', id, { name }, 'Livery name saved.');
 }
 
 async function setSeason(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
@@ -750,6 +778,7 @@ const HANDLERS: Record<
   'livery-preview': liveryPreview,
   'set-livery-season': setSeason,
   'set-livery-car': setCar,
+  'set-livery-name': setName,
   'set-livery-active': setActive,
   'delete-livery': deleteLivery,
 };

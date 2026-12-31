@@ -27,8 +27,19 @@ try {
   console.error('Failed to load the Spotter Guide:', err);
   loadError = true;
 }
-const cars = (guide?.cars ?? []).map((c) => ({ ...c, ...splitDriverName(c.name) }));
-const carNames = [...new Set(cars.flatMap((c) => displayCarNameOrNull(c.carName) ?? []))].sort();
+const cars = (guide?.cars ?? []).map((c) => ({
+  ...c,
+  ...splitDriverName(c.name),
+  imageUrl: c.liveries[0].imageUrl,
+  shownCar: displayCarNameOrNull(c.liveries[0].carName) ?? '',
+  // For src/scripts/spotterGuide.ts (LiveryItem).
+  items: c.liveries.map((l) => ({
+    name: l.name ?? '',
+    car: displayCarNameOrNull(l.carName) ?? '',
+    image: resizedImageUrl(l.imageUrl, { width: 440 }) ?? '',
+  })),
+}));
+const carNames = [...new Set(cars.flatMap((c) => c.shownCar || []))].sort();
 const seasons = guide?.seasons ?? [];
 const currentSeason = seasons.find((s) => s.is_current) ?? seasons[0];
 const seasonGroups = [
@@ -104,12 +115,12 @@ const optionClass = 'bg-brand-ink text-white';
             data-number={entry.numberText}
             data-name={entry.name}
             data-class={entry.className}
-            data-car={displayCarNameOrNull(entry.carName) ?? ''}
+            data-car={entry.shownCar}
             data-team={entry.team?.name ?? ''}
             data-team-id={entry.team?.id ?? ''}
             data-team-colour={entry.team?.colour ?? ''}
             data-profile={entry.profileHref ?? ''}
-            data-image={entry.imageUrl ? resizedImageUrl(entry.imageUrl, { width: 440 }) : ''}
+            data-liveries={JSON.stringify(entry.items)}
             aria-label={`Number ${entry.numberText}, ${entry.name}`}
           >
             <span class="spotter-number font-display">{entry.numberText}</span>
@@ -133,7 +144,11 @@ const optionClass = 'bg-brand-ink text-white';
           </button>
         ))}
       </div>
-      <section data-spotter-stage aria-live="polite" aria-label="Selected car" hidden><SpotterDetails /></section>
+      <section data-spotter-stage aria-label="Selected car" hidden>
+        <SpotterDetails />
+        {/* Says a newly picked driver once. The car and picture change on their own, so nothing else here speaks. */}
+        <p class="sr-only" role="status" data-spotter-picked></p>
+      </section>
     </div>
     <p data-spotter-empty class="mt-6 text-white/60" hidden>No results.</p>
 

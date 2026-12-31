@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import type { Driver } from '../../src/lib/db/client';
 import { participationKey } from '../../src/lib/admin/driverSeasonEdit';
 import { LIVERY_CARS } from '../../src/lib/carSpecs';
-import { buildSpotterCars, loadSpotterGuide } from '../../src/lib/spotterGuide';
+import { buildSpotterCars, loadSpotterGuide, type ShownLivery } from '../../src/lib/spotterGuide';
 import type { SeasonNumber } from '../../src/lib/seasonCarNumbers';
 import { splitDriverName } from '../../src/lib/db/circuits';
 import { groupByTeam, spotterView, tileMatches, withParam } from '../../src/scripts/spotterGuide';
@@ -21,11 +21,19 @@ const driver = (id: string, car_number: number | null, extra: Partial<Driver> = 
     ...extra,
   }) as Driver;
 const AUDI = 'Audi RS3 LMS Gen2 TCR';
+const livery = (driver_id: string, extra: Partial<ShownLivery> = {}): ShownLivery => ({
+  driver_id,
+  position: 1,
+  name: null,
+  car_name: AUDI,
+  image_path: 'l/f.webp',
+  ...extra,
+});
 const base = {
   storageUrl: 'https://db.test',
   seasonId: 's19',
   numbers: new Map<string, SeasonNumber>(),
-  renders: [],
+  liveries: [] as ShownLivery[],
   lastCars: [],
   seasonDrivers: null,
   teams: [],
@@ -66,20 +74,41 @@ describe('buildSpotterCars', () => {
     const [a, b, c] = buildSpotterCars({
       ...base,
       drivers: [driver('a', 1), driver('b', 2), driver('c', 3)],
-      renders: [{ driver_id: 'a', car_name: AUDI, car_number: 1, image_path: 'l/f.webp' }],
+      liveries: [livery('a')],
       lastCars: [
         { driver_id: 'a', car_name: 'Honda Civic Type R TCR' },
         { driver_id: 'b', car_name: 'Honda Civic Type R TCR' },
       ],
     });
-    expect(a).toMatchObject({
-      carName: AUDI,
-      imageUrl: 'https://db.test/storage/v1/object/public/spotter-cars/l/f.webp',
+    expect(a.liveries).toEqual([
+      {
+        name: null,
+        carName: AUDI,
+        imageUrl: 'https://db.test/storage/v1/object/public/spotter-cars/l/f.webp',
+      },
+    ]);
+    expect(b.liveries).toMatchObject([{ imageUrl: '/images/spotter/hondacivictyper.webp' }]);
+    expect(c.liveries).toEqual([{ name: null, carName: null, imageUrl: null }]);
+  });
+
+  it('carries every livery in order, the active one in a plain car until it is drawn (BR5.3)', () => {
+    const [car] = buildSpotterCars({
+      ...base,
+      drivers: [driver('a', 1)],
+      liveries: [
+        livery('a', { name: 'Night Shift', image_path: null }),
+        livery('a', { position: 3, car_name: 'Honda Civic Type R TCR' }),
+      ],
+      lastCars: [{ driver_id: 'a', car_name: 'Honda Civic Type R TCR' }],
     });
-    expect(b).toMatchObject({
-      imageUrl: '/images/spotter/hondacivictyper.webp',
-    });
-    expect(c).toMatchObject({ carName: null, imageUrl: null });
+    expect(car.liveries).toEqual([
+      { name: 'Night Shift', carName: AUDI, imageUrl: '/images/spotter/audirs3lmsgen2.webp' },
+      {
+        name: null,
+        carName: 'Honda Civic Type R TCR',
+        imageUrl: 'https://db.test/storage/v1/object/public/spotter-cars/l/f.webp',
+      },
+    ]);
   });
 
   it('has a plain picture for every car a livery can be for', () => {
@@ -89,20 +118,20 @@ describe('buildSpotterCars', () => {
         drivers: [driver('a', 1)],
         lastCars: [{ driver_id: 'a', car_name: carName }],
       });
-      expect(existsSync(`public${car.imageUrl}`), carName).toBe(true);
+      expect(existsSync(`public${car.liveries[0].imageUrl}`), carName).toBe(true);
     }
   });
 
-  it('lists who raced or has a livery in a past season, Inactive or not, in that season’s class', () => {
+  it('lists who raced or has a drawn livery in a past season, Inactive or not, in that season’s class', () => {
     const inactive = { driver_statuses: { name: 'Inactive' } };
     const cars = buildSpotterCars({
       ...base,
       drivers: [driver('a', 1, inactive), driver('b', 2, inactive), driver('c', 3)],
-      renders: [{ driver_id: 'b', car_name: AUDI, car_number: 2, image_path: 'l/f.webp' }],
+      liveries: [livery('b'), livery('c', { image_path: null })],
       lastCars: [{ driver_id: 'a', car_name: '[Legacy] Audi RS3 LMS TCR' }],
       seasonDrivers: [{ driver_id: 'a', car_name: '[Legacy] Audi RS3 LMS TCR', class_name: 'Delta' }],
     });
-    expect(cars.map((c) => [c.driverId, c.className, c.imageUrl])).toEqual([
+    expect(cars.map((c) => [c.driverId, c.className, c.liveries[0].imageUrl])).toEqual([
       ['a', 'Delta', '/images/spotter/audirs3lms.webp'],
       ['b', 'Alpha', 'https://db.test/storage/v1/object/public/spotter-cars/l/f.webp'],
     ]);
@@ -161,9 +190,10 @@ describe('loadSpotterGuide', () => {
       (await loadSpotterGuide({ url: `https://${host}.test`, anonKey: 'k' }, number))?.season.name;
     expect(await load(18, 'past')).toBe('ATC18');
     const past = urls.filter((u) => u.includes('past.test'));
-    for (const table of ['spotter_season_drivers', 'spotter_renders_shown']) {
+    for (const table of ['spotter_season_drivers', 'spotter_liveries_shown']) {
       expect(past.find((u) => u.includes(table))).toContain('season_id=eq.s18');
     }
+    expect(past.find((u) => u.includes('spotter_liveries_shown'))).toContain('order=position');
     expect(await load(null, 'none')).toBe('ATC19');
     expect(await load(99, 'unknown')).toBe('ATC19');
     expect(urls.some((u) => u.includes('none.test') && u.includes('driver_last_cars'))).toBe(true);
@@ -172,7 +202,7 @@ describe('loadSpotterGuide', () => {
   it('fails as a whole when the pictures cannot be read, instead of saying there are none', async () => {
     vi.stubGlobal('fetch', async (input: string | URL) => {
       const url = String(input);
-      if (url.includes('spotter_renders_shown')) return new Response('{}', { status: 500 });
+      if (url.includes('spotter_liveries_shown')) return new Response('{}', { status: 500 });
       return new Response(
         JSON.stringify(url.includes('/seasons') ? [{ id: 's19', name: 'ATC19', is_current: true }] : []),
       );

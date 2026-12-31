@@ -1,6 +1,6 @@
 // Own-profile editing (U3 profile-settings; BR4.1-BR4.4, BR5.1, BR6.2; contract C4), imported by
 // src/pages/drivers/[id].astro only. The header's Edit Profile button enters editing mode and then saves;
-// Cancel discards held changes (photo, bio, the five checkboxes) after asking; the email buttons post in
+// switching to a public view leaves it, asking before held changes (photo, bio, the five checkboxes) go; the email buttons post in
 // place and never touch held changes. Nothing runs until the page has a profile form (NFR3.2).
 
 import type { InPlaceResult } from '../lib/driverAccount';
@@ -144,7 +144,11 @@ function updateBioCount(form: HTMLFormElement): void {
   count.classList.toggle('text-brand-pink', input.value.length > input.maxLength);
 }
 
+/** What the visitor used to leave editing, which gets focus back when they stay. */
+let leftFrom: HTMLElement | null = null;
+
 function askToDiscard(dialog: HTMLDialogElement): void {
+  leftFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   dialog.showModal();
   dialog.querySelector<HTMLElement>('[data-profile-keep-editing]')?.focus();
 }
@@ -159,7 +163,6 @@ function setHeaderButtons(editing: boolean): void {
   }
   const tooltip = document.querySelector<HTMLElement>('[data-profile-edit-tooltip]');
   if (tooltip) tooltip.textContent = editing ? 'Save Profile' : 'Edit Profile';
-  document.querySelector('[data-profile-cancel-wrap]')?.classList.toggle('hidden', !editing);
 }
 
 function setEditing(form: HTMLFormElement, editing: boolean): void {
@@ -338,16 +341,12 @@ function onClick(e: MouseEvent): void {
     return;
   }
   const dialog = discardDialog(form);
-  if (target.closest('[data-profile-cancel]')) {
-    if (hasUnsavedChanges(form) && dialog) askToDiscard(dialog);
-    else discard(form);
-    return;
-  }
   if (target.closest('[data-profile-keep-editing]')) {
     dialog?.close();
     return;
   }
   if (target.closest('[data-profile-discard]')) {
+    leftFrom = null;
     dialog?.close();
     discard(form);
     return;
@@ -418,10 +417,14 @@ function initPage(): void {
   const dialog = discardDialog(form);
   if (dialog && dialog.dataset.profileDialogBound !== 'true') {
     dialog.dataset.profileDialogBound = 'true';
-    // Escape is "Keep editing": the dialog closes itself; focus goes back to Cancel.
-    dialog.addEventListener('close', () =>
-      document.querySelector<HTMLElement>('[data-profile-cancel]')?.focus(),
-    );
+    // Escape is "Keep editing": the dialog closes itself.
+    dialog.addEventListener('close', () => {
+      const target = leftFrom?.isConnected && leftFrom !== document.body ? leftFrom : editToggle();
+      leftFrom = null;
+      target?.focus();
+      // A menu item can be gone from the screen by now.
+      if (document.activeElement !== target) editToggle()?.focus();
+    });
   }
   if (form.hasAttribute('data-start-editing')) setEditing(form, true);
 }

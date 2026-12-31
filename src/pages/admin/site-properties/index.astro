@@ -29,10 +29,18 @@ import { getSeasons } from '../../../lib/db/seasons';
 import { getChampionPhotosForClass, getAllHallOfFamePhotos } from '../../../lib/db/photos';
 import { getHallOfFameDrivers } from '../../../lib/db/drivers';
 import { displayDriverName } from '../../../lib/db/circuits';
+import { resizedImageUrl } from '../../../lib/imageResize';
 import { BANNER_PAGES, BANNER_STRIP_HEIGHT, BANNER_PHONE_ASPECT } from '../../../lib/pageBanners';
 import { logActivity, actorNameFor } from '../../../lib/activityLog';
-import { getSiteSettings, upsertSiteSetting } from '../../../lib/db/assets';
-import { INCIDENT_REPORT_PERIOD_HOURS_KEY, INCIDENT_APPEAL_PERIOD_HOURS_KEY, siteSettingInt } from '../../../lib/siteSettings';
+import { getSiteSettings, loadBannerOpacity, upsertSiteSetting } from '../../../lib/db/assets';
+import {
+  BANNER_OPACITY_KEY,
+  BANNER_OPACITY_STEP,
+  INCIDENT_REPORT_PERIOD_HOURS_KEY,
+  INCIDENT_APPEAL_PERIOD_HOURS_KEY,
+  parseBannerOpacity,
+  siteSettingInt,
+} from '../../../lib/siteSettings';
 import { getChampions } from '../../../lib/results/champions';
 import { driversSelect } from '../../../lib/results/rows';
 import { requireFullAdmin } from '../../../lib/auth';
@@ -65,6 +73,7 @@ const SECTION_TAB: Record<string, TabKey> = {
   'incident-reporting': 'settings',
   'incident-appeal': 'settings',
   banner: 'banners',
+  'banner-opacity': 'banners',
   'car-logo': 'car-logos',
   'penalty-offense': 'offenses',
 };
@@ -132,6 +141,26 @@ if (Astro.request.method === 'POST') {
       } catch (err) {
         console.error('Failed to save incident reporting period:', err);
         error = err instanceof Error ? err.message : 'Failed to save the reporting window.';
+      }
+    }
+  } else if (section === 'banner-opacity') {
+    const opacity = parseBannerOpacity(form.get('opacity'));
+    if (opacity === null) {
+      error = 'Banner opacity must be from 0 to 100, in steps of 5.';
+    } else {
+      try {
+        const before = await loadBannerOpacity(supabaseEnv);
+        await upsertSiteSetting(supabaseEnv, accessToken, { setting_key: BANNER_OPACITY_KEY, value: String(opacity) });
+        await logActivity(supabaseEnv, accessToken, actor, {
+          action: 'edit',
+          entity_type: 'site_property',
+          entity_label: 'Banner opacity',
+          details: `${before}% to ${opacity}%`,
+        });
+        return Astro.redirect(`${tabUrl}&saved=opacity`, 302);
+      } catch (err) {
+        console.error('Failed to save the banner opacity:', err);
+        error = "Couldn't save the banner opacity. Try again.";
       }
     }
   } else if (section === 'car-logo') {
@@ -289,14 +318,17 @@ if (Astro.request.method === 'POST') {
 }
 
 let configured: Awaited<ReturnType<typeof getPageBanners>> = [];
+let bannerOpacity = 100;
 if (activeTab === 'banners') {
   try {
-    configured = await getPageBanners(supabaseEnv);
+    [configured, bannerOpacity] = await Promise.all([getPageBanners(supabaseEnv), loadBannerOpacity(supabaseEnv)]);
   } catch (err) {
     console.error('Failed to load page banners:', err);
     if (!error) error = 'Failed to load page banners.';
   }
 }
+const opacitySaved = Astro.url.searchParams.get('saved') === 'opacity' && !error;
+const previewUrl = configured.find((b) => b.page_key !== 'home')?.image_url ?? configured[0]?.image_url ?? null;
 const bannerByKey = new Map(configured.map((b) => [b.page_key, b.image_url]));
 
 let configuredCarLogos: Awaited<ReturnType<typeof getCarLogos>> = [];
@@ -469,6 +501,45 @@ if (activeTab === 'settings') {
 
   {activeTab === 'banners' && (
   <section class="reveal mt-8" style="transition-delay: 60ms">
+    <form method="POST" data-astro-reload class="mb-8 max-w-2xl rounded-lg bg-brand-ink p-4 ring-1 ring-white/10" data-banner-opacity data-testid="banner-opacity">
+      <input type="hidden" name="form_section" value="banner-opacity" />
+      <h2 class="font-semibold">Banner Opacity</h2>
+      <p id="banner-opacity-note" class="mt-1 text-sm text-white/60">
+        Fades every page banner and the homepage photo. 100% is the normal look. A change can take a few minutes to show.
+      </p>
+      <div class="relative mt-4 h-24 overflow-hidden rounded-md border border-white/10">
+        {previewUrl ? (
+          <img
+            src={resizedImageUrl(previewUrl, { width: 960 })}
+            alt="Banner preview"
+            class="h-full w-full object-cover"
+            style={`opacity: ${bannerOpacity / 100}`}
+            data-banner-opacity-preview
+          />
+        ) : (
+          <p class="p-4 text-sm text-white/60">Add a banner below to see a preview.</p>
+        )}
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <label for="banner-opacity-input" class="text-sm font-semibold">Opacity</label>
+        <input
+          id="banner-opacity-input"
+          type="range"
+          name="opacity"
+          min="0"
+          max="100"
+          step={BANNER_OPACITY_STEP}
+          value={bannerOpacity}
+          aria-describedby="banner-opacity-note"
+          aria-valuetext={`${bannerOpacity}%`}
+          class="min-w-0 flex-1 accent-brand-primary"
+        />
+        <output for="banner-opacity-input" class="w-12 text-right text-sm tabular-nums">{bannerOpacity}%</output>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+      {opacitySaved && <p class="mt-3 text-sm text-white/70" role="status">Banner opacity saved.</p>}
+    </form>
+
     <h2 class="font-semibold">Page Banners</h2>
     <p class="mt-1 max-w-2xl text-xs text-white/40">
       An optional background image for the space between the top nav and each page's own header — the Home entry is
@@ -839,6 +910,10 @@ if (activeTab === 'settings') {
   </section>
   )}
 </AdminLayout>
+
+<script>
+  import '../../../scripts/bannerOpacity';
+</script>
 
 <script>
   // Banner crop tool. The chosen file is shown in a banner-shaped frame; you
