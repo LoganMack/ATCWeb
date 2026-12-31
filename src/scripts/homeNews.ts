@@ -23,18 +23,14 @@ export function initHomeNews(): void {
   });
   startCycle({
     count: stories.length,
-    // A cross-fade for visitors whose device asks for less motion.
-    show: createSwap(
-      stories,
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'fade' : 'slide',
-    ),
+    show: createSwap(stories, 'slide'),
     describe: (index) => stories[index].dataset.title ?? '',
     // A hidden lazy picture is not fetched until its story shows.
     preload: (index) => {
       const cover = coverOf(index);
       if (cover) cover.loading = 'eager';
     },
-    // The owner's choice, whatever the device asks for; Pause is beside them.
+    // The owner's choice, like the slide, whatever the device asks for; Pause is beside them.
     alwaysPlay: true,
     ownChange: true,
     holdArea: card,

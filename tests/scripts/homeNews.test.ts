@@ -55,3 +55,14 @@ it('plays from the start even when the device asks for less motion', () => {
   vi.advanceTimersByTime(CYCLE_MS);
   expect(stories().map((s) => s.hidden)).toEqual([true, false]);
 });
+
+it('slides even when the device asks for less motion', () => {
+  document.dispatchEvent(new Event('astro:before-swap'));
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const animate = vi.fn((_frames: Keyframe[]) => ({ cancel: () => undefined }));
+  Object.assign(Element.prototype, { animate });
+  delete document.querySelector<HTMLElement>('[data-home-news]')!.dataset.bound;
+  document.dispatchEvent(new Event('astro:page-load'));
+  vi.advanceTimersByTime(CYCLE_MS);
+  expect(animate.mock.calls.map(([frames]) => frames[1].transform)).toEqual(['translateX(-100%)', 'none']);
+});
