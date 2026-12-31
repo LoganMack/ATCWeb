@@ -83,6 +83,8 @@ describe('the profile header', () => {
   it('puts the controls of several liveries outside the hidden block', () => {
     expect(HEADER).toMatch(/<\/div>\s+\{cycles && \(\s+<CycleControls thing="livery"/);
     expect(SHELL).toContain("import '../../scripts/headerCars';");
+    // The details' padding reaches over the block, so it needs to be above them to be clicked.
+    expect(HEADER).toContain('class="cycle-content relative z-10 md:absolute');
   });
 
   it('loads the car with the other status reads, never for a private profile (BR8.3)', () => {
