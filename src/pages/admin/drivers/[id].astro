@@ -41,6 +41,7 @@ import {
   type SectionKind,
 } from '../../../lib/admin/driverSeasonEdit';
 import { adminLiveryIntent, handleDriverLiveryIntent, loadDriverLiveries } from '../../../lib/admin/driverLiveries';
+import { driverOnlyLiveryPaths, removeLiveryObjects } from '../../../lib/liveries';
 import { loadListedSeasons, saveSeasonSection, type ListedSeasons } from '../../../lib/admin/driverSeasonSave';
 
 const admin = requireAdmin(Astro);
@@ -165,7 +166,11 @@ if (Astro.request.method === 'POST') {
         // driver (below) isn't loaded yet at this point — fetch fresh for the
         // log entry's label.
         const deletedName = (await getDriverById(supabaseEnv, id))?.name;
+        const liveryFiles = fullAdmin ? await driverOnlyLiveryPaths(supabaseEnv, accessToken, id) : [];
         await deleteDriver(supabaseEnv, accessToken, id);
+        if (liveryFiles.length > 0 && !(await removeLiveryObjects(supabaseEnv, accessToken, liveryFiles))) {
+          console.error("Failed to delete a deleted driver's livery files", id);
+        }
         await logActivity(supabaseEnv, accessToken, actor, {
           action: 'delete',
           entity_type: 'driver',
@@ -791,7 +796,7 @@ const noSeasonsText = "No seasons to show: this driver hasn't raced yet and ther
     </div>
   )}
 
-  {liveries && <AdminLiveries liveries={liveries} />}
+  {liveries && !d.is_ai && <AdminLiveries liveries={liveries} />}
 
   {!isNew && fullAdmin && (
     <form method="POST" data-astro-reload class="reveal mt-10 max-w-2xl border-t border-white/10 pt-6" style="transition-delay: 100ms">

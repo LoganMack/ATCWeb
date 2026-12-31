@@ -4,7 +4,7 @@ The Spotter Guide shows each driver's car wearing the livery they uploaded for t
 
 ## How it works
 
-1. A driver uploads a livery under **My Profile → Liveries**, and picks its season and car. A driver can have up to four liveries in each season, for any cars, and can name them. One is always active: the first uploaded, until they press **Set Active** on another. The active livery is the one the lists show. An Admin can do all of this for a driver with a linked account, under **Liveries by Season** on the driver's admin page.
+1. A driver uploads a livery under **My Profile → Liveries**, and picks its season and car. A driver can have up to four liveries in each season, for any cars, and can name them. One is always active: the first uploaded, until they press **Set Active** on another. The active livery is the one the lists show. An Admin can do all of this for any driver under **Liveries by Season** on the driver's admin page. For a driver without an account, the liveries are kept with the driver, shown on the guide, and handed to their account when one is linked.
 2. `npm run spotter` asks the site which pictures are missing or out of date.
 3. For each one it downloads the paint, has the iRacing app draw the car, and sends the picture to the site.
 
