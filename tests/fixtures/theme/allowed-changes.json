@@ -308,7 +308,7 @@
   },
   {
     "file": "src/components/ProfileHeader.astro",
-    "classes": ["[.light_&]:drop-shadow-[0_10px_8px_rgb(11_11_14/0.28)]", "absolute", "bottom-2", "drop-shadow-[0_10px_8px_rgb(0_0_0/0.55)]", "h-auto", "lg:right-4", "lg:w-[20rem]", "max-w-[85%]", "md:bottom-3.5", "md:right-3", "md:w-[15rem]", "right-2", "w-[17.5rem]", "xl:w-[25.625rem]"],
+    "classes": ["[.light_&]:drop-shadow-[0_10px_8px_rgb(11_11_14/0.28)]", "absolute", "drop-shadow-[0_10px_8px_rgb(0_0_0/0.55)]", "h-full", "inset-0", "w-full"],
     "reason": "The car on the profile header's class-colour block casts a shadow, lighter in the light theme (driver profile header, design 3, the owner's choice)."
   },
   {
