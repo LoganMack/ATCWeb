@@ -28,6 +28,18 @@ export const INCIDENT_REPORT_PERIOD_HOURS_KEY = 'incident_report_period_hours';
  */
 export const INCIDENT_APPEAL_PERIOD_HOURS_KEY = 'incident_appeal_period_hours';
 
+/** How solid every page banner photo and the homepage's are, in percent. Set on Site Properties > Page Banners. */
+export const BANNER_OPACITY_KEY = 'banner_opacity';
+export const BANNER_OPACITY_STEP = 5;
+export const BANNER_OPACITY_DEFAULT = 100;
+
+/** A whole number from 0 to 100 in steps of 5, as text; null for anything else. */
+export function parseBannerOpacity(raw: unknown): number | null {
+  if (typeof raw !== 'string' || !/^\d{1,3}$/.test(raw.trim())) return null;
+  const value = Number(raw);
+  return value <= 100 && value % BANNER_OPACITY_STEP === 0 ? value : null;
+}
+
 /** Defaults matching what was hardcoded before these became configurable — used whenever a key is unset (nothing has ever saved it) or holds something non-numeric. */
 export const DRIVER_SETTING_DEFAULTS: Record<string, number> = {
   [PROBATION_DAYS_KEY]: 45,

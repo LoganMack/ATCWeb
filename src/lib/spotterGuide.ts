@@ -1,7 +1,7 @@
 /**
- * Roster > Spotter Guide: every numbered driver's car in one season, wearing the livery they uploaded for it when
- * iRacing has drawn it (docs/spotter-guide.md), else a plain picture of the car they last raced. The current
- * season lists the active drivers; a past one lists everyone who raced in it.
+ * Roster > Spotter Guide: every numbered driver's car in one season, wearing their active livery when iRacing has
+ * drawn it (docs/spotter-guide.md), else a plain picture of its car, or of the car they last raced when they have no
+ * livery. A driver's other drawn liveries go along for the details to cycle through. The current season lists the active drivers; a past one lists everyone who raced in it.
  */
 import { normaliseLogoColour } from './circuitCategory';
 import { displayDriverName } from './db/circuits';
@@ -27,12 +27,21 @@ const PLAIN_PICTURES: Record<string, string> = {
   '[Legacy] Audi RS3 LMS TCR': '/images/spotter/audirs3lms.webp',
 };
 
-export interface SpotterRender {
+/** One row of the spotter_liveries_shown view. Position 1 is the active livery, drawn or not; later ones are drawn. */
+export interface ShownLivery {
   driver_id: string;
+  position: number;
+  name: string | null;
   car_name: string;
-  car_number: number;
-  car_number_text?: string | null;
-  image_path: string;
+  image_path: string | null;
+}
+
+/** One picture in a driver's details. */
+export interface SpotterLivery {
+  name: string | null;
+  carName: string | null;
+  /** Null for a car with no plain picture, or no car at all. */
+  imageUrl: string | null;
 }
 
 export interface SpotterCar {
@@ -47,9 +56,8 @@ export interface SpotterCar {
   team: { id: string; name: string; colour: string | null } | null;
   nationality1: string | null;
   nationality2: string | null;
-  carName: string | null;
-  /** Null for a car with no plain picture, or no car at all. */
-  imageUrl: string | null;
+  /** At least one. The first is the car and picture the lists show. */
+  liveries: SpotterLivery[];
 }
 
 /** One row of the spotter_season_drivers view. */
@@ -69,10 +77,11 @@ export interface SpotterGuide {
 /** A drawn livery's picture when there is one, else the plain picture of the car; null without either. */
 export function spotterPicture(
   storageUrl: string,
-  render: Pick<SpotterRender, 'image_path'> | undefined,
+  drawn: { image_path: string | null } | undefined,
   carName: string | null,
 ): string | null {
-  if (render) return `${storageUrl}/storage/v1/object/public/${SPOTTER_BUCKET}/${render.image_path}`;
+  if (drawn?.image_path)
+    return `${storageUrl}/storage/v1/object/public/${SPOTTER_BUCKET}/${drawn.image_path}`;
   return (carName && PLAIN_PICTURES[carName]) || null;
 }
 
@@ -82,7 +91,8 @@ export function buildSpotterCars(input: {
   seasonId: string;
   drivers: Driver[];
   numbers: SeasonNumberBook;
-  renders: SpotterRender[];
+  /** In position order. */
+  liveries: ShownLivery[];
   lastCars: { driver_id: string; car_name: string | null }[];
   /** Who raced in a past season; null for the current one. */
   seasonDrivers: SeasonDriver[] | null;
@@ -91,21 +101,26 @@ export function buildSpotterCars(input: {
     teams: { id: string; name: string; primary_color_hex: string | null } | null;
   }[];
 }): SpotterCar[] {
-  const renderOf = new Map(input.renders.map((r) => [r.driver_id, r]));
+  const liveriesOf = new Map<string, ShownLivery[]>();
+  for (const l of input.liveries) liveriesOf.set(l.driver_id, [...(liveriesOf.get(l.driver_id) ?? []), l]);
   const lastCarOf = new Map(input.lastCars.map((r) => [r.driver_id, r.car_name]));
   const seasonDriverOf = input.seasonDrivers && new Map(input.seasonDrivers.map((r) => [r.driver_id, r]));
   const listed = (driver: Driver) =>
     seasonDriverOf
-      ? seasonDriverOf.has(driver.id) || renderOf.has(driver.id)
+      ? seasonDriverOf.has(driver.id) || Boolean(liveriesOf.get(driver.id)?.[0].image_path)
       : driver.driver_statuses?.name !== 'Inactive';
   const teamOf = new Map(input.teams.map((r) => [r.driver_id, r.teams]));
   return input.drivers
     .flatMap((driver): SpotterCar[] => {
       const number = shownCarNumber(driver, input.seasonId, input.numbers, true);
       if (number === null || !listed(driver)) return [];
-      const render = renderOf.get(driver.id);
       const team = teamOf.get(driver.id);
-      const carName = render?.car_name ?? lastCarOf.get(driver.id) ?? null;
+      const lastCar = lastCarOf.get(driver.id) ?? null;
+      const liveries = liveriesOf.get(driver.id)?.map((l) => ({
+        name: l.name,
+        carName: l.car_name,
+        imageUrl: spotterPicture(input.storageUrl, l, l.car_name),
+      }));
       return [
         {
           driverId: driver.id,
@@ -119,8 +134,9 @@ export function buildSpotterCars(input: {
             : null,
           nationality1: driver.nationality_1,
           nationality2: driver.nationality_2,
-          carName,
-          imageUrl: spotterPicture(input.storageUrl, render, carName),
+          liveries: liveries ?? [
+            { name: null, carName: lastCar, imageUrl: spotterPicture(input.storageUrl, undefined, lastCar) },
+          ],
         },
       ];
     })
@@ -141,12 +157,12 @@ export async function loadSpotterGuide(
   if (!season) return null;
   const isPast = season !== current;
   const seasonFilter = `season_id=eq.${encodeURIComponent(season.id)}`;
-  const [drivers, numbers, renders, lastCars, teams] = await Promise.all([
+  const [drivers, numbers, liveries, lastCars, teams] = await Promise.all([
     getDrivers(env),
     loadSeasonNumberBook(env),
-    restGet<SpotterRender[]>(
+    restGet<ShownLivery[]>(
       env,
-      `spotter_renders_shown?select=driver_id,car_name,car_number,car_number_text,image_path&${seasonFilter}`,
+      `spotter_liveries_shown?select=driver_id,position,name,car_name,image_path&${seasonFilter}&order=position`,
     ),
     restGet<SeasonDriver[]>(
       env,
@@ -164,7 +180,7 @@ export async function loadSpotterGuide(
       seasonId: season.id,
       drivers,
       numbers,
-      renders,
+      liveries,
       lastCars,
       seasonDrivers: isPast ? lastCars : null,
       teams,

@@ -808,6 +808,9 @@ begin
       'set_race_results',
       -- Refuse callers who are not full admins (is_full_admin() check in the body):
       'poll_results',
+      -- Refuse callers who are not full admins (is_full_admin() check in the body); returns a driver id and a
+      -- season id, no names (livery-names-and-limit-fixtures.sql L08 checks the refusal):
+      'admin_clear_livery_name',
       -- Leave out hidden drivers (private.driver_name_hidden in the body):
       'poll_driver_choices',
       -- The caller's own poll response only; driver names only through the masked drivers_shown view:

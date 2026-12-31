@@ -5,7 +5,7 @@
 // [data-liveries-rows] from the page after each change. The two popups are <dialog>s with no form of their own.
 import { seasonOptionAttrs } from '../lib/seasonSelect';
 import type { LiveriesPanelData, LiveryRow } from '../lib/liveries';
-import { LIVERY_MAX_BYTES } from '../lib/liveries';
+import { liveryCountLabel, LIVERY_MAX_BYTES, LIVERY_NAME_MAX, LIVERY_SEASON_LIMIT } from '../lib/liveries';
 import { LIVERY_CARS } from '../lib/carSpecs';
 
 interface Props {
@@ -62,7 +62,7 @@ const fileLine = (row: LiveryRow) =>
           <button type="button" class="btn btn-primary" data-livery-upload disabled data-testid="liveries-upload-button">Upload</button>
         </div>
         <p class="mt-2 text-xs text-white/40">
-          .tga files, {LIVERY_MAX_BYTES / 1024 / 1024} MB max, 1 per car, per season. Add a .mip spec map to a livery once it is uploaded.
+          .tga files, {LIVERY_MAX_BYTES / 1024 / 1024} MB max, {LIVERY_SEASON_LIMIT} max per season. Add a .mip spec map to a livery once it is uploaded.
         </p>
         <!-- Every change below answers here too, so it stays in the card that never moves. -->
         <p data-liveries-status role="status" class={statusClass}>{notice?.message}</p>
@@ -76,7 +76,10 @@ const fileLine = (row: LiveryRow) =>
           {data.groups.length === 0 && <p data-liveries-empty class="text-sm text-white/60">No liveries uploaded yet.</p>}
           {data.groups.map((group) => (
             <section class="flex flex-col gap-2" data-livery-season-group={group.season.id} data-testid="livery-season-group">
-              <h4 class="font-display text-xl">{group.season.label}</h4>
+              <h4 class="flex items-baseline gap-2 font-display text-xl">
+                {group.season.label}
+                <span class="font-sans text-xs text-white/60" data-testid="livery-season-count">{liveryCountLabel(group.rows.length)}</span>
+              </h4>
               <ul class="flex flex-col gap-2">
                 {group.rows.map((row) => (
                   <li
@@ -84,6 +87,21 @@ const fileLine = (row: LiveryRow) =>
                     data-livery-row={row.id}
                     data-testid="livery-row"
                   >
+                    <label class="flex basis-full flex-col gap-1 text-xs">
+                      <span class="text-white/70">Name<span class="sr-only"> for {row.tgaName}</span></span>
+                      <input
+                        type="text"
+                        data-livery-name-input
+                        data-livery-id={row.id}
+                        data-current={row.name ?? ''}
+                        value={row.name ?? ''}
+                        maxlength={LIVERY_NAME_MAX}
+                        placeholder="Optional"
+                        autocomplete="off"
+                        class="w-full max-w-sm rounded-md border border-white/15 bg-brand-ink px-3 py-1.5 text-sm text-white outline-none focus:border-brand-primary"
+                        data-testid="livery-name-input"
+                      />
+                    </label>
                     {row.thumbUrl ? (
                       <img src={row.thumbUrl} alt={`Livery ${row.tgaName}`} width="80" height="80" loading="lazy" class="h-20 w-20 flex-none rounded-md bg-white/5 object-contain" />
                     ) : (
@@ -94,11 +112,6 @@ const fileLine = (row: LiveryRow) =>
                       <p class="text-xs text-white/40">{megabytes(row.tgaSize)}{row.mipSize !== null && ` · ${megabytes(row.mipSize)}`}</p>
                       {row.carName === null && (
                         <p class="text-xs text-brand-pink" data-testid="livery-no-car">Pick the car to show this livery on the Spotter Guide.</p>
-                      )}
-                      {row.isActive && (
-                        <span class="mt-1 inline-block rounded bg-brand-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-fixed-white" data-testid="livery-active-badge">
-                          Active
-                        </span>
                       )}
                     </div>
                     <div class="flex flex-wrap items-center justify-end gap-2">
@@ -128,13 +141,17 @@ const fileLine = (row: LiveryRow) =>
                           <option value={c.carName} selected={c.carName === row.carName}>{c.displayName}</option>
                         ))}
                       </select>
-                      {!row.isActive && (
-                        <button type="button" class="btn btn-neutral btn-sm" data-livery-set-active data-livery-id={row.id} data-testid="livery-set-active">
-                          Set active
+                      {row.isActive ? (
+                        <button type="button" class="btn btn-neutral btn-sm disabled:cursor-default disabled:opacity-100" data-active="true" aria-pressed="true" disabled data-testid="livery-active">
+                          Active
+                        </button>
+                      ) : (
+                        <button type="button" class="btn btn-neutral btn-sm" aria-pressed="false" data-livery-set-active data-livery-id={row.id} data-testid="livery-set-active">
+                          Set Active
                         </button>
                       )}
                       <button type="button" class="btn btn-neutral btn-sm" data-livery-add-mip data-livery-id={row.id} data-testid="livery-add-mip">
-                        {row.mipName ? 'Replace spec map' : 'Add spec map'}
+                        {row.mipName ? 'Replace .mip' : 'Add .mip'}
                       </button>
                       <button
                         type="button"

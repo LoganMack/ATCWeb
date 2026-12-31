@@ -4,7 +4,7 @@
  */
 import { restGet, type SupabaseEnv } from '../db/client';
 import { isDriverHidden, type DriverPrivacyFlags } from '../privacy';
-import { spotterPicture, type SpotterRender } from '../spotterGuide';
+import { spotterPicture } from '../spotterGuide';
 
 /**
  * The picture's address, or null. Decoration, so a failed read is logged and shows no car. A hidden driver's
@@ -19,7 +19,7 @@ export async function loadHeaderCar(
   const driverFilter = `driver_id=eq.${encodeURIComponent(driver.id)}`;
   try {
     const [renders, lastCars] = await Promise.all([
-      restGet<Pick<SpotterRender, 'image_path'>[]>(
+      restGet<{ image_path: string }[]>(
         env,
         `spotter_renders_shown?select=image_path&season_id=eq.${encodeURIComponent(seasonId)}&${driverFilter}`,
       ),

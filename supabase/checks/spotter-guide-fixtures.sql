@@ -1,9 +1,10 @@
 -- Spotter Guide fixtures for 20261229120000_spotter_guide.sql and 20261230120000_spotter_guide_seasons.sql: closed tables and service-role-only functions;
--- the livery's car check and grants; which pictures are wanted (active, car picked, a number, name not hidden,
+-- the livery's car check and grants; which pictures are wanted (every livery with a car, a number, name not hidden,
 -- still linked, not AI) and the season number winning over the primary one; saving a picture (missing file and
 -- outdated fingerprint refused); the public view per caller; a changed number, car, active livery or hidden name
--- taking the picture down at once; the clean-up; the last-raced car; one livery
--- per car and season; the newest livery standing in for an active one; and who raced in a season (S01-S12).
+-- taking the picture down at once; the clean-up; the last-raced car; four liveries per season;
+-- the newest livery standing in for an active one; and who raced in a season (S01-S12). Names, the active mark and
+-- the guide's own list are in livery-names-and-limit-fixtures.sql.
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/spotter-guide-fixtures.sql
@@ -12,7 +13,7 @@
 -- case; one transaction, rolled back at the end; each case is undone with `rollback to savepoint fixture`.
 --
 -- Base data: driver Sg One #71 (account o) with two liveries in season Sg A, the first active and painted for
--- the Audi; driver Sg Two #72 (account t) with one inactive livery.
+-- the Audi; driver Sg Two #72 (account t) with one livery, active and with no car.
 
 begin;
 
@@ -90,12 +91,12 @@ from (values
 insert into public.liveries (id, profile_id, season_id, tga_name, tga_size, is_active, car_name) values
   ('54000000-0000-4000-8000-000000000001', '51000000-0000-4000-8000-000000000001', '53000000-0000-4000-8000-000000000001', 'a.tga', 100, true, 'Audi RS3 LMS Gen2 TCR'),
   ('54000000-0000-4000-8000-000000000002', '51000000-0000-4000-8000-000000000001', '53000000-0000-4000-8000-000000000001', 'b.tga', 100, false, 'Honda Civic Type R TCR'),
-  ('54000000-0000-4000-8000-000000000003', '51000000-0000-4000-8000-000000000002', '53000000-0000-4000-8000-000000000001', 'c.tga', 100, false, null);
+  ('54000000-0000-4000-8000-000000000003', '51000000-0000-4000-8000-000000000002', '53000000-0000-4000-8000-000000000001', 'c.tga', 100, true, null);
 update public.liveries set created_at = now() - interval '1 day' where id = '54000000-0000-4000-8000-000000000001';
 
 -- 'number|car' of each picture still to make, and the first livery's fingerprint and picture file.
 create function spotter_fixture.jobs() returns text language sql as
-  $$ select coalesce(string_agg(car_number || '|' || car_name, ', ' order by car_number::integer), 'none') from public.spotter_render_jobs() $$;
+  $$ select coalesce(string_agg(car_number || '|' || car_name, ', ' order by car_number::integer, car_name), 'none') from public.spotter_render_jobs() $$;
 create function spotter_fixture.fp() returns text language sql as
   $$ select fingerprint from private.spotter_wanted where livery_id = '54000000-0000-4000-8000-000000000001' $$;
 create function spotter_fixture.make() returns boolean language plpgsql as $$
@@ -107,6 +108,9 @@ end;
 $$;
 create function spotter_fixture.shown() returns text language sql as
   $$ select spotter_fixture.text_as('anon', 'select coalesce(string_agg(car_number || ''|'' || car_name, '', ''), ''none'') from public.spotter_renders_shown') $$;
+-- The car the guide shows first for driver One.
+create function spotter_fixture.first() returns text language sql as
+  $$ select spotter_fixture.text_as('anon', 'select car_name from public.spotter_liveries_shown where position = 1 and driver_id = ''52000000-0000-4000-8000-000000000001''') $$;
 
 savepoint fixture;
 
@@ -121,7 +125,7 @@ begin
     perform spotter_fixture.expect('S01 clear ' || v_who, spotter_fixture.text_as(v_who, 'select count(*)::text from public.clear_stale_spotter_renders()'), 'error 42501');
     perform spotter_fixture.expect('S01 view ' || v_who, spotter_fixture.text_as(v_who, 'select count(*)::text from public.spotter_renders_shown'), '0');
   end loop;
-  perform spotter_fixture.expect('S01 service role', spotter_fixture.text_as('service_role', 'select count(*)::text from public.spotter_render_jobs()'), '1');
+  perform spotter_fixture.expect('S01 service role', spotter_fixture.text_as('service_role', 'select count(*)::text from public.spotter_render_jobs()'), '2');
   perform spotter_fixture.expect('S01 RLS', (select relrowsecurity from pg_class where oid = 'public.spotter_renders'::regclass), true);
   perform spotter_fixture.expect('S01 definers', (select count(*)::int from pg_proc where proname in ('spotter_render_jobs', 'save_spotter_render', 'clear_stale_spotter_renders') and prosecdef and proconfig = array['search_path=""']), 3);
   raise notice 'ok S01 closed table, service-role functions, open view';
@@ -142,17 +146,15 @@ rollback to savepoint fixture;
 
 do $$
 begin
-  perform spotter_fixture.expect('S03 base', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR');
-  update public.liveries set is_active = true where id = '54000000-0000-4000-8000-000000000003';
-  perform spotter_fixture.expect('S03 no car picked', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR');
+  perform spotter_fixture.expect('S03 every livery, none without a car', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR, 71|Honda Civic Type R TCR');
   update public.liveries set car_name = 'Hyundai Elantra N TCR' where id = '54000000-0000-4000-8000-000000000003';
-  perform spotter_fixture.expect('S03 car picked', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR, 72|Hyundai Elantra N TCR');
+  perform spotter_fixture.expect('S03 car picked', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR, 71|Honda Civic Type R TCR, 72|Hyundai Elantra N TCR');
   insert into public.driver_season_car_numbers (driver_id, season_id, car_number)
   values ('52000000-0000-4000-8000-000000000002', '53000000-0000-4000-8000-000000000001', 172);
-  perform spotter_fixture.expect('S03 season number wins', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR, 172|Hyundai Elantra N TCR');
+  perform spotter_fixture.expect('S03 season number wins', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR, 71|Honda Civic Type R TCR, 172|Hyundai Elantra N TCR');
   delete from public.driver_season_car_numbers where driver_id = '52000000-0000-4000-8000-000000000002';
   update public.drivers set car_number = null where id = '52000000-0000-4000-8000-000000000002';
-  perform spotter_fixture.expect('S03 no number', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR');
+  perform spotter_fixture.expect('S03 no number', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR, 71|Honda Civic Type R TCR');
   update public.drivers set is_ai = true where id = '52000000-0000-4000-8000-000000000001';
   perform spotter_fixture.expect('S03 AI', spotter_fixture.jobs(), 'none');
   raise notice 'ok S03 which pictures are wanted';
@@ -181,7 +183,7 @@ begin
   perform spotter_fixture.expect('S05 file missing', v_error, 'invalid: upload the picture first');
   perform spotter_fixture.expect('S05 outdated', public.save_spotter_render('54000000-0000-4000-8000-000000000001', 'old'), false);
   perform spotter_fixture.expect('S05 saved', spotter_fixture.make(), true);
-  perform spotter_fixture.expect('S05 no job left', spotter_fixture.jobs(), 'none');
+  perform spotter_fixture.expect('S05 only the other livery left', spotter_fixture.jobs(), '71|Honda Civic Type R TCR');
   perform spotter_fixture.expect('S05 shown to anon', spotter_fixture.shown(), '71|Audi RS3 LMS Gen2 TCR');
   raise notice 'ok S05 saving a picture';
 end $$;
@@ -192,7 +194,7 @@ begin
   perform spotter_fixture.make();
   update public.drivers set car_number = 73 where id = '52000000-0000-4000-8000-000000000001';
   perform spotter_fixture.expect('S06 number changed', spotter_fixture.shown(), 'none');
-  perform spotter_fixture.expect('S06 made again', spotter_fixture.jobs(), '73|Audi RS3 LMS Gen2 TCR');
+  perform spotter_fixture.expect('S06 made again', spotter_fixture.jobs(), '73|Audi RS3 LMS Gen2 TCR, 73|Honda Civic Type R TCR');
   update public.drivers set car_number = 71 where id = '52000000-0000-4000-8000-000000000001';
   perform spotter_fixture.expect('S06 number back', spotter_fixture.shown(), '71|Audi RS3 LMS Gen2 TCR');
   update public.liveries set is_active = false where id = '54000000-0000-4000-8000-000000000001';
@@ -208,7 +210,7 @@ begin
   perform spotter_fixture.make();
   update public.drivers set car_number_text = '071' where id = '52000000-0000-4000-8000-000000000001';
   perform spotter_fixture.expect('S06 typed form changed', spotter_fixture.shown(), 'none');
-  perform spotter_fixture.expect('S06 the job gives the typed form', spotter_fixture.jobs(), '071|Audi RS3 LMS Gen2 TCR');
+  perform spotter_fixture.expect('S06 the job gives the typed form', spotter_fixture.jobs(), '071|Audi RS3 LMS Gen2 TCR, 071|Honda Civic Type R TCR');
   perform spotter_fixture.make();
   perform spotter_fixture.expect('S06 the page gets both', spotter_fixture.text_as('anon',
     'select car_number || ''/'' || car_number_text from public.spotter_renders_shown'), '71/071');
@@ -266,28 +268,29 @@ begin
   insert into storage.objects (bucket_id, name)
   select 'liveries', v_o || '/54000000-0000-4000-8000-00000000000' || n || '/' || f
   from generate_series(4, 9) n, unnest(array['base.tga.gz', 'thumb', 'preview']) f;
-  perform spotter_fixture.expect('S10 first of each car', array[
+  perform spotter_fixture.expect('S10 four, two for one car', array[
     spotter_fixture.text_as(v_o, format(v_new, 4, 'Hyundai Veloster N TCR')),
     spotter_fixture.text_as(v_o, format(v_new, 5, 'Hyundai Elantra N TCR')),
     spotter_fixture.text_as(v_o, format(v_new, 6, 'Audi RS3 LMS Gen2 TCR')),
-    spotter_fixture.text_as(v_o, format(v_new, 7, '[Legacy] Audi RS3 LMS TCR'))], array['ok', 'ok', 'ok', 'ok']);
-  perform spotter_fixture.expect('S10 second of a car', spotter_fixture.text_as(v_o, format(v_new, 8, 'Audi RS3 LMS Gen2 TCR')), 'error P0001');
-  perform spotter_fixture.expect('S10 moved onto a taken season', spotter_fixture.text_as(v_o,
+    spotter_fixture.text_as(v_o, format(v_new, 7, 'Audi RS3 LMS Gen2 TCR'))], array['ok', 'ok', 'ok', 'ok']);
+  perform spotter_fixture.expect('S10 a fifth', spotter_fixture.text_as(v_o, format(v_new, 8, '[Legacy] Audi RS3 LMS TCR')), 'error P0001');
+  perform spotter_fixture.expect('S10 moved into a full season', spotter_fixture.text_as(v_o,
     'update public.liveries set season_id = ''53000000-0000-4000-8000-000000000002'' where id = ''54000000-0000-4000-8000-000000000001'' returning ''ok'''), 'error P0001');
-  perform spotter_fixture.expect('S10 changed to a taken car', spotter_fixture.text_as(v_o,
-    'update public.liveries set car_name = ''Honda Civic Type R TCR'' where id = ''54000000-0000-4000-8000-000000000001'' returning ''ok'''), 'error P0001');
-  perform spotter_fixture.expect('S10 moved to a free season', spotter_fixture.text_as(v_o,
+  perform spotter_fixture.expect('S10 changed to a car already there', spotter_fixture.text_as(v_o,
+    'update public.liveries set car_name = ''Honda Civic Type R TCR'' where id = ''54000000-0000-4000-8000-000000000001'' returning ''ok'''), 'ok');
+  delete from public.liveries where id = '54000000-0000-4000-8000-000000000007';
+  perform spotter_fixture.expect('S10 moved once there is room', spotter_fixture.text_as(v_o,
     'update public.liveries set season_id = ''53000000-0000-4000-8000-000000000002'' where id = ''54000000-0000-4000-8000-000000000002'' returning ''ok'''), 'ok');
-  raise notice 'ok S10 one livery per car and season';
+  raise notice 'ok S10 four liveries per season, any cars';
 end $$;
 rollback to savepoint fixture;
 
 do $$
 begin
   update public.liveries set is_active = false where id = '54000000-0000-4000-8000-000000000001';
-  perform spotter_fixture.expect('S11 newest without an active one', spotter_fixture.jobs(), '71|Honda Civic Type R TCR');
+  perform spotter_fixture.expect('S11 newest without an active one', spotter_fixture.first(), 'Honda Civic Type R TCR');
   update public.liveries set car_name = null where id = '54000000-0000-4000-8000-000000000002';
-  perform spotter_fixture.expect('S11 one with a car', spotter_fixture.jobs(), '71|Audi RS3 LMS Gen2 TCR');
+  perform spotter_fixture.expect('S11 one with a car', spotter_fixture.first(), 'Audi RS3 LMS Gen2 TCR');
   raise notice 'ok S11 the newest livery stands in for an active one';
 end $$;
 rollback to savepoint fixture;

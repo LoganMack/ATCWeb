@@ -1,0 +1,36 @@
+---
+// Previous, a marker per item, Next and Pause/Play for src/scripts/cycle.ts, which makes the markers and shows the
+// row when there is more than one item. The status line speaks only when the visitor chooses an item.
+interface Props {
+  /** Singular and plural, in the buttons' names: "Previous story", "Pause stories". */
+  thing: string;
+  things: string;
+  class?: string;
+}
+const { thing, things, class: className = '' } = Astro.props;
+const icon = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': '2',
+  'stroke-linecap': 'round',
+  'stroke-linejoin': 'round',
+  class: 'h-4 w-4',
+  'aria-hidden': 'true',
+} as const;
+---
+
+<div class:list={['cycle-controls', className]} data-cycle-controls data-cycle-thing={thing} data-cycle-things={things} hidden>
+  <button type="button" class="btn btn-neutral btn-sm !px-1.5" data-cycle-previous aria-label={`Previous ${thing}`} data-testid="cycle-previous">
+    <svg {...icon}><path d="m15 18-6-6 6-6" /></svg>
+  </button>
+  <div class="flex" data-cycle-markers data-testid="cycle-markers"></div>
+  <button type="button" class="btn btn-neutral btn-sm !px-1.5" data-cycle-next aria-label={`Next ${thing}`} data-testid="cycle-next">
+    <svg {...icon}><path d="m9 18 6-6-6-6" /></svg>
+  </button>
+  <button type="button" class="btn btn-neutral btn-sm ml-auto !px-1.5" data-cycle-play aria-label={`Play ${things}`} data-testid="cycle-play">
+    <svg {...icon} data-cycle-icon="play"><path d="m7 4 13 8-13 8Z" /></svg>
+    <svg {...icon} data-cycle-icon="pause"><path d="M8 5v14M16 5v14" /></svg>
+  </button>
+  <span class="sr-only" role="status" data-cycle-status></span>
+</div>

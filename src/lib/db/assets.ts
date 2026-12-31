@@ -1,5 +1,11 @@
 import { restDelete, restGet, writeHeaders, type SupabaseEnv } from './client';
 import { memoized } from '../requestMemo';
+import {
+  BANNER_OPACITY_DEFAULT,
+  BANNER_OPACITY_KEY,
+  parseBannerOpacity,
+  siteSettingValue,
+} from '../siteSettings';
 
 // --- Car logos (see 0009_car_logos.sql) -------------------------------
 
@@ -83,6 +89,20 @@ export interface SiteSettingRow {
 /** Every configured site setting. Small table — callers just `.find()` this in memory rather than querying per key. */
 export function getSiteSettings(env: SupabaseEnv) {
   return restGet<SiteSettingRow[]>(env, 'site_settings?select=setting_key,value');
+}
+
+/** The banner photos' opacity in percent. A missing, bad or unreadable setting is 100, so a banner always shows. */
+export async function loadBannerOpacity(env: SupabaseEnv): Promise<number> {
+  try {
+    const rows = await restGet<SiteSettingRow[]>(
+      env,
+      `site_settings?select=setting_key,value&setting_key=eq.${BANNER_OPACITY_KEY}`,
+    );
+    return parseBannerOpacity(siteSettingValue(rows, BANNER_OPACITY_KEY)) ?? BANNER_OPACITY_DEFAULT;
+  } catch (err) {
+    console.error('Failed to load the banner opacity:', err);
+    return BANNER_OPACITY_DEFAULT;
+  }
 }
 
 /** Upserts one setting (by setting_key). Pass value: null to clear it back to "unset" without deleting the row. */

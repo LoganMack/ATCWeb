@@ -10,10 +10,12 @@ import {
   groupLiveries,
   handleLiveryProfileIntent,
   liveryPath,
+  liveryCountLabel,
   liveryStatusMessage,
   loadMyLiveries,
   mapLiveryDbError,
   parseLiveryImageType,
+  parseLiveryName,
   parseLiverySize,
   type LiveryRow,
   type LiverySeason,
@@ -93,9 +95,9 @@ describe('paths and input checks (FR5.10)', () => {
 
 describe('database errors (FR5.3, FR5.4, FR5.7)', () => {
   it('reads the raised codes, RLS refusals, unique clashes and checks', () => {
-    expect(
-      mapLiveryDbError({ code: 'P0001', message: 'LIMIT_REACHED: a season holds one livery per car' }),
-    ).toBe('LIMIT_REACHED');
+    expect(mapLiveryDbError({ code: 'P0001', message: 'LIMIT_REACHED: a season holds four liveries' })).toBe(
+      'LIMIT_REACHED',
+    );
     expect(mapLiveryDbError(JSON.stringify({ message: 'FILES_MISSING: upload the spec map first' }))).toBe(
       'FILES_MISSING',
     );
@@ -109,11 +111,24 @@ describe('database errors (FR5.3, FR5.4, FR5.7)', () => {
 
   it('turns a redirect status code back into its message', () => {
     expect(liveryStatusMessage('error_LIMIT_REACHED')?.message).toMatch(
-      /already have a livery for this car in this season/,
+      /^This season already has 4 liveries\. Delete one first, or pick another season\.$/,
     );
     expect(liveryStatusMessage('done')).toEqual({ ok: true, message: 'Saved.' });
     expect(liveryStatusMessage('error_SOMETHING')).toBeNull();
     expect(liveryStatusMessage(null)).toBeNull();
+  });
+});
+
+describe('names and counts', () => {
+  it('counts characters, not UTF-16 units, as the database does', () => {
+    expect(parseLiveryName('🏁'.repeat(40))).toBe('🏁'.repeat(40));
+    expect(parseLiveryName('🏁'.repeat(41))).toBeUndefined();
+    expect(parseLiveryName(null)).toBeNull();
+  });
+
+  it('labels a season, also one left over the limit', () => {
+    expect(liveryCountLabel(3)).toBe('3 of 4');
+    expect(liveryCountLabel(5)).toBe('5 liveries (4 max)');
   });
 });
 
@@ -129,6 +144,7 @@ const row = (over: Partial<LiveryRow>): LiveryRow => ({
   mipName: null,
   mipSize: null,
   carName: null,
+  name: null,
   isActive: false,
   createdAt: '2026-10-20T00:00:00Z',
   thumbUrl: null,
@@ -244,14 +260,13 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
     );
   });
 
-  it('prepare-livery refuses a second livery for the same car and season before anything is uploaded', async () => {
-    const calls = stubFetch(() => respond([{ id: '1' }]));
+  it('prepare-livery refuses a fifth livery in the season, for any car, before anything is uploaded', async () => {
+    const calls = stubFetch(() => respond(['1', '2', '3', '4'].map((id) => ({ id }))));
     const result = await handleLiveryProfileIntent('prepare-livery', env, owner, form(uploadFields));
     expect(result).toMatchObject({ ok: false, status: 409, code: 'error_LIMIT_REACHED' });
     expect(calls).toHaveLength(1);
-    expect(decodeURIComponent(calls[0].url)).toContain(
-      `season_id=eq.${SEASON_18}&car_name=eq.Audi RS3 LMS Gen2 TCR`,
-    );
+    expect(calls[0].url).toContain(`season_id=eq.${SEASON_18}&limit=4`);
+    expect(calls[0].url).not.toContain('car_name=');
   });
 
   it('prepare-livery refuses a wrong extension or an oversized file without a request', async () => {
@@ -310,7 +325,7 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const calls = stubFetch((call) =>
       call.url.includes('/rest/v1/')
-        ? respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds one livery per car' }, 400)
+        ? respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds four liveries' }, 400)
         : respond([]),
     );
     const result = await handleLiveryProfileIntent(
@@ -439,11 +454,9 @@ describe('the row intents (FR5.6, FR5.7, FR5.11)', () => {
     expect(result).toMatchObject({ ok: false, status: 404, code: 'error_NOT_FOUND' });
   });
 
-  it('set-livery-season maps the one-per-car limit', async () => {
+  it('set-livery-season maps the season limit', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    stubFetch(() =>
-      respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds one livery per car' }, 400),
-    );
+    stubFetch(() => respond({ code: 'P0001', message: 'LIMIT_REACHED: a season holds four liveries' }, 400));
     const result = await handleLiveryProfileIntent(
       'set-livery-season',
       env,
@@ -451,6 +464,42 @@ describe('the row intents (FR5.6, FR5.7, FR5.11)', () => {
       form({ livery_id: LIVERY_ID, season_id: SEASON_17 }),
     );
     expect(result).toMatchObject({ ok: false, status: 409, code: 'error_LIMIT_REACHED' });
+  });
+
+  it.each([
+    ['  Night Shift ', 'Night Shift'],
+    ['   ', null],
+    ['', null],
+  ])('set-livery-name saves %j as %j', async (typed, stored) => {
+    const calls = stubFetch(() => respond([{ id: LIVERY_ID }]));
+    const result = await handleLiveryProfileIntent(
+      'set-livery-name',
+      env,
+      owner,
+      form({ livery_id: LIVERY_ID, livery_name: typed }),
+    );
+    expect(result).toMatchObject({ ok: true, message: 'Livery name saved.' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ method: 'PATCH', body: { name: stored } });
+  });
+
+  it('set-livery-name refuses a long name or a bad id without a request', async () => {
+    const calls = stubFetch(() => respond([]));
+    const long = await handleLiveryProfileIntent(
+      'set-livery-name',
+      env,
+      owner,
+      form({ livery_id: LIVERY_ID, livery_name: 'x'.repeat(41) }),
+    );
+    expect(long).toMatchObject({ ok: false, message: 'A livery name can be at most 40 characters.' });
+    const missing = await handleLiveryProfileIntent(
+      'set-livery-name',
+      env,
+      owner,
+      form({ livery_id: 'nope', livery_name: 'x' }),
+    );
+    expect(missing).toMatchObject({ ok: false, status: 404 });
+    expect(calls).toHaveLength(0);
   });
 
   it('set-livery-active calls the database function', async () => {

@@ -1,13 +1,14 @@
 ---
 export const prerender = false;
 
-import NewsCard from '../../components/NewsCard.astro';
+import HomeNewsCard from '../../components/HomeNewsCard.astro';
 import UpcomingEventCard from '../../components/UpcomingEventCard.astro';
 import CarLogos from '../../components/CarLogos.astro';
 import TeamLogo from '../../components/TeamLogo.astro';
 import DriverFlag from '../../components/DriverFlag.astro';
 import DriverLink from '../../components/DriverLink.astro';
 import PodiumTile from '../../components/PodiumTile.astro';
+import { lastRaceHeadings } from '../../lib/home/lastRace';
 import { podiumLayout } from '../../lib/home/podium';
 import { getNewsPosts, resolveSupabaseEnv } from '../../lib/db/client';
 import { getChampionshipRoundNumbers, getUpcomingEvents } from '../../lib/db/events';
@@ -54,9 +55,7 @@ import { getReportingWindowForRound, getReportingPeriodHours, isReportingOpen, i
 
 const supabaseEnv = resolveSupabaseEnv(Astro.locals);
 
-// Fetch 16 rather than the 4 this page used to show: 1 goes into the new
-// hero-row "latest story" slot, the other 15 fill the plain text "more news"
-// list right below it (see the template below).
+// 16 stories: the newest 5 take turns in the news card and the other 11 are the More News list below it.
 let latestNews: Awaited<ReturnType<typeof getNewsPosts>> = [];
 let upcomingEvents: Awaited<ReturnType<typeof getUpcomingEvents>> = [];
 // Just for eventImageUrl() below, so a layout's own image (once one's on
@@ -106,7 +105,7 @@ const loadSeasonLogos = async () => {
   }
 };
 
-// Bulk "fetch once, map by id", as news/index.astro does; only the featured post shows tags.
+// Bulk "fetch once, map by id", as news/index.astro does; only the news card shows tags.
 let tagsByPostId = new Map<string, NewsTag[]>();
 const loadNewsTags = async () => {
   try {
@@ -216,8 +215,19 @@ await Promise.all([
   loadStandingsRefs(),
 ]);
 
-const featuredNews = latestNews[0] ?? null;
-const moreNews = latestNews.slice(1, 16);
+const cycledNews = latestNews.slice(0, 5);
+const moreNews = latestNews.slice(5);
+// As in Nav.astro: the season's own logos, else the static one.
+const seriesSeason = currentSeason(seasons);
+const seriesLogo: SeasonLogoPair = seriesSeason?.logo_url
+  ? { dark: seriesSeason.logo_url, light: seriesSeason.logo_url_light }
+  : { dark: '/logos/atc18-white.png', light: null };
+
+const broadcast =
+  previousBroadcast && broadcastEmbedUrl
+    ? { subsessionId: previousBroadcast.subsession_id, subtitle: broadcastSubtitle, embedUrl: broadcastEmbedUrl }
+    : null;
+const lastRace = lastRaceHeadings(previousResult, broadcast);
 
 // The Previous Result card opens on the first race session, else the first session on file (Logan).
 const defaultPreviousResultSessionKey =
@@ -324,20 +334,21 @@ const leadersReady = seasonLeaders?.status === 'ok';
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
 ---
 
-    <div class="mx-auto mt-6 grid max-w-6xl gap-12 lg:grid-cols-2 lg:items-start lg:gap-16">
-      <!-- min-w-0 on both grid columns: a grid item's `min-width: auto` takes a `w-full` image's
+    <!-- In phone order: news, next event, last race, standings. From lg up, news fills the left column beside the events
+         and standings, and the last race runs across below them. -->
+    <div class="mx-auto mt-6 grid max-w-6xl gap-12 lg:grid-cols-2 lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-x-16">
+      <!-- min-w-0 on every grid cell: a grid item's `min-width: auto` takes a `w-full` image's
            intrinsic size, which pushed the page wider than the viewport on mobile. -->
-      <div class="min-w-0">
+      <div class="min-w-0 lg:row-span-2">
         <!-- The page's one <h1>, styled like the Standings heading. -->
         <h1 class="sr-only">Featured Story</h1>
 
-        {featuredNews ? (
-          <NewsCard
-            post={featuredNews}
-            index={0}
-            sizes="(min-width: 1024px) 520px, calc(100vw - 48px)"
+        {cycledNews.length > 0 ? (
+          <HomeNewsCard
+            posts={cycledNews}
             logoBySeasonLabel={logoBySeasonLabel}
             tagsByPostId={tagsByPostId}
+            seriesLogo={seriesLogo}
           />
         ) : (
           <p class="reveal text-sm text-white/50" style="transition-delay: 80ms">
@@ -361,8 +372,8 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
                       href={`/news/${post.slug}`}
                       class="flex items-baseline justify-between gap-4 py-3 text-white/80 transition hover:text-white"
                     >
-                      <span class="truncate font-semibold">{post.title}</span>
-                      <span class="flex-none text-xs text-white/40">{formatDate(post.published_at)}</span>
+                      <span class="min-w-0 truncate font-semibold" title={post.title}>{post.title}</span>
+                      <span class="flex-none whitespace-nowrap text-xs text-white/40">{formatDate(post.published_at)}</span>
                     </a>
                   </li>
                 ))}
@@ -373,7 +384,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
         </div>
       </div>
 
-      <div class="min-w-0">
+      <div class="min-w-0 lg:col-start-2">
         <h2 class="sr-only">Upcoming Events</h2>
 
         {upcomingEvents.length === 0 && (
@@ -402,140 +413,164 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
             </a>
           </div>
         )}
+      </div>
 
-        <div class="mt-12">
-          {!previousResult ? (
-            <>
-              <h2 class="mb-6 font-display text-3xl">Previous Result</h2>
-              <p class="text-sm text-white/50">No results yet.</p>
-            </>
-          ) : (
-            <>
-              {previousResult.sessions.length === 0 ? (
-                <>
-                  <h2 class="mb-6 font-display text-3xl">Previous Result</h2>
-                  <p class="text-sm text-white/50">No classified results yet.</p>
-                </>
-              ) : (
-                <div data-previous-result-widget>
-                  <!-- Title left, filters right (Logan): a session dropdown and, per session, its own
-                       result-type <select> (team tabs exist only on races); JS shows the active one, as
-                       in the Standings widget. -->
-                  <div class="flex flex-wrap items-center justify-between gap-3">
-                    <h2 class="font-display text-3xl">Previous Result</h2>
+      <section class="min-w-0 lg:col-span-2 lg:row-start-3" data-testid="last-race">
+        {lastRace.title && <h2 class="font-display text-4xl">{lastRace.title}</h2>}
+        {lastRace.subtitle && <p class="mt-1 text-sm text-white/50">{lastRace.subtitle}</p>}
+        {!previousResult && !broadcast && <p class="mt-4 text-sm text-white/50">No results yet.</p>}
 
-                    <div class="flex flex-wrap justify-end gap-2">
-                      <select
-                        data-session-select
-                        class="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white outline-none transition hover:bg-white/10 focus:border-brand-primary"
-                      >
-                        {previousResult.sessions.map((session) => (
-                          <option value={session.key} selected={session.key === defaultPreviousResultSessionKey} class="bg-brand-ink text-white">
-                            {session.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      {previousResult.sessions.map((session) => (
-                        <select
-                          data-result-type-select
-                          data-session={session.key}
-                          class={`rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white outline-none transition hover:bg-white/10 focus:border-brand-primary ${session.key === defaultPreviousResultSessionKey ? '' : 'hidden'}`}
-                        >
-                          {session.tabs.map((tab, j) => (
-                            <option value={tab.key} selected={j === 0} class="bg-brand-ink text-white">
-                              {tab.label}
-                            </option>
-                          ))}
-                        </select>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Fixed height: the podium and the 5-row team list fill the same box as the old 5 driver rows. */}
-                  <div class="mt-4 h-[16.5rem] overflow-hidden rounded-xl border border-white/10 bg-brand-ink">
-                    {previousResult.sessions.map((session) => (
-                      <div data-session-panel={session.key} class={session.key === defaultPreviousResultSessionKey ? '' : 'hidden'}>
-                        {session.tabs.map((tab, j) => (
-                          <ol data-result-panel={tab.key} class={j === 0 ? '' : 'hidden'}>
-                            {tab.rows.length === 0 ? (
-                              <li class="p-4 text-sm text-white/50">No results yet.</li>
-                            ) : tab.type === 'driver' ? (
-                              <>
-                                <li class="grid grid-cols-3 items-end gap-2 border-b border-white/5 px-3 pb-3 pt-3">
-                                  {podiumLayout(tab.rows).tiles.map(({ place, row }) => (
-                                    <PodiumTile
-                                      place={place}
-                                      row={row}
-                                      className={row.classId != null ? classes.find((c) => c.id === row.classId)?.name : undefined}
-                                    />
-                                  ))}
-                                </li>
-                                {podiumLayout(tab.rows).rest.map(({ row }) => {
-                                const rowClassName = row.classId != null ? classes.find((c) => c.id === row.classId)?.name : undefined;
-                                return (
-                                  <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
-                                    <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position ?? '—'}</span>
-                                    {/* "F. Lastname": this card is narrow at every width. */}
-                                    <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">
-                                      <DriverLink id={row.driver.id} hidden={row.driver.is_hidden}>{shortDriverName(row.driver.name)}</DriverLink>
-                                      {row.driver.car_number !== null && <span class="text-white/40"> {carNumberLabel(row.driver)}</span>}
-                                    </span>
-                                    {/* Flag / car / team sit in FIXED-WIDTH slots, same as ResultsTable.astro's row: a driver with no flag, car or team still gets an empty slot, so everything else lines up row to row. All three hidden on phones, where they crowd this narrow card. */}
-                                    <span class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-result-flag">
-                                      <DriverFlag nationality1={row.driver.nationality_1} nationality2={row.driver.nationality_2} />
-                                    </span>
-                                    <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
-                                      {row.car && <TeamLogo name={row.car.name} logoUrl={row.car.logoUrl} size="h-5 w-5" tint />}
-                                    </span>
-                                    <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
-                                      {row.team && <TeamLogo name={row.team.name} logoUrl={row.team.logoUrl} size="h-5 w-5" />}
-                                    </span>
-                                    {rowClassName && (
-                                      <span class={classTagFull(rowClassName)}>
-                                        {rowClassName}
-                                      </span>
-                                    )}
-                                    <span class="w-[4.5rem] flex-none text-right text-sm tabular-nums text-white/60">{row.metricLabel}</span>
-                                  </li>
-                                );
-                              })}
-                              </>
-                            ) : (
-                              tab.rows.map((row) => (
-                                <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
-                                  <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position}</span>
-                                  <TeamLogo name={row.teamName} logoUrl={row.teamLogoUrl} size="h-6 w-6" />
-                                  <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{row.teamName}</span>
-                                  <span class="w-[4.5rem] flex-none text-right text-sm tabular-nums text-white/60">{row.points} pts</span>
-                                </li>
-                              ))
-                            )}
-                          </ol>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </div>
+        <div class={`grid gap-12 lg:gap-x-16 ${lastRace.title ? 'mt-6' : ''} ${previousResult && broadcast ? 'lg:grid-cols-2' : ''}`}>
+          {broadcast && (
+            <div class="min-w-0">
+              <h3 class="font-display text-3xl">{lastRace.broadcastTitle}</h3>
+              {lastRace.broadcastSubtitle && (
+                <p class="mt-1 text-sm text-white/50" data-testid="broadcast-subtitle">{lastRace.broadcastSubtitle}</p>
               )}
-            </>
-          )}
-
-          {previousResult && (
-            <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-              <a href={`/results/${previousResult.subsessionId}`} class="text-white/60 hover:text-white">
-                Full race result &rarr;
-              </a>
-              {previousIncidentLink && (
-                <a href={previousIncidentLink.href} class="text-white/60 hover:text-white">
-                  {previousIncidentLink.label} &rarr;
+              <div class="mt-4 aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+                <iframe
+                  class="h-full w-full"
+                  src={broadcast.embedUrl}
+                  title={lastRace.broadcastTitle}
+                  loading="lazy"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowfullscreen
+                ></iframe>
+              </div>
+              {/* The result beside it has the same link when both are from one round. */}
+              {broadcast.subsessionId !== previousResult?.subsessionId && (
+                <a href={`/results/${broadcast.subsessionId}`} class="mt-4 inline-block text-sm text-white/60 hover:text-white">
+                  Full race result &rarr;
                 </a>
               )}
             </div>
           )}
-        </div>
 
-        <div class="mt-12">
+          {previousResult && (
+            <div class="min-w-0">
+              {previousResult.sessions.length === 0 ? (
+                <>
+                  <h3 class="font-display text-3xl">Previous Result</h3>
+                  <p class="mt-4 text-sm text-white/50">No classified results yet.</p>
+                </>
+              ) : (
+              <div data-previous-result-widget>
+                <!-- Title left, filters right (Logan): a session dropdown and, per session, its own
+                     result-type <select> (team tabs exist only on races); JS shows the active one, as
+                     in the Standings widget. -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <h3 class="font-display text-3xl">Previous Result</h3>
+
+                  <div class="flex flex-wrap justify-end gap-2">
+                    <select
+                      data-session-select
+                      class="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white outline-none transition hover:bg-white/10 focus:border-brand-primary"
+                    >
+                      {previousResult.sessions.map((session) => (
+                        <option value={session.key} selected={session.key === defaultPreviousResultSessionKey} class="bg-brand-ink text-white">
+                          {session.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    {previousResult.sessions.map((session) => (
+                      <select
+                        data-result-type-select
+                        data-session={session.key}
+                        class={`rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white outline-none transition hover:bg-white/10 focus:border-brand-primary ${session.key === defaultPreviousResultSessionKey ? '' : 'hidden'}`}
+                      >
+                        {session.tabs.map((tab, j) => (
+                          <option value={tab.key} selected={j === 0} class="bg-brand-ink text-white">
+                            {tab.label}
+                          </option>
+                        ))}
+                      </select>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Fixed height: the podium and the 5-row team list fill the same box as the old 5 driver rows. */}
+                <div class="mt-4 h-[16.5rem] overflow-hidden rounded-xl border border-white/10 bg-brand-ink">
+                  {previousResult.sessions.map((session) => (
+                    <div data-session-panel={session.key} class={session.key === defaultPreviousResultSessionKey ? '' : 'hidden'}>
+                      {session.tabs.map((tab, j) => (
+                        <ol data-result-panel={tab.key} class={j === 0 ? '' : 'hidden'}>
+                          {tab.rows.length === 0 ? (
+                            <li class="p-4 text-sm text-white/50">No results yet.</li>
+                          ) : tab.type === 'driver' ? (
+                            <>
+                              <li class="grid grid-cols-3 items-end gap-2 border-b border-white/5 px-3 pb-3 pt-3">
+                                {podiumLayout(tab.rows).tiles.map(({ place, row }) => (
+                                  <PodiumTile
+                                    place={place}
+                                    row={row}
+                                    className={row.classId != null ? classes.find((c) => c.id === row.classId)?.name : undefined}
+                                  />
+                                ))}
+                              </li>
+                              {podiumLayout(tab.rows).rest.map(({ row }) => {
+                              const rowClassName = row.classId != null ? classes.find((c) => c.id === row.classId)?.name : undefined;
+                              return (
+                                <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
+                                  <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position ?? '—'}</span>
+                                  {/* "F. Lastname": this card is narrow at every width. */}
+                                  <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">
+                                    <DriverLink id={row.driver.id} hidden={row.driver.is_hidden}>{shortDriverName(row.driver.name)}</DriverLink>
+                                    {row.driver.car_number !== null && <span class="text-white/40"> {carNumberLabel(row.driver)}</span>}
+                                  </span>
+                                  {/* Flag / car / team sit in FIXED-WIDTH slots, same as ResultsTable.astro's row: a driver with no flag, car or team still gets an empty slot, so everything else lines up row to row. All three hidden on phones, where they crowd this narrow card. */}
+                                  <span class="hidden h-5 w-6 flex-none items-center justify-center sm:flex" data-testid="home-result-flag">
+                                    <DriverFlag nationality1={row.driver.nationality_1} nationality2={row.driver.nationality_2} />
+                                  </span>
+                                  <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
+                                    {row.car && <TeamLogo name={row.car.name} logoUrl={row.car.logoUrl} size="h-5 w-5" tint />}
+                                  </span>
+                                  <span class="hidden h-5 w-5 flex-none items-center justify-center sm:flex">
+                                    {row.team && <TeamLogo name={row.team.name} logoUrl={row.team.logoUrl} size="h-5 w-5" />}
+                                  </span>
+                                  {rowClassName && (
+                                    <span class={classTagFull(rowClassName)}>
+                                      {rowClassName}
+                                    </span>
+                                  )}
+                                  <span class="w-[4.5rem] flex-none text-right text-sm tabular-nums text-white/60">{row.metricLabel}</span>
+                                </li>
+                              );
+                            })}
+                            </>
+                          ) : (
+                            tab.rows.map((row) => (
+                              <li class="list-row flex items-center gap-3 border-b border-white/5 px-4 last:border-none">
+                                <span class="w-5 flex-none text-center font-display text-lg text-white/50">{row.position}</span>
+                                <TeamLogo name={row.teamName} logoUrl={row.teamLogoUrl} size="h-6 w-6" />
+                                <span class="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{row.teamName}</span>
+                                <span class="w-[4.5rem] flex-none text-right text-sm tabular-nums text-white/60">{row.points} pts</span>
+                              </li>
+                            ))
+                          )}
+                        </ol>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              )}
+              <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                <a href={`/results/${previousResult.subsessionId}`} class="text-white/60 hover:text-white">
+                  Full race result &rarr;
+                </a>
+                {previousIncidentLink && (
+                  <a href={previousIncidentLink.href} class="text-white/60 hover:text-white">
+                    {previousIncidentLink.label} &rarr;
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div class="min-w-0 lg:col-start-2 lg:row-start-2">
         {standingsTabs.length === 0 ? (
           <>
             <h2 class="mb-6 font-display text-3xl">Standings</h2>
@@ -719,27 +754,3 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
         )}
       </div>
     </div>
-    </div>
-
-    {broadcastEmbedUrl && previousBroadcast && (
-      <div class="mx-auto mt-16 max-w-6xl">
-        <h2 class="font-display text-3xl">Previous Broadcast</h2>
-        {/* Hidden on phones (BR4.3); the margin moves to the video so the gap under the title stays. */}
-        <p class="mb-6 mt-1 hidden text-sm text-white/50 sm:block" data-testid="broadcast-subtitle">
-          {broadcastSubtitle}
-        </p>
-        <div class="mt-6 aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black sm:mt-0">
-          <iframe
-            class="h-full w-full"
-            src={broadcastEmbedUrl}
-            title="Previous Broadcast"
-            loading="lazy"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowfullscreen
-          ></iframe>
-        </div>
-        <a href={`/results/${previousBroadcast.subsession_id}`} class="mt-3 inline-block text-sm text-white/60 hover:text-white">
-          Full race result &rarr;
-        </a>
-      </div>
-    )}

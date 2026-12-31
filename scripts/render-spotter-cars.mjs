@@ -1,7 +1,7 @@
 /**
  * Makes the Spotter Guide's car pictures. Run it on a PC with iRacing open (docs/spotter-guide.md):
  *   npm run spotter
- * It asks the site which active liveries need a picture, has iRacing draw each one, and sends the pictures back.
+ * It asks the site which liveries need a picture, has iRacing draw each one, and sends the pictures back.
  * Paint files are kept only in a temporary folder that is removed at the end.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';

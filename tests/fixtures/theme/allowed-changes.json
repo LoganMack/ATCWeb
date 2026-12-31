@@ -310,5 +310,15 @@
     "file": "src/components/ProfileHeader.astro",
     "classes": ["[.light_&]:drop-shadow-[0_10px_8px_rgb(11_11_14/0.28)]", "absolute", "bottom-2", "drop-shadow-[0_10px_8px_rgb(0_0_0/0.55)]", "h-auto", "lg:right-4", "lg:w-[20rem]", "max-w-[85%]", "md:bottom-3.5", "md:right-3", "md:w-[15rem]", "right-2", "w-[17.5rem]", "xl:w-[25.625rem]"],
     "reason": "The car on the profile header's class-colour block casts a shadow, lighter in the light theme (driver profile header, design 3, the owner's choice)."
+  },
+  {
+    "file": "src/scripts/cycle.ts",
+    "classes": ["cycle-marker"],
+    "reason": "New dots under the homepage news card and a driver's liveries, showing which one is up (homepage-liveries-banner BR6.3)."
+  },
+  {
+    "file": "src/components/LiveriesPanel.astro",
+    "classes": ["btn", "btn-neutral", "btn-sm", "disabled:cursor-default", "disabled:opacity-100"],
+    "reason": "The active livery's button reads Active and cannot be pressed, but is a status to read, so it is not faded (homepage-liveries-banner, the owner's request)."
   }
 ]
