@@ -1,7 +1,8 @@
 -- Driver number text fixtures for 20261231120000_driver_number_text.sql: numbers that keep their leading zeroes
 -- while 4, 04 and 004 stay one number. Saves with and without a text, uniqueness for drivers and within a
 -- season, the Inactive takeover, a mismatched text, website and Discord sign-ups, approval, the readers
--- (masked for hidden drivers), the grants, and the Spotter Guide fingerprint (N01-N12).
+-- (masked for hidden drivers), the grants, the Spotter Guide fingerprint, and past seasons
+-- keeping their number when the current one changes (N01-N13).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/driver-number-text-fixtures.sql
@@ -387,6 +388,80 @@ begin
   perform number_fixture.expect('N12 the season''s own form wins', (select car_number || ' ' || fingerprint
     from public.spotter_render_jobs() where livery_id = v_livery), '12 ' || c_plain);
   raise notice 'ok N12 Spotter Guide pictures';
+end $$;
+rollback to savepoint fixture;
+
+-- N13 Changing the current number leaves past seasons alone (20270103120000_keep_past_season_numbers.sql).
+create function number_fixture.raced(p_round bigint, p_driver text, p_season uuid) returns void language plpgsql as $$
+begin
+  insert into public.curated_rounds (subsession_id, start_time, track_name, season_id) values (p_round, now(), 'Nt', p_season)
+  on conflict do nothing;
+  perform set_config('atc.scoring_writer', 'on', true);
+  insert into public.race_score_results (subsession_id, race_number, driver_id, season_id, class_id, finish_position, classified, dsq,
+    raw_position, raw_class_position, raw_finish_points, raw_class_points, raw_finesse_bonus, raw_pole_bonus,
+    raw_aggression_bonus, raw_lap_led_bonus, raw_fewest_incidents_bonus, raw_fastest_lap_bonus,
+    raw_sprint_sweep_bonus, raw_overall_total, raw_class_total, final_position, final_class_position,
+    final_finish_points, final_class_points, final_finesse_bonus, final_pole_bonus, final_aggression_bonus,
+    final_lap_led_bonus, final_fewest_incidents_bonus, final_fastest_lap_bonus, final_sprint_sweep_bonus,
+    final_points_deduction, final_overall_total, final_class_total, penalised, scored_at)
+  select p_round, 1, d.id, p_season, d.class_id, 1, true, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, now()
+  from public.drivers d where d.name = p_driver;
+  perform set_config('atc.scoring_writer', 'off', true);
+end;
+$$;
+-- A driver's saved season numbers: '9971:04,9972:9'.
+create function number_fixture.saved(p_driver text) returns text language sql as $$
+  select coalesce(string_agg(s.number || ':' || n.car_number_text, ',' order by s.number), 'none')
+  from public.driver_season_car_numbers n
+  join public.seasons s on s.id = n.season_id join public.drivers d on d.id = n.driver_id
+  where d.name = p_driver;
+$$;
+
+do $$
+declare
+  c_admin constant text := '61000000-0000-4000-8000-000000000001';
+  s1 constant uuid := '66000000-0000-4000-8000-000000000001';
+  s2 constant uuid := '66000000-0000-4000-8000-000000000002';
+  s3 constant uuid := '66000000-0000-4000-8000-000000000003';
+  s4 constant uuid := '66000000-0000-4000-8000-000000000004';
+  v_set text := 'select public.set_driver_car_number((select id from public.drivers where name = %L), %s, %L)::text';
+begin
+  update public.seasons set is_current = false where is_current;
+  insert into public.seasons (id, number, name, is_current) values
+    (s1, 9971, 'ATC9971', false), (s2, 9972, 'ATC9972', false), (s3, 9973, 'ATC9973', false), (s4, 9974, 'ATC9974', true);
+  perform number_fixture.raced(990001, 'Zed Four', s1);
+  perform number_fixture.raced(990002, 'Zed Four', s2);
+  perform number_fixture.raced(990003, 'Zed Four', s3);
+  perform number_fixture.raced(990004, 'Zed Four', s4);
+  perform number_fixture.raced(990001, 'Ida Idle', s1);
+  -- Season 2 was only a test round; season 3 has a number of its own.
+  insert into public.round_overrides (subsession_id, is_test) values (990002, true)
+  on conflict (subsession_id) do update set is_test = true;
+  insert into public.driver_season_car_numbers (driver_id, season_id, car_number)
+  select id, s3, 88 from public.drivers where name = 'Zed Four';
+  -- Nia Nought never raced season 1, so her row for it means nothing.
+  insert into public.driver_season_car_numbers (driver_id, season_id, car_number)
+  select id, s1, 4 from public.drivers where name = 'Nia Nought';
+
+  perform number_fixture.expect('N13 changed', number_fixture.text_as(c_admin, format(v_set, 'Zed Four', 55, '55')), '');
+  perform number_fixture.expect('N13 the old number stays, as typed', number_fixture.saved('Zed Four'), '9971:04,9973:88');
+  perform number_fixture.expect('N13 a meaningless row made way', number_fixture.saved('Nia Nought'), 'none');
+  perform number_fixture.text_as(c_admin, format(v_set, 'Zed Four', 88, '88'));
+  perform number_fixture.text_as(c_admin, format(v_set, 'Zed Four', 90, '90'));
+  perform number_fixture.expect('N13 a matching number is not followed', number_fixture.saved('Zed Four'), '9971:04,9973:88');
+
+  -- Taken from an Inactive driver, who keeps it in the season they raced with it.
+  perform number_fixture.expect('N13 taken', number_fixture.text_as(c_admin, format(v_set, 'Zed Four', 7, '7')), '');
+  perform number_fixture.expect('N13 the holder', number_fixture.held('Ida Idle') || ' ' || number_fixture.saved('Ida Idle'), '-/- 9971:007');
+
+  -- Someone who raced the season holds the number there: theirs stays.
+  perform number_fixture.raced(990001, 'Pia Plain', s1);
+  insert into public.driver_season_car_numbers (driver_id, season_id, car_number)
+  select id, s1, 12 from public.drivers where name = 'Nia Nought';
+  perform number_fixture.raced(990001, 'Nia Nought', s1);
+  perform number_fixture.expect('N13 a clash', number_fixture.text_as(c_admin, format(v_set, 'Pia Plain', 13, '13')), '');
+  perform number_fixture.expect('N13 a clash saves nothing', number_fixture.saved('Pia Plain') || ' ' || number_fixture.saved('Nia Nought'), 'none 9971:12');
+  raise notice 'ok N13 past seasons keep their number';
 end $$;
 rollback to savepoint fixture;
 

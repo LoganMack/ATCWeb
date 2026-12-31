@@ -145,8 +145,16 @@ describe('planSectionSave', () => {
       changes: [
         { seasonId: 's12', original: null, target: 4, typed: 4, originalText: null, targetText: '4' },
         { seasonId: 's10', original: 4, target: 4, typed: 4, originalText: '4', targetText: '004' },
-        { seasonId: 's9', original: 4, target: null, typed: 4, originalText: '4', targetText: null },
+        { seasonId: 's9', original: 4, target: 4, typed: 4, originalText: '4', targetText: '04' },
       ],
+    });
+  });
+
+  it('keeps a saved number that matches the current one, so changing that later leaves it alone', () => {
+    const rows = [row('s10', '7', '7'), row('s9', '7', '12'), row('s8', '7')];
+    expect(planSectionSave('number', rows, numbers)).toEqual({
+      ok: true,
+      changes: [{ seasonId: 's9', original: 12, target: 7, typed: 7, originalText: '12', targetText: '7' }],
     });
   });
 

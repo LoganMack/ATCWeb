@@ -30,7 +30,7 @@ const chip = 'rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-w
   data-home-news
   data-testid="home-news"
 >
-  <div class="cycle-content" data-home-news-stories>
+  <div class="cycle-content cycle-stack" data-home-news-stories>
     {posts.map((post, i) => {
       const srcset = resizedImageSrcset(post.cover_image_url, COVER_WIDTHS);
       const seasonLogo = post.season_label ? logoBySeasonLabel.get(post.season_label) : undefined;
@@ -42,7 +42,7 @@ const chip = 'rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-w
               <img
                 src={resizedImageUrl(post.cover_image_url, { width: 960 })}
                 srcset={srcset ?? undefined}
-                sizes={srcset ? '(min-width: 1024px) 520px, calc(100vw - 48px)' : undefined}
+                sizes={srcset ? '(min-width: 1430px) 660px, (min-width: 1024px) calc(50vw - 56px), calc(100vw - 48px)' : undefined}
                 alt=""
                 class="absolute inset-0 h-full w-full bg-brand-ink object-cover transition duration-500 group-hover:scale-105"
                 loading={i === 0 ? 'eager' : 'lazy'}

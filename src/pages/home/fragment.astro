@@ -336,7 +336,7 @@ Astro.response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-re
 
     <!-- In phone order: news, next event, last race, standings. From lg up, news fills the left column beside the events
          and standings, and the last race runs across below them. -->
-    <div class="mx-auto mt-6 grid max-w-6xl gap-12 lg:grid-cols-2 lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-x-16">
+    <div class="mx-auto mt-6 grid max-w-[86.4rem] gap-12 lg:grid-cols-2 lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-x-16">
       <!-- min-w-0 on every grid cell: a grid item's `min-width: auto` takes a `w-full` image's
            intrinsic size, which pushed the page wider than the viewport on mobile. -->
       <div class="min-w-0 lg:row-span-2">

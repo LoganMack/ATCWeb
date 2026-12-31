@@ -606,6 +606,12 @@ h4 {
   transform: translateY(0);
 }
 
+/* Each .reveal stacks by itself, so an open dropdown list would lie under the section after it. */
+:where(.reveal:has([role='combobox'][aria-expanded='true'])) {
+  position: relative;
+  z-index: 10;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -1695,6 +1701,15 @@ tr[data-driver-link]:focus-visible .driver-row-name {
 }
 .cycle-content {
   touch-action: pan-y;
+}
+/* src/scripts/cycleSwap.ts: the item going lies over the space of the one coming, so the box keeps its height. */
+.cycle-stack {
+  position: relative;
+  overflow: hidden;
+}
+.cycle-leaving {
+  position: absolute;
+  inset: 0;
 }
 .cycle-marker {
   --dot-alpha: 0.4;

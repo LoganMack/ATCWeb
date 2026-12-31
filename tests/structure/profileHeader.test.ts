@@ -72,7 +72,7 @@ describe('the profile header', () => {
     );
     expect(block).toContain('aria-hidden="true"');
     expect(block).toContain("hasClassColour ? classColour : 'bg-white/10'");
-    expect(block).toMatch(/<img\s+src=\{car\}\s+alt=""/);
+    expect(block).toMatch(/<img\s+src=\{car\.url\}\s+alt=""/);
     expect(block).not.toMatch(/<a\b|<button\b|tabindex/);
     // Clipping belongs to the block: the icons' hover names and the kudos dialog must be able to leave the card.
     expect(
@@ -80,10 +80,15 @@ describe('the profile header', () => {
     ).not.toContain('overflow-hidden');
   });
 
+  it('puts the controls of several liveries outside the hidden block', () => {
+    expect(HEADER).toMatch(/<\/div>\s+\{cycles && \(\s+<CycleControls thing="livery"/);
+    expect(SHELL).toContain("import '../../scripts/headerCars';");
+  });
+
   it('loads the car with the other status reads, never for a private profile (BR8.3)', () => {
     const guarded = SHELL.slice(SHELL.indexOf('if (!loadError && driver && !privateProfile) {'));
-    expect(guarded).toContain('loadHeaderCar(supabaseEnv, driver, currentSeason.id)');
-    expect(SHELL.match(/loadHeaderCar\(/g)).toHaveLength(1);
+    expect(guarded).toContain('loadHeaderCars(supabaseEnv, driver, seasons)');
+    expect(SHELL.match(/loadHeaderCars\(/g)).toHaveLength(1);
   });
 });
 

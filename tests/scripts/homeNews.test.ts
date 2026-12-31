@@ -10,6 +10,8 @@ const covers = () => [...document.querySelectorAll<HTMLImageElement>('[data-home
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  // Changes are then instant; tests/scripts/cycleSwap.test.ts covers the movement.
+  Object.assign(Element.prototype, { animate: undefined });
   document.body.innerHTML = `<div data-home-news><div data-home-news-stories>${['One', 'Two']
     .map(
       (title, i) =>
@@ -52,4 +54,15 @@ it('plays from the start even when the device asks for less motion', () => {
   document.dispatchEvent(new Event('astro:page-load'));
   vi.advanceTimersByTime(CYCLE_MS);
   expect(stories().map((s) => s.hidden)).toEqual([true, false]);
+});
+
+it('slides even when the device asks for less motion', () => {
+  document.dispatchEvent(new Event('astro:before-swap'));
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const animate = vi.fn((_frames: Keyframe[]) => ({ cancel: () => undefined }));
+  Object.assign(Element.prototype, { animate });
+  delete document.querySelector<HTMLElement>('[data-home-news]')!.dataset.bound;
+  document.dispatchEvent(new Event('astro:page-load'));
+  vi.advanceTimersByTime(CYCLE_MS);
+  expect(animate.mock.calls.map(([frames]) => frames[1].transform)).toEqual(['translateX(-100%)', 'none']);
 });
