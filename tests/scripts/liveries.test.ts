@@ -208,6 +208,20 @@ describe('livery names', () => {
     expect(posts).toEqual([['set-livery-name', 'l1', '']]);
   });
 
+  it('keeps a saved name when other profile changes are discarded', async () => {
+    document.body.innerHTML = page({ l1: 'Old' });
+    answer(true);
+    type('l1', 'New');
+    box('l1').blur();
+    await settle();
+    document.querySelector('form')!.reset();
+    expect(box('l1').value).toBe('New');
+    box('l1').focus();
+    box('l1').blur();
+    await settle();
+    expect(posts).toHaveLength(1);
+  });
+
   it('keeps the typed name when it is refused, so it can be tried again', async () => {
     document.body.innerHTML = page({ l1: 'Old' });
     answer(false);

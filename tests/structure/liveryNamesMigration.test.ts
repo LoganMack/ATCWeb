@@ -26,6 +26,16 @@ describe('livery names and limit migration', () => {
     expect(sql).toContain(`char_length(name) between 1 and ${LIVERY_NAME_MAX}`);
   });
 
+  it("makes one account's changes take turns, so two uploads at once cannot pass the limit", () => {
+    expect(sql).toMatch(
+      /create trigger liveries_take_turn\s+before insert or update or delete on public\.liveries\s+for each statement execute function private\.liveries_take_turn\(\);/,
+    );
+    expect(sql).toContain("pg_advisory_xact_lock(hashtextextended('liveries:' || auth.uid()::text, 0))");
+    expect(sql).toMatch(
+      /pg_advisory_xact_lock\(hashtextextended\('liveries:' \|\| new\.profile_id::text, 0\)\);\s+select count\(\*\)/,
+    );
+  });
+
   it('lets an account write a name but not the active mark', () => {
     expect(sql).toContain('grant update (name) on table public.liveries to authenticated;');
     expect(sql).toContain('revoke update (is_active) on table public.liveries from authenticated;');

@@ -246,6 +246,8 @@ function rename(input: HTMLInputElement): void {
     const box = nameInput(id);
     if (!box || !result.ok) return;
     box.dataset.current = name;
+    // The box is in the profile's form, so discarding other changes resets it to this.
+    box.defaultValue = name;
     if (box.value.trim() === name) box.value = name;
   });
 }
