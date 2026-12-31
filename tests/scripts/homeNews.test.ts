@@ -44,3 +44,12 @@ it('hides a picture that cannot load, so the logo behind it shows', () => {
   covers()[0].dispatchEvent(new Event('error'));
   expect(covers().map((c) => c.hidden)).toEqual([true, false]);
 });
+
+it('plays from the start even when the device asks for less motion', () => {
+  document.dispatchEvent(new Event('astro:before-swap'));
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  delete document.querySelector<HTMLElement>('[data-home-news]')!.dataset.bound;
+  document.dispatchEvent(new Event('astro:page-load'));
+  vi.advanceTimersByTime(CYCLE_MS);
+  expect(stories().map((s) => s.hidden)).toEqual([true, false]);
+});

@@ -12,7 +12,7 @@ import {
   liveryPath,
   liveryCountLabel,
   liveryStatusMessage,
-  loadMyLiveries,
+  loadLiveries,
   mapLiveryDbError,
   parseLiveryImageType,
   parseLiveryName,
@@ -178,7 +178,7 @@ describe('grouping (FR5.2, FR5.8)', () => {
   });
 });
 
-describe('loadMyLiveries (FR5.5, FR5.8, NFR3)', () => {
+describe('loadLiveries (FR5.5, FR5.8, NFR3)', () => {
   const dbRow = {
     id: LIVERY_ID,
     season_id: SEASON_18,
@@ -203,7 +203,7 @@ describe('loadMyLiveries (FR5.5, FR5.8, NFR3)', () => {
         { path: `${USER_ID}/${LIVERY_ID}/thumb`, signedURL: '/object/sign/liveries/x?token=t' },
       ]);
     });
-    const data = await loadMyLiveries(env, owner);
+    const data = await loadLiveries(env, owner);
     expect(data?.groups[0].season.label).toBe('Season 18');
     expect(data?.groups[0].rows[0].thumbUrl).toBe(`${env.url}/storage/v1/object/sign/liveries/x?token=t`);
     expect(data?.defaultSeasonId).toBe(SEASON_18);
@@ -219,7 +219,7 @@ describe('loadMyLiveries (FR5.5, FR5.8, NFR3)', () => {
   it('answers null when the rows cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     stubFetch((call) => (call.url.includes('/rest/v1/seasons') ? respond([]) : respond({}, 500)));
-    expect(await loadMyLiveries(env, owner)).toBeNull();
+    expect(await loadLiveries(env, owner)).toBeNull();
   });
 });
 
@@ -314,6 +314,7 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
     expect(calls[0]).toMatchObject({ method: 'POST', url: `${env.url}/rest/v1/liveries` });
     expect(calls[0].body).toEqual({
       id: LIVERY_ID,
+      profile_id: owner.userId,
       season_id: SEASON_18,
       car_name: 'Audi RS3 LMS Gen2 TCR',
       tga_name: 'car_1.tga',

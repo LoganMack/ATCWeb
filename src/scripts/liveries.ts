@@ -1,4 +1,5 @@
-// The own profile's Liveries tab (profile-liveries FR5), imported by src/pages/drivers/[id].astro only. The
+// A driver's liveries (profile-liveries FR5), on their own profile and on their admin page; each page answers these posts for
+// its driver. The
 // browser reads the .tga, makes the thumbnail and preview, gzips the files and sends them straight to Storage
 // through signed links the page hands out (NFR4); downloads come back the same way and are unzipped here.
 // After each change the rows are re-read from the page, so the held profile fields are never touched. A livery's

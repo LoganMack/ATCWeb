@@ -28,7 +28,7 @@ import {
 } from '../../lib/raceInterviews';
 import {
   liveryStatusMessage,
-  loadMyLiveries,
+  loadLiveries,
   LIVERY_STATUS_PARAM,
   type LiveriesPanelData,
 } from '../../lib/liveries';
@@ -133,7 +133,7 @@ const interviewNotice = isOwner ? interviewStatusMessage(Astro.url.searchParams.
 // The Liveries view (profile-liveries FR5): only league drivers, which every owner here is (isOwner needs a
 // linked driver). Thumbnails are signed in one batch; nothing larger is read (NFR3).
 const liveriesPromise: Promise<LiveriesPanelData | null> =
-  isOwner && session ? loadMyLiveries(supabaseEnv, { accessToken: session.accessToken, userId: session.user.id }) : Promise.resolve(null);
+  isOwner && session ? loadLiveries(supabaseEnv, { accessToken: session.accessToken, userId: session.user.id }) : Promise.resolve(null);
 const liveryNotice = isOwner ? liveryStatusMessage(Astro.url.searchParams.get(LIVERY_STATUS_PARAM)) : null;
 const requestedTab = Astro.url.searchParams.get('tab');
 /** The driver's own view a link or a no-JavaScript action opens (src/scripts/driverProfile.ts). */

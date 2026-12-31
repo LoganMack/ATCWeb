@@ -31,7 +31,7 @@ const STAGE = '[data-spotter-stage]';
 function open(view: string): void {
   window.history.replaceState(null, '', `/spotter-guide?view=${view}`);
   document.body.innerHTML = `<div data-spotter><input data-spotter-search>
-    <select data-spotter-view><option value="cards"></option><option value="numbers"></option></select>
+    <select data-spotter-view><option value="cards"></option><option value="teams"></option><option value="numbers"></option></select>
     <div data-spotter-list>${tile('4', 'Ann', TWO)}${tile('61', 'Bob', [{ name: 'Solo', car: 'Audi', image: '/c.webp' }])}
       ${tile('7', 'Cy', [{ name: '', car: '', image: '' }])}</div>
     <section data-spotter-stage hidden>${details}<p data-spotter-picked></p></section>
@@ -87,6 +87,25 @@ describe('the popup', () => {
     expect(inside(POPUP, 'image').style.visibility).toBe('hidden');
     vi.advanceTimersByTime(CYCLE_MS);
     expect(inside(POPUP, 'image').style.visibility).toBe('');
+  });
+});
+
+describe('the teams', () => {
+  it('shows the logo before each team name, and its initials without one', () => {
+    open('teams');
+    const [ann, bob, cy] = tiles();
+    Object.assign(ann.dataset, { team: 'Tidewater Racing', teamId: 't', teamLogo: '/t.webp' });
+    Object.assign(bob.dataset, { team: 'Apex Racing Team', teamId: 'a' });
+    delete cy.dataset.teamId;
+    $<HTMLSelectElement>('[data-spotter-view]').value = 'teams';
+    $('[data-spotter-view]').dispatchEvent(new Event('change'));
+    const heads = [...document.querySelectorAll('.spotter-team h2')];
+    expect(heads.map((h) => h.textContent)).toEqual(['ARTApex Racing Team', 'Tidewater Racing', 'No team']);
+    const logo = heads[1].firstElementChild as HTMLImageElement;
+    expect([logo.getAttribute('src'), logo.alt]).toEqual(['/t.webp', '']);
+    logo.dispatchEvent(new Event('error'));
+    expect(heads[1].firstElementChild?.textContent).toBe('TR');
+    expect(heads[2].children).toHaveLength(1);
   });
 });
 

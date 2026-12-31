@@ -10,6 +10,7 @@ import type { Season } from './db/seasons';
 import { getFilterSeasons } from './seasonFilter';
 import { getTeamRosterWithTeamsForSeason } from './db/teams';
 import { driverHref } from './privacy';
+import { buildSeasonLogoMap, getAllTeamSeasonLogosSafe, resolveTeamLogo } from './results/rows';
 import {
   loadSeasonNumberBook,
   shownCarNumber,
@@ -53,7 +54,7 @@ export interface SpotterCar {
   /** Null for a hidden driver. */
   profileHref: string | null;
   className: string;
-  team: { id: string; name: string; colour: string | null } | null;
+  team: { id: string; name: string; colour: string | null; logoUrl: string | null } | null;
   nationality1: string | null;
   nationality2: string | null;
   /** At least one. The first is the car and picture the lists show. */
@@ -98,7 +99,7 @@ export function buildSpotterCars(input: {
   seasonDrivers: SeasonDriver[] | null;
   teams: {
     driver_id: string;
-    teams: { id: string; name: string; primary_color_hex: string | null } | null;
+    teams: { id: string; name: string; primary_color_hex: string | null; logo_url: string | null } | null;
   }[];
 }): SpotterCar[] {
   const liveriesOf = new Map<string, ShownLivery[]>();
@@ -130,7 +131,12 @@ export function buildSpotterCars(input: {
           profileHref: driverHref(driver),
           className: seasonDriverOf?.get(driver.id)?.class_name ?? driver.driver_classes?.name ?? '',
           team: team
-            ? { id: team.id, name: team.name, colour: normaliseLogoColour(team.primary_color_hex) }
+            ? {
+                id: team.id,
+                name: team.name,
+                colour: normaliseLogoColour(team.primary_color_hex),
+                logoUrl: team.logo_url,
+              }
             : null,
           nationality1: driver.nationality_1,
           nationality2: driver.nationality_2,
@@ -157,7 +163,7 @@ export async function loadSpotterGuide(
   if (!season) return null;
   const isPast = season !== current;
   const seasonFilter = `season_id=eq.${encodeURIComponent(season.id)}`;
-  const [drivers, numbers, liveries, lastCars, teams] = await Promise.all([
+  const [drivers, numbers, liveries, lastCars, teams, seasonLogos] = await Promise.all([
     getDrivers(env),
     loadSeasonNumberBook(env),
     restGet<ShownLivery[]>(
@@ -171,7 +177,9 @@ export async function loadSpotterGuide(
         : 'driver_last_cars?select=driver_id,car_name',
     ),
     getTeamRosterWithTeamsForSeason(env, season.id),
+    getAllTeamSeasonLogosSafe(env),
   ]);
+  const logos = buildSeasonLogoMap(seasonLogos);
   return {
     seasons,
     season,
@@ -183,7 +191,10 @@ export async function loadSpotterGuide(
       liveries,
       lastCars,
       seasonDrivers: isPast ? lastCars : null,
-      teams,
+      teams: teams.map((r) => ({
+        ...r,
+        teams: r.teams && { ...r.teams, logo_url: resolveTeamLogo(r.teams, season.id, logos) },
+      })),
     }),
   };
 }

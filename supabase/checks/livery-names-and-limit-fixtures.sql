@@ -3,7 +3,8 @@
 -- the newest taking over when the active one is deleted or moved, and nothing when an account goes; Set Active by the
 -- owner and by others; no direct write of the mark; names (length, trimming, owner only, never in the fingerprint);
 -- clearing a name as an Admin, Staff or a driver; the guide's list per caller, in order, without a hidden driver; and
--- the grants (L01-L10).
+-- the grants (L01-L10). Then, for 20270101130000_admin_driver_liveries.sql, what a full Admin may do for a driver and
+-- Staff and other drivers may not: rows, files, the active mark, and the same limit (L11, L12).
 --
 -- Runs against an empty database rebuilt from supabase/migrations/ (CI job migrations-rebuild):
 --   psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -f supabase/checks/livery-names-and-limit-fixtures.sql
@@ -194,7 +195,7 @@ begin
   perform livery_fixture.text_as('o', format(v_sql, livery_fixture.lid(2)));
   perform livery_fixture.expect('L06 again changes nothing', livery_fixture.marks('A'), '1,2*,3');
   perform livery_fixture.expect('L06 another driver', livery_fixture.text_as('t', format(v_sql, livery_fixture.lid(3))), 'error P0001');
-  perform livery_fixture.expect('L06 an admin', livery_fixture.text_as('admin', format(v_sql, livery_fixture.lid(3))), 'error P0001');
+  perform livery_fixture.expect('L06 staff', livery_fixture.text_as('staff', format(v_sql, livery_fixture.lid(3))), 'error P0001');
   perform livery_fixture.expect('L06 a visitor', livery_fixture.text_as('anon', format(v_sql, livery_fixture.lid(3))), 'error 42501');
   perform livery_fixture.expect('L06 not by hand', livery_fixture.text_as('o',
     format('update public.liveries set is_active = false where id = %L returning ''ok''', livery_fixture.lid(2))), 'error 42501');
@@ -213,7 +214,7 @@ begin
   perform livery_fixture.expect('L07 untrimmed', livery_fixture.text_as('o', format(v_sql, ' Night ', livery_fixture.lid(1))), 'error 23514');
   perform livery_fixture.expect('L07 no name', livery_fixture.text_as('o', format('update public.liveries set name = null where id = %L returning coalesce(name, ''none'')', livery_fixture.lid(1))), 'none');
   perform livery_fixture.expect('L07 another driver', livery_fixture.text_as('t', format(v_sql, 'Mine', livery_fixture.lid(1))), null::text);
-  perform livery_fixture.expect('L07 an admin', livery_fixture.text_as('admin', format(v_sql, 'Mine', livery_fixture.lid(1))), null::text);
+  perform livery_fixture.expect('L07 staff', livery_fixture.text_as('staff', format(v_sql, 'Mine', livery_fixture.lid(1))), null::text);
   perform livery_fixture.expect('L07 not on upload', livery_fixture.text_as('o', format(
     'insert into public.liveries (id, season_id, tga_name, tga_size, name) values (%L, %L, ''x.tga'', 100, ''N'') returning ''ok''',
     livery_fixture.lid(4), livery_fixture.season('A'))), 'error 42501');
@@ -275,6 +276,72 @@ begin
     where proname in ('liveries_take_turn', 'liveries_before_write', 'liveries_promote_newest', 'set_my_livery_active', 'admin_clear_livery_name')
       and prosecdef and proconfig = array['search_path=""']), 5);
   raise notice 'ok L10 grants';
+end $$;
+rollback to savepoint fixture;
+
+-- Rows. Account t has no liveries; its files for 4 to 8 are in place.
+do $$
+declare
+  v_add text := 'insert into public.liveries (id, profile_id, season_id, tga_name, tga_size) values (%L, %L, %L, ''x.tga'', 100) returning driver_id::text';
+  v_t text := livery_fixture.who('t');
+  v_who text;
+begin
+  foreach v_who in array array['staff', 'o', 'anon'] loop
+    perform livery_fixture.expect('L11 upload by ' || v_who, livery_fixture.text_as(v_who,
+      format(v_add, livery_fixture.lid(4), v_t, livery_fixture.season('B'))), 'error 42501');
+  end loop;
+  perform livery_fixture.expect('L11 filed under the driver', livery_fixture.text_as('admin',
+    format(v_add, livery_fixture.lid(4), v_t, livery_fixture.season('B'))), '72000000-0000-4000-8000-000000000002');
+  insert into storage.objects (bucket_id, name)
+  select 'liveries', livery_fixture.who('staff') || '/' || livery_fixture.lid(9) || '/' || f from unnest(array['base.tga.gz', 'thumb', 'preview']) f;
+  perform livery_fixture.expect('L11 an account without a driver', livery_fixture.text_as('admin',
+    format(v_add, livery_fixture.lid(9), livery_fixture.who('staff'), livery_fixture.season('B'))), 'error 42501');
+  for n in 5..7 loop
+    perform livery_fixture.text_as('admin', format(v_add, livery_fixture.lid(n), v_t, livery_fixture.season('B')));
+  end loop;
+  perform livery_fixture.expect('L11 the first is active', livery_fixture.marks('B'), '4*,5,6,7');
+  perform livery_fixture.expect('L11 the same limit', livery_fixture.text_as('admin',
+    format(v_add, livery_fixture.lid(8), v_t, livery_fixture.season('B'))), 'error P0001');
+  perform livery_fixture.expect('L11 set active', livery_fixture.text_as('admin',
+    format('select public.set_my_livery_active(%L)::text', livery_fixture.lid(5))), '');
+  perform livery_fixture.expect('L11 swapped', livery_fixture.marks('B'), '4,5*,6,7');
+  perform livery_fixture.expect('L11 the other account kept its own', livery_fixture.marks('A'), '1*,2,3');
+  perform livery_fixture.expect('L11 no such livery', livery_fixture.text_as('admin',
+    format('select public.set_my_livery_active(%L)::text', livery_fixture.lid(9))), 'error P0001');
+  perform livery_fixture.expect('L11 name', livery_fixture.text_as('admin',
+    format('update public.liveries set name = ''Night'' where id = %L returning name', livery_fixture.lid(5))), 'Night');
+  perform livery_fixture.expect('L11 moved', livery_fixture.move('admin', 6, 'A'), 'ok');
+  perform livery_fixture.expect('L11 delete by staff', livery_fixture.text_as('staff',
+    format('delete from public.liveries where id = %L returning ''ok''', livery_fixture.lid(5))), null::text);
+  perform livery_fixture.expect('L11 delete', livery_fixture.text_as('admin',
+    format('delete from public.liveries where id = %L returning ''ok''', livery_fixture.lid(5))), 'ok');
+  perform livery_fixture.expect('L11 the newest left takes over', (select count(*)::int from public.liveries
+    where season_id = livery_fixture.season('B') and is_active), 1);
+  raise notice 'ok L11 an admin acting for a driver';
+end $$;
+rollback to savepoint fixture;
+
+-- Files.
+do $$
+declare
+  v_put text := 'insert into storage.objects (bucket_id, name) values (''liveries'', %L) returning ''ok''';
+  v_folder text := livery_fixture.who('t') || '/79000000-0000-4000-8000-000000000001/';
+  v_who text;
+begin
+  foreach v_who in array array['staff', 'o', 'anon'] loop
+    perform livery_fixture.expect('L12 put by ' || v_who, livery_fixture.text_as(v_who, format(v_put, v_folder || 'thumb')), 'error 42501');
+  end loop;
+  perform livery_fixture.expect('L12 put', livery_fixture.text_as('admin', format(v_put, v_folder || 'spec.mip.gz')), 'ok');
+  perform livery_fixture.expect('L12 only the four names', livery_fixture.text_as('admin', format(v_put, v_folder || 'other')), 'error 42501');
+  perform livery_fixture.expect('L12 only a driver''s folder', livery_fixture.text_as('admin',
+    format(v_put, livery_fixture.who('staff') || '/79000000-0000-4000-8000-000000000001/thumb')), 'error 42501');
+  perform livery_fixture.expect('L12 replaced', livery_fixture.text_as('admin',
+    format('update storage.objects set name = name where name = %L returning ''ok''', v_folder || 'spec.mip.gz')), 'ok');
+  perform livery_fixture.expect('L12 deleted by staff', livery_fixture.text_as('staff',
+    format('delete from storage.objects where name = %L returning ''ok''', v_folder || 'spec.mip.gz')), null::text);
+  perform livery_fixture.expect('L12 deleted', livery_fixture.text_as('admin',
+    format('delete from storage.objects where name = %L returning ''ok''', v_folder || 'spec.mip.gz')), 'ok');
+  raise notice 'ok L12 files';
 end $$;
 rollback to savepoint fixture;
 
