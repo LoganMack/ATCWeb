@@ -181,6 +181,7 @@ describe('grouping (FR5.2, FR5.8)', () => {
 describe('loadLiveries (FR5.5, FR5.8, NFR3)', () => {
   const dbRow = {
     id: LIVERY_ID,
+    folder: USER_ID,
     season_id: SEASON_18,
     tga_name: 'car.tga',
     tga_size: 100,
@@ -350,7 +351,7 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
   it('prepare-livery-mip signs an upserting link for the spec map of an own livery', async () => {
     const calls = stubFetch((call) =>
       call.url.includes('/rest/v1/')
-        ? respond([{ id: LIVERY_ID, tga_name: 'car.tga' }])
+        ? respond([{ id: LIVERY_ID, folder: USER_ID, tga_name: 'car.tga' }])
         : respond({ url: '/object/upload/sign/liveries/p?token=t' }),
     );
     const result = await handleLiveryProfileIntent(
@@ -394,7 +395,9 @@ describe('the upload intents (FR5.2-FR5.4, NFR4)', () => {
 });
 
 describe('the row intents (FR5.6, FR5.7, FR5.11)', () => {
-  const ownRow = [{ id: LIVERY_ID, tga_name: 'car.tga', mip_name: 'spec.mip', season_id: SEASON_18 }];
+  const ownRow = [
+    { id: LIVERY_ID, folder: USER_ID, tga_name: 'car.tga', mip_name: 'spec.mip', season_id: SEASON_18 },
+  ];
 
   it('livery-files signs 60-second links for the .tga and the .mip with their original names', async () => {
     const calls = stubFetch((call) =>

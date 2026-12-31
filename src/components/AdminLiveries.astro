@@ -11,9 +11,8 @@ const { liveries } = Astro.props;
 
 <section id="liveries" class="reveal mt-10 border-t border-white/10 pt-6" style="transition-delay: 98ms" data-testid="admin-driver-liveries">
   <h2 class="text-lg font-semibold">Liveries by Season</h2>
-  {liveries.kind === 'no-account' ? (
-    <p class="mt-4 text-sm text-white/60">This driver has no linked account. Liveries can be uploaded once they have one.</p>
-  ) : (
-    <div class="mt-4"><LiveriesPanel data={liveries.data} notice={null} /></div>
+  {!liveries.hasAccount && (
+    <p class="mt-2 text-sm text-white/60">This driver has no account yet. Their liveries move to it when they get one.</p>
   )}
+  <div class="mt-4"><LiveriesPanel data={liveries.data} notice={null} /></div>
 </section>

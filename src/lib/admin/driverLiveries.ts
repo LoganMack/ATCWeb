@@ -1,12 +1,14 @@
 /**
  * Liveries by Season on a driver's admin page: a full Admin sees and changes a driver's liveries as the driver does on
  * My Profile, through the same code (src/lib/liveries.ts). The database decides who may
- * (20270101130000_admin_driver_liveries.sql). Liveries belong to an account, so a driver without one has none.
+ * (20270101130000_admin_driver_liveries.sql). A driver without an account can have liveries too: the database hands
+ * them over when one is linked (20270102120000_driver_only_liveries.sql).
  */
 import { logActivity } from '../activityLog';
 import { restGetAuthed, type SupabaseEnv } from '../db/client';
 import {
   handleLiveryProfileIntent,
+  liveryActionMessage,
   loadLiveries,
   LIVERY_PROFILE_INTENTS,
   parseLiveryCar,
@@ -17,10 +19,11 @@ import {
 } from '../liveries';
 import { displayCarNameOrNull } from '../versionTags';
 
-export type DriverLiveries =
-  | { kind: 'no-account' }
-  /** `data` is null when the liveries couldn't be loaded. */
-  | { kind: 'account'; data: LiveriesPanelData | null };
+export interface DriverLiveries {
+  hasAccount: boolean;
+  /** Null when the liveries couldn't be loaded. */
+  data: LiveriesPanelData | null;
+}
 
 /** The account linked to a driver, or null when there is none. Throws on a failed read. */
 export async function getDriverAccountId(
@@ -43,11 +46,11 @@ export async function loadDriverLiveries(
 ): Promise<DriverLiveries> {
   try {
     const userId = await getDriverAccountId(env, accessToken, driverId);
-    if (!userId) return { kind: 'no-account' };
-    return { kind: 'account', data: await loadLiveries(env, { accessToken, userId }) };
+    const owner = userId ? { accessToken, userId } : { accessToken, userId: null, driverId };
+    return { hasAccount: userId !== null, data: await loadLiveries(env, owner) };
   } catch (err) {
     console.error("Failed to load the driver's account:", err);
-    return { kind: 'account', data: null };
+    return { hasAccount: true, data: null };
   }
 }
 
@@ -94,26 +97,16 @@ export async function handleDriverLiveryIntent(
   form: Form,
   seasonName: (id: string) => string,
 ): Promise<LiveryIntentResult> {
-  const failed = (message: string, status: number): LiveryIntentResult => ({
-    ok: false,
-    message,
-    status,
-    code: 'error_UNKNOWN',
-  });
   let userId: string | null;
   try {
     userId = await getDriverAccountId(env, admin.accessToken, driver.id);
   } catch (err) {
     console.error("Failed to load the driver's account:", err);
-    return failed("Couldn't reach the site. Try again.", 502);
+    return { ok: false, message: liveryActionMessage('UNKNOWN'), status: 502, code: 'error_UNKNOWN' };
   }
-  if (!userId) return failed('This driver has no linked account.', 409);
-  const result = await handleLiveryProfileIntent(
-    intent,
-    env,
-    { accessToken: admin.accessToken, userId },
-    form,
-  );
+  const { accessToken } = admin;
+  const owner = userId ? { accessToken, userId } : { accessToken, userId: null, driverId: driver.id };
+  const result = await handleLiveryProfileIntent(intent, env, owner, form);
   const details = result.ok ? liveryLogDetails(intent, form, seasonName) : null;
   if (details) {
     await logActivity(env, admin.accessToken, admin.actor, {

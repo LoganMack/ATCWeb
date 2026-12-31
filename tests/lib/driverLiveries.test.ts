@@ -8,7 +8,7 @@ import {
   liveryLogDetails,
   loadDriverLiveries,
 } from '../../src/lib/admin/driverLiveries';
-import { LIVERY_PROFILE_INTENTS } from '../../src/lib/liveries';
+import { driverOnlyLiveryPaths, LIVERY_PROFILE_INTENTS } from '../../src/lib/liveries';
 
 const env = { url: 'https://project.example.test', anonKey: 'anon-key' };
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -50,19 +50,22 @@ describe('reading', () => {
   it("reads the driver's account's liveries, not the Admin's", async () => {
     const calls = stub([{ id: ACCOUNT }], () => new Response('[]'));
     const shown = await loadDriverLiveries(env, 'admin-token', 'd1');
-    expect(shown.kind).toBe('account');
+    expect(shown.hasAccount).toBe(true);
     expect(calls[0].url).toContain('profiles?select=id&driver_id=eq.d1');
     const read = calls.find((c) => c.url.includes('/liveries?'));
     expect(read?.url).toContain(`profile_id=eq.${ACCOUNT}`);
     expect(read?.auth).toBe('Bearer admin-token');
   });
 
-  it('says when the driver has no account, and tells that apart from a failed read', async () => {
-    stub([]);
-    expect(await loadDriverLiveries(env, 'admin-token', 'd1')).toEqual({ kind: 'no-account' });
+  it('reads those kept for a driver without an account, and tells that apart from a failed read', async () => {
+    const calls = stub([], () => new Response('[]'));
+    expect(await loadDriverLiveries(env, 'admin-token', 'd1')).toMatchObject({ hasAccount: false });
+    expect(calls.find((c) => c.url.includes('/liveries?'))?.url).toContain(
+      'profile_id=is.null&driver_id=eq.d1',
+    );
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
-    expect(await loadDriverLiveries(env, 'admin-token', 'd1')).toEqual({ kind: 'account', data: null });
+    expect(await loadDriverLiveries(env, 'admin-token', 'd1')).toEqual({ hasAccount: true, data: null });
   });
 });
 
@@ -115,18 +118,52 @@ describe('changing', () => {
     expect(logs(calls)).toEqual([]);
   });
 
-  it('refuses a driver without an account before anything is written', async () => {
-    const calls = stub([]);
+  it("keeps an upload with a driver who has no account, in the driver's folder", async () => {
+    const calls = stub([], (c) =>
+      c.url.includes('/upload/sign/') ? new Response('{"url":"/signed"}') : new Response('[]'),
+    );
+    const run = (intent: 'prepare-livery' | 'create-livery') =>
+      handleDriverLiveryIntent(
+        env,
+        admin,
+        driver,
+        intent,
+        form({ ...upload, thumb_type: 'image/webp', preview_type: 'image/webp' }),
+        seasonName,
+      );
+    expect((await run('prepare-livery')).ok).toBe(true);
+    const signed = calls.filter((c) => c.url.includes('/upload/sign/'));
+    expect(signed).toHaveLength(3);
+    expect(signed.every((c) => c.url.includes('/liveries/d1/'))).toBe(true);
+    expect((await run('create-livery')).ok).toBe(true);
+    expect(calls.find((c) => c.url.endsWith('/rest/v1/liveries'))?.body).toMatchObject({
+      profile_id: null,
+      driver_id: 'd1',
+    });
+    expect(logs(calls)).toHaveLength(1);
+  });
+
+  it("finds a livery's files in the folder it was uploaded to, after an account got it", async () => {
+    const row = { id: LIVERY, folder: 'd1', tga_name: 'a.tga', mip_name: null };
+    const calls = stub([{ id: ACCOUNT }], () => new Response(JSON.stringify([row])));
     const result = await handleDriverLiveryIntent(
       env,
       admin,
       driver,
-      'create-livery',
-      form(upload),
+      'delete-livery',
+      form({ livery_id: LIVERY }),
       seasonName,
     );
-    expect(result).toMatchObject({ ok: false, message: 'This driver has no linked account.' });
-    expect(calls).toHaveLength(1);
+    expect(result.ok).toBe(true);
+    const removed = calls.find((c) => c.method === 'DELETE' && c.url.includes('/storage/'));
+    expect((removed?.body as { prefixes: string[] }).prefixes[0]).toBe(`d1/${LIVERY}/base.tga.gz`);
+  });
+
+  it("lists every file of a deleted driver's own liveries", async () => {
+    const calls = stub([], () => new Response(JSON.stringify([{ id: LIVERY, folder: 'd1' }])));
+    const paths = await driverOnlyLiveryPaths(env, 'admin-token', 'd1');
+    expect(calls[0].url).toContain('profile_id=is.null&driver_id=eq.d1');
+    expect(paths).toEqual(['base.tga.gz', 'spec.mip.gz', 'thumb', 'preview'].map((f) => `d1/${LIVERY}/${f}`));
   });
 
   it('describes every change, and no read', () => {
@@ -161,6 +198,6 @@ describe('the page', () => {
   it('reads and changes liveries for full Admins only', () => {
     expect(PAGE).toMatch(/const liveries = !isNew && id && fullAdmin \? await loadDriverLiveries/);
     expect(PAGE).toMatch(/const target = fullAdmin \? await getDriverById/);
-    expect(PAGE).toContain('{liveries && <AdminLiveries liveries={liveries} />}');
+    expect(PAGE).toContain('{liveries && !d.is_ai && <AdminLiveries liveries={liveries} />}');
   });
 });

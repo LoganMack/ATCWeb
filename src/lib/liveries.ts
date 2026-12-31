@@ -29,17 +29,25 @@ const FILE_NAMES: Record<LiveryFile, string> = {
   preview: 'preview',
 };
 
-/** Whose liveries, and who is acting. Every read and write names the account, so an Admin's own tab lists only theirs. */
-export interface LiveryOwner {
-  /** The account's own token, or a full Admin's acting for it. */
-  accessToken: string;
-  /** The account the liveries belong to. */
-  userId: string;
-}
+/**
+ * Whose liveries, and who is acting: the owner's own token, or a full Admin's acting for them. Every read and write
+ * names the owner, so an Admin's own tab lists only theirs. A driver without an account owns theirs until one is
+ * linked (20270102120000_driver_only_liveries.sql).
+ */
+export type LiveryOwner = { accessToken: string } & ({ userId: string } | { userId: null; driverId: string });
 
-/** "<profile id>/<livery id>/<file>": the storage policies only let an account write in its own folder. */
-export function liveryPath(profileId: string, liveryId: string, file: LiveryFile): string {
-  return `${profileId}/${liveryId}/${FILE_NAMES[file]}`;
+/** The PostgREST filter for the owner's liveries. */
+const ownedBy = (owner: LiveryOwner) =>
+  owner.userId !== null
+    ? `profile_id=eq.${encodeURIComponent(owner.userId)}`
+    : `profile_id=is.null&driver_id=eq.${encodeURIComponent(owner.driverId)}`;
+
+/** Where the owner's new liveries go. A saved one names its own folder, which it keeps when handed to an account. */
+const newFolder = (owner: LiveryOwner) => (owner.userId !== null ? owner.userId : owner.driverId);
+
+/** "<folder>/<livery id>/<file>": the storage policies only let an account write in its own folders. */
+export function liveryPath(folder: string, liveryId: string, file: LiveryFile): string {
+  return `${folder}/${liveryId}/${FILE_NAMES[file]}`;
 }
 
 // --- Input shaping (the database repeats every check) ---------------------------------------------
@@ -283,6 +291,7 @@ export async function removeLiveryObjects(
 
 export interface LiveryDbRow {
   id: string;
+  folder: string;
   season_id: string;
   tga_name: string;
   tga_size: number;
@@ -294,7 +303,8 @@ export interface LiveryDbRow {
   created_at: string;
 }
 
-const ROW_SELECT = 'id,season_id,tga_name,tga_size,mip_name,mip_size,car_name,name,is_active,created_at';
+const ROW_SELECT =
+  'id,folder,season_id,tga_name,tga_size,mip_name,mip_size,car_name,name,is_active,created_at';
 
 export interface LiveryRow {
   id: string;
@@ -400,7 +410,7 @@ export async function loadLiveries(env: SupabaseEnv, owner: LiveryOwner): Promis
       restGetAuthed<LiveryDbRow[]>(
         env,
         owner.accessToken,
-        `liveries?select=${ROW_SELECT}&profile_id=eq.${encodeURIComponent(owner.userId)}&order=created_at.desc`,
+        `liveries?select=${ROW_SELECT}&${ownedBy(owner)}&order=created_at.desc`,
       ),
     ]);
     const seasons: LiverySeason[] = seasonRows.map((s) => ({
@@ -411,9 +421,9 @@ export async function loadLiveries(env: SupabaseEnv, owner: LiveryOwner): Promis
       logo_url: s.logo_url ?? null,
       logo_url_light: s.logo_url_light ?? null,
     }));
-    const thumbPaths = dbRows.map((r) => liveryPath(owner.userId, r.id, 'thumb'));
+    const thumbPaths = dbRows.map((r) => liveryPath(r.folder, r.id, 'thumb'));
     const thumbs = await signLiveryThumbs(env, owner.accessToken, thumbPaths);
-    const rows = dbRows.map((r) => toRow(r, thumbs.get(liveryPath(owner.userId, r.id, 'thumb')) ?? null));
+    const rows = dbRows.map((r) => toRow(r, thumbs.get(liveryPath(r.folder, r.id, 'thumb')) ?? null));
     return { seasons, groups: groupLiveries(rows, seasons), defaultSeasonId: defaultLiverySeasonId(seasons) };
   } catch (err) {
     // The status only: an error's text may echo the request.
@@ -423,13 +433,31 @@ export async function loadLiveries(env: SupabaseEnv, owner: LiveryOwner): Promis
   }
 }
 
+/**
+ * The stored files of a driver's liveries that no account owns. Deleting the driver deletes those rows, so an Admin
+ * reads this first and removes the files after. Throws on a failed read.
+ */
+export async function driverOnlyLiveryPaths(
+  env: SupabaseEnv,
+  accessToken: string,
+  driverId: string,
+): Promise<string[]> {
+  const rows = await restGetAuthed<{ id: string; folder: string }[]>(
+    env,
+    accessToken,
+    `liveries?select=id,folder&${ownedBy({ accessToken, userId: null, driverId })}`,
+  );
+  return rows.flatMap((r) =>
+    (Object.keys(FILE_NAMES) as LiveryFile[]).map((file) => liveryPath(r.folder, r.id, file)),
+  );
+}
+
 /** One of the owner's rows, or null when it isn't theirs or doesn't exist. Throws on a failed read. */
 async function getMyLivery(env: SupabaseEnv, owner: LiveryOwner, id: string): Promise<LiveryDbRow | null> {
   const rows = await restGetAuthed<LiveryDbRow[]>(
     env,
     owner.accessToken,
-    `liveries?select=${ROW_SELECT}&id=eq.${encodeURIComponent(id)}` +
-      `&profile_id=eq.${encodeURIComponent(owner.userId)}&limit=1`,
+    `liveries?select=${ROW_SELECT}&id=eq.${encodeURIComponent(id)}` + `&${ownedBy(owner)}&limit=1`,
   );
   return rows[0] ?? null;
 }
@@ -439,7 +467,7 @@ async function isSeasonFull(env: SupabaseEnv, owner: LiveryOwner, seasonId: stri
   const rows = await restGetAuthed<{ id: string }[]>(
     env,
     owner.accessToken,
-    `liveries?select=id&profile_id=eq.${encodeURIComponent(owner.userId)}` +
+    `liveries?select=id&${ownedBy(owner)}` +
       `&season_id=eq.${encodeURIComponent(seasonId)}&limit=${LIVERY_SEASON_LIMIT}`,
   );
   return rows.length >= LIVERY_SEASON_LIMIT;
@@ -554,7 +582,7 @@ async function prepareLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): 
   const id = crypto.randomUUID();
   const files = ['base', 'thumb', 'preview'] as const;
   const urls = await Promise.all(
-    files.map((f) => signLiveryUpload(env, owner.accessToken, liveryPath(owner.userId, id, f))),
+    files.map((f) => signLiveryUpload(env, owner.accessToken, liveryPath(newFolder(owner), id, f))),
   );
   if (urls.some((u) => u === null)) {
     logFailure('prepare-livery', 'sign', 0);
@@ -572,6 +600,7 @@ async function createLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): P
   const written = await restWrite(env, owner, 'POST', 'liveries', {
     id,
     profile_id: owner.userId,
+    ...(owner.userId === null ? { driver_id: owner.driverId } : {}),
     season_id: shaped.seasonId,
     car_name: shaped.carName,
     tga_name: shaped.tgaName,
@@ -581,7 +610,7 @@ async function createLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): P
   logFailure('create-livery', 'record', written.status);
   // A clash on the id may be an existing livery, whose files must stay.
   if (written.code !== 'CONFLICT') {
-    const paths = (['base', 'thumb', 'preview'] as const).map((f) => liveryPath(owner.userId, id, f));
+    const paths = (['base', 'thumb', 'preview'] as const).map((f) => liveryPath(newFolder(owner), id, f));
     await removeLiveryObjects(env, owner.accessToken, paths);
   }
   return fail(written.code);
@@ -618,7 +647,7 @@ async function prepareMip(env: SupabaseEnv, owner: LiveryOwner, form: Form): Pro
   const row = await ownLivery(env, owner, form, 'prepare-livery-mip');
   if (isResult(row)) return row;
   // Replacing the spec map overwrites the same object.
-  const url = await signLiveryUpload(env, owner.accessToken, liveryPath(owner.userId, row.id, 'spec'), true);
+  const url = await signLiveryUpload(env, owner.accessToken, liveryPath(row.folder, row.id, 'spec'), true);
   if (!url) {
     logFailure('prepare-livery-mip', 'sign', 0);
     return fail('SIGN_FAILED');
@@ -635,7 +664,7 @@ async function setMip(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise
     env,
     owner,
     'PATCH',
-    `liveries?id=eq.${encodeURIComponent(id)}&profile_id=eq.${encodeURIComponent(owner.userId)}`,
+    `liveries?id=eq.${encodeURIComponent(id)}&${ownedBy(owner)}`,
     { mip_name: mip.mipName, mip_size: mip.mipSize },
   );
   if (!written.ok) {
@@ -656,7 +685,7 @@ async function liveryFiles(env: SupabaseEnv, owner: LiveryOwner, form: Form): Pr
       signLiveryDownload(
         env,
         owner.accessToken,
-        liveryPath(owner.userId, row.id, w.file),
+        liveryPath(row.folder, row.id, w.file),
         LIVERY_DOWNLOAD_SECONDS,
       ),
     ),
@@ -675,7 +704,7 @@ async function liveryFiles(env: SupabaseEnv, owner: LiveryOwner, form: Form): Pr
 async function liveryPreview(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
   const row = await ownLivery(env, owner, form, 'livery-preview');
   if (isResult(row)) return row;
-  const path = liveryPath(owner.userId, row.id, 'preview');
+  const path = liveryPath(row.folder, row.id, 'preview');
   const signed = await signLiveryDownload(env, owner.accessToken, path, LIVERY_PREVIEW_SECONDS);
   if (!signed.ok) {
     logFailure('livery-preview', 'sign', 0);
@@ -697,7 +726,7 @@ async function patchLivery(
     env,
     owner,
     'PATCH',
-    `liveries?id=eq.${encodeURIComponent(id)}&profile_id=eq.${encodeURIComponent(owner.userId)}`,
+    `liveries?id=eq.${encodeURIComponent(id)}&${ownedBy(owner)}`,
     change,
   );
   if (!written.ok) {
@@ -746,9 +775,7 @@ async function setActive(env: SupabaseEnv, owner: LiveryOwner, form: Form): Prom
 async function deleteLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): Promise<LiveryIntentResult> {
   const row = await ownLivery(env, owner, form, 'delete-livery');
   if (isResult(row)) return row;
-  const paths = (['base', 'spec', 'thumb', 'preview'] as const).map((f) =>
-    liveryPath(owner.userId, row.id, f),
-  );
+  const paths = (['base', 'spec', 'thumb', 'preview'] as const).map((f) => liveryPath(row.folder, row.id, f));
   if (!(await removeLiveryObjects(env, owner.accessToken, paths))) {
     logFailure('delete-livery', 'storage', 0);
     return fail('STORAGE_FAILED');
@@ -757,7 +784,7 @@ async function deleteLivery(env: SupabaseEnv, owner: LiveryOwner, form: Form): P
     env,
     owner,
     'DELETE',
-    `liveries?id=eq.${encodeURIComponent(row.id)}&profile_id=eq.${encodeURIComponent(owner.userId)}`,
+    `liveries?id=eq.${encodeURIComponent(row.id)}&${ownedBy(owner)}`,
   );
   if (!written.ok) {
     logFailure('delete-livery', 'record', written.status);
