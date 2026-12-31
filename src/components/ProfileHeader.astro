@@ -1,8 +1,9 @@
 ---
 // The driver profile's header (docs/driver-profile.md): the driver's details, and a slanted block in their class
-// colour with the big number and their car. Under md the block is a band across the top. Text never sits on the
+// colour with the big number and their car, or their liveries in turn. Under md the block is a band across the top. Text never sits on the
 // block, so its contrast doesn't depend on the class. Inside the profile form for the driver themselves.
 import ClassBadge from './ClassBadge.astro';
+import CycleControls from './CycleControls.astro';
 import DriverFlag from './DriverFlag.astro';
 import IconTip from './IconTip.astro';
 import TeamLogo from './TeamLogo.astro';
@@ -10,13 +11,14 @@ import { carNumberText } from '../lib/carNumber';
 import type { DriverProfile } from '../lib/db/client';
 import { DRIVER_BIO_MAX, resizedImageUrl } from '../lib/db/drivers';
 import { classFill } from '../lib/driverPage/charts';
+import type { HeaderCar } from '../lib/driverPage/headerCar';
 import { driverInitialBadge, driverPhoto } from '../lib/privacy';
 
 interface Props {
   driver: DriverProfile;
   displayName: string;
-  /** The car's picture (src/lib/driverPage/headerCar.ts); null draws a smaller block. */
-  car: string | null;
+  /** The first shows, and several take turns (src/scripts/headerCars.ts); none draws a smaller block. */
+  cars: HeaderCar[];
   isOwner: boolean;
   /** What the bio box holds: the saved bio, or what was typed before a failed save. */
   bioValue: string;
@@ -24,8 +26,9 @@ interface Props {
   probation: { text: string } | null;
   statusTooltip: string | undefined;
 }
-const { driver, displayName, car, isOwner, bioValue, probation, statusTooltip } = Astro.props;
+const { driver, displayName, cars, isOwner, bioValue, probation, statusTooltip } = Astro.props;
 
+const cycles = cars.length > 1;
 const numberText = carNumberText(driver);
 const photoUrl = resizedImageUrl(driverPhoto(driver), { width: 320 });
 const photoBadge = driverInitialBadge({ ...driver, name: displayName });
@@ -37,42 +40,64 @@ const hasClassColour = classColour !== classFill('');
 
 <header
   class:list={[
-    'reveal relative rounded-xl border border-white/10 bg-white/[0.03] md:flex md:min-h-[12.25rem] md:items-center',
+    'reveal relative rounded-xl border border-white/10 bg-white/[0.03] md:flex md:items-center',
+    cycles ? 'md:min-h-[14rem]' : 'md:min-h-[12.25rem]',
     // The block's width, which the details also keep clear of.
-    car
+    cars.length > 0
       ? 'md:[--block:18rem] lg:[--block:24rem] xl:[--block:31.25rem]'
       : 'md:[--block:14rem] lg:[--block:17rem] xl:[--block:20rem]',
   ]}
   data-testid="driver-header"
 >
-  <!-- Clipped by itself, so the icons' hover names can still leave the card. -->
   <div
-    class:list={[
-      'pointer-events-none relative select-none overflow-hidden rounded-t-[11px]',
-      'md:absolute md:inset-y-0 md:right-0 md:h-auto md:w-[var(--block)] md:rounded-l-none md:rounded-r-[11px] md:[clip-path:polygon(4.75rem_0,100%_0,100%_100%,0_100%)]',
-      car ? 'h-[9.375rem]' : 'h-[5.25rem]',
-      hasClassColour ? classColour : 'bg-white/10',
-    ]}
-    aria-hidden="true"
-    data-testid="driver-header-block"
+    class="cycle-content relative md:absolute md:inset-y-0 md:right-0 md:w-[var(--block)]"
+    data-header-cars={cycles ? '' : undefined}
   >
-    {numberText !== null && (
-      <span
-        class:list={[
-          'absolute left-3.5 font-display leading-[0.8] md:left-auto md:right-7 md:top-6 md:text-[10rem] lg:text-[13rem] xl:right-9 xl:text-[16.25rem]',
-          car ? 'top-3.5 text-[10.625rem]' : 'top-1.5 text-[7.5rem]',
-        ]}
-      ><span class={hasClassColour ? 'text-fixed-white/25' : 'text-white/20'}>{numberText}</span></span>
-    )}
-    {car && (
-      <img
-        src={car}
-        alt=""
-        width="440"
-        height="184"
-        class="absolute bottom-2 right-2 h-auto w-[17.5rem] max-w-[85%] drop-shadow-[0_10px_8px_rgb(0_0_0/0.55)] md:bottom-3.5 md:right-3 md:w-[15rem] lg:right-4 lg:w-[20rem] xl:w-[25.625rem] [.light_&]:drop-shadow-[0_10px_8px_rgb(11_11_14/0.28)]"
-        data-testid="driver-header-car"
-      />
+    <!-- Clipped by itself, so the icons' hover names can still leave the card. -->
+    <div
+      class:list={[
+        'pointer-events-none relative select-none overflow-hidden rounded-t-[11px]',
+        'md:h-full md:rounded-l-none md:rounded-r-[11px] md:[clip-path:polygon(4.75rem_0,100%_0,100%_100%,0_100%)]',
+        cycles ? 'h-[11rem]' : cars.length > 0 ? 'h-[9.375rem]' : 'h-[5.25rem]',
+        hasClassColour ? classColour : 'bg-white/10',
+      ]}
+      aria-hidden="true"
+      data-testid="driver-header-block"
+    >
+      {numberText !== null && (
+        <span
+          class:list={[
+            'absolute left-3.5 font-display leading-[0.8] md:left-auto md:right-7 md:top-6 md:text-[10rem] lg:text-[13rem] xl:right-9 xl:text-[16.25rem]',
+            cars.length > 0 ? 'top-3.5 text-[10.625rem]' : 'top-1.5 text-[7.5rem]',
+          ]}
+        ><span class={hasClassColour ? 'text-fixed-white/25' : 'text-white/20'}>{numberText}</span></span>
+      )}
+      {cars.length > 0 && (
+        <div
+          class:list={[
+            'absolute right-2 aspect-[440/184] w-[17.5rem] max-w-[85%] md:right-3 md:w-[15rem] lg:right-4 lg:w-[20rem] xl:w-[25.625rem]',
+            cycles ? 'bottom-10' : 'bottom-2 md:bottom-3.5',
+          ]}
+        >
+          {cars.map((car, i) => (
+            <img
+              src={car.url}
+              alt=""
+              width="440"
+              height="184"
+              class="absolute inset-0 h-full w-full drop-shadow-[0_10px_8px_rgb(0_0_0/0.55)] [.light_&]:drop-shadow-[0_10px_8px_rgb(11_11_14/0.28)]"
+              loading={i === 0 ? 'eager' : 'lazy'}
+              hidden={i > 0}
+              data-header-car
+              data-title={car.title}
+              data-testid="driver-header-car"
+            />
+          ))}
+        </div>
+      )}
+    </div>
+    {cycles && (
+      <CycleControls thing="livery" things="liveries" markers={false} class="absolute bottom-2 right-3 lg:right-4" />
     )}
   </div>
 

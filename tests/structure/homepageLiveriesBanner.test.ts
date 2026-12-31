@@ -33,10 +33,25 @@ describe('the homepage (BR7.1-BR7.3)', () => {
     expect(CARD.indexOf('<CycleControls')).toBeGreaterThan(CARD.lastIndexOf('</a>'));
   });
 
+  it('is one width: the page, its loading shape and the open poll', () => {
+    const poll = readFileSync('src/scripts/homePollCard.ts', 'utf8');
+    for (const source of [HOME, at('pages/index.astro'), poll]) {
+      expect(source).toContain('max-w-[86.4rem]');
+      expect(source).not.toContain('max-w-6xl');
+    }
+  });
+
+  it('lifts a section above the next while its dropdown is open', () => {
+    const css = readFileSync('src/styles/global.css', 'utf8');
+    expect(css).toMatch(
+      /:where\(\.reveal:has\(\[role='combobox'\]\[aria-expanded='true'\]\)\) \{\s+position: relative;\s+z-index: 10;/,
+    );
+  });
+
   it('hides the stories that are not up, whatever their display class', () => {
     const css = readFileSync('src/styles/global.css', 'utf8');
     expect(css).toMatch(/\.cycle-content \[hidden\],\s+\.cycle-controls\[hidden\] \{\s+display: none;/);
-    expect(CARD).toContain('class="cycle-content"');
+    expect(CARD).toContain('class="cycle-content cycle-stack"');
   });
 
   it('puts the last race before Standings on phones, broadcast first, and full width below on desktop', () => {

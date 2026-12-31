@@ -10,7 +10,7 @@ import { markUncacheable } from '../../lib/security';
 import Layout from '../../layouts/Layout.astro';
 import ProfileHeader from '../../components/ProfileHeader.astro';
 import { canonicalSeasonNumber } from '../../lib/compareRows';
-import { loadHeaderCar } from '../../lib/driverPage/headerCar';
+import { loadHeaderCars, type HeaderCar } from '../../lib/driverPage/headerCar';
 import type { ProfileViewKey } from '../../lib/driverPage/views';
 import { resolveSupabaseEnv, getDriverProfileById } from '../../lib/db/client';
 import { getSiteSettings } from '../../lib/db/assets';
@@ -172,7 +172,7 @@ const privateProfile = !loadError && isProfilePrivate(driver);
 /** Set while the driver is on probation (probationCountdown agrees with isOnProbationNow). */
 let probation: { text: string } | null = null;
 let statusTooltip: string | undefined;
-let headerCar: string | null = null;
+let headerCars: HeaderCar[] = [];
 
 if (!loadError && driver && !privateProfile) {
   try {
@@ -205,11 +205,11 @@ if (!loadError && driver && !privateProfile) {
     // means Independent.
     const currentSeason = seasons.find((s) => s.is_current) ?? seasons[0];
     if (currentSeason) {
-      const [entries, car] = await Promise.all([
+      const [entries, cars] = await Promise.all([
         getTeamRosterWithTeamsForSeason(supabaseEnv, currentSeason.id),
-        loadHeaderCar(supabaseEnv, driver, currentSeason.id),
+        loadHeaderCars(supabaseEnv, driver, seasons),
       ]);
-      headerCar = car;
+      headerCars = cars;
       const mine = entries.find((e) => e.driver_id === driverId);
       driver.teams = mine?.teams ?? null;
     }
@@ -284,7 +284,7 @@ if (loadError || isOwner) markUncacheable(Astro);
         <ProfileHeader
           driver={driver}
           displayName={displayName}
-          car={headerCar}
+          cars={headerCars}
           isOwner={isOwner}
           bioValue={bioValue}
           probation={probation}
@@ -355,6 +355,8 @@ if (loadError || isOwner) markUncacheable(Astro);
     import '../../scripts/liveries';
     // The Liveries season dropdowns show each season's logo.
     import '../../scripts/logoSelect';
+    // The header's liveries, taking turns.
+    import '../../scripts/headerCars';
     // The header's kudos dialog: open, close and focus return (driver-profile-polish FR6).
     import '../../scripts/driverKudos';
 

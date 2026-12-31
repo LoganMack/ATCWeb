@@ -1,5 +1,6 @@
 /**
- * Shows a few items in turn, for the homepage news card and the Spotter Guide's liveries: 6 seconds each, held while
+ * Shows a few items in turn, for the homepage news card, the Spotter Guide's liveries and the driver profile's
+ * header car: 6 seconds each, held while
  * the visitor points at or tabs into it, and stopped until Play once they choose an item themselves. The controls
  * are src/components/CycleControls.astro. Knows nothing about what the items are.
  */
@@ -12,8 +13,8 @@ const SWIPE_PX = 40;
 
 export interface CycleOptions {
   count: number;
-  /** Shows item `index`. The first is expected to be showing already. */
-  show: (index: number) => void;
+  /** Shows item `index`, going forward or back. The first is expected to be showing already. */
+  show: (index: number, forward: boolean) => void;
   /** What a visitor who chose the item hears after "Story 2 of 5: ". */
   describe: (index: number) => string;
   /** Pointing at it, or tabbing into it, holds the cycle. */
@@ -25,6 +26,8 @@ export interface CycleOptions {
   preload?: (index: number) => void;
   /** Plays from the start even for a visitor whose device asks for less motion; without it, theirs waits for Play. */
   alwaysPlay?: boolean;
+  /** `show` animates the change itself (cycleSwap.ts), so the content is not faded in. */
+  ownChange?: boolean;
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -69,9 +72,10 @@ export function startCycle(options: CycleOptions): () => void {
     playButton?.toggleAttribute('data-playing', playing);
   };
   const show = (next: number) => {
+    const forward = next > index;
     index = (next + count) % count;
-    options.show(index);
-    if (!reducedMotion()) content.animate?.({ opacity: [0, 1] }, FADE_MS);
+    options.show(index, forward);
+    if (!options.ownChange && !reducedMotion()) content.animate?.({ opacity: [0, 1] }, FADE_MS);
     mark();
   };
   /** Gives the item on show its full time again, or stops the clock. */

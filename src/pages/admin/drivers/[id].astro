@@ -381,7 +381,8 @@ const statusName = statuses.find((s) => s.id === stored.status_id)?.name ?? null
 
 // Per-season class overrides (driver_season_classes, 0037). A season with no row falls back to the primary class.
 let driverSeasonClasses: DriverSeasonClass[] = [];
-// Per-season car number overrides (driver_season_car_numbers, 0044). No row means the current number.
+// Per-season car number overrides (driver_season_car_numbers, 0044). No row means the current number; changing that
+// first saves the old one for past seasons (20270103120000_keep_past_season_numbers.sql).
 let driverSeasonCarNumbers: DriverSeasonCarNumber[] = [];
 if (!isNew && id) {
   try {

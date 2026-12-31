@@ -38,7 +38,7 @@ export function parsePollCard(body: unknown): HomePollCardData | null {
 export function buildPollCard(doc: Doc, poll: HomePollCardData, now: Date): HTMLElement {
   const card = el(doc, 'article', {
     class:
-      'reveal mx-auto mb-10 flex max-w-6xl flex-col gap-4 rounded-xl border border-brand-gold/40 bg-brand-ink p-6 md:flex-row md:items-center md:justify-between md:gap-8',
+      'reveal mx-auto mb-10 flex max-w-[86.4rem] flex-col gap-4 rounded-xl border border-brand-gold/40 bg-brand-ink p-6 md:flex-row md:items-center md:justify-between md:gap-8',
     'aria-labelledby': 'home-poll-title',
     'data-testid': 'home-poll-card',
   });
@@ -65,7 +65,10 @@ export function buildPollCard(doc: Doc, poll: HomePollCardData, now: Date): HTML
       'aria-label': countdownSentence(poll.closesAt, now) ?? '',
     });
     countdown.textContent = label;
-    side.append(el(doc, 'p', { class: 'text-xs uppercase tracking-wide text-white/50' }, 'Closes in'), countdown);
+    side.append(
+      el(doc, 'p', { class: 'text-xs uppercase tracking-wide text-white/50' }, 'Closes in'),
+      countdown,
+    );
   }
   side.append(
     el(

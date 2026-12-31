@@ -116,7 +116,7 @@ export interface SectionChange {
   seasonId: string;
   /** The override the page was rendered with; null for none. */
   original: number | null;
-  /** The override to store; null means delete it (Reset, an emptied number, or the primary value). */
+  /** The override to store; null means delete it (Reset, an emptied number, or the primary class). */
   target: number | null;
   /** The value the admin typed, when they typed one (not Reset or emptied): what the clash check tests. */
   typed: number | null;
@@ -150,7 +150,7 @@ function parseStored(raw: string): number | null {
 
 /**
  * Posted rows to the change set (BR3.1, BR3.2): Reset, an emptied number, or the primary value all mean "no
- * override"; a row whose result equals the state it was rendered with is left out. An empty change set is
+ * override", except that a saved number typed as the current one is kept; a row whose result equals the state it was rendered with is left out. An empty change set is
  * the "Nothing changed." case (BR3.6). Numbers compare as typed, so 04 is an override for a driver who shows 4.
  */
 export function planSectionSave(
@@ -172,8 +172,9 @@ export function planSectionSave(
         errors.push({ seasonId: row.seasonId, message });
         continue;
       }
-      const target = car && car.text !== primaryText ? car : null;
       const originalText = original === null ? null : row.original;
+      // A saved number stays saved when it matches the current one, or the next change of that would reach it.
+      const target = car && (originalText !== null || car.text !== primaryText) ? car : null;
       const targetText = target?.text ?? null;
       if (targetText !== originalText)
         changes.push({
